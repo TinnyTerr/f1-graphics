@@ -1,0 +1,286 @@
+{
+	"$schema": "./src/replay.schema.json",
+	"sessionName": "F4 Effiel Grand Prix 2024",
+	"speedMultiplier": 1,
+	"cars": [
+		{
+			"number": 1,
+			"code": "RB1",
+			"firstName": "Kael",
+			"lastName": "Verdan",
+			"team": "Red Bull Velocity",
+			"teamColor": "#3671C6",
+			"checkpoints": [
+				"00:20.07",
+				"00:33.38",
+				"00:40.60",
+				"00:52.04",
+				"01:00.79",
+				"01:13.61",
+				"01:24.56"
+			]
+		},
+		{
+			"number": 2,
+			"code": "GTZ1",
+			"firstName": "Mira",
+			"lastName": "Kovács",
+			"team": "GTZ Hyperline",
+			"teamColor": "#FF8000",
+			"checkpoints": [
+				"00:21.02",
+				"00:34.20",
+				"00:41.60",
+				"00:52.95",
+				"01:01.91",
+				"01:15.56",
+				"01:27.06"
+			]
+		},
+		{
+			"number": 3,
+			"code": "0KUD",
+			"firstName": "Ren",
+			"lastName": "Okudai",
+			"team": "0KUD Dynamics",
+			"teamColor": "#E8002D",
+			"checkpoints": ["00:22.25", "00:35.05", "00:42.62", "00:54.19"]
+		},
+		{
+			"number": 4,
+			"code": "MCL1",
+			"firstName": "Theo",
+			"lastName": "Arden",
+			"team": "McLaren Apex",
+			"teamColor": "#FF8000",
+			"checkpoints": [
+				"00:22.69",
+				"00:35.96",
+				"00:43.58",
+				"00:55.22",
+				"01:04.53",
+				"01:18.55",
+				"01:31.53"
+			]
+		},
+		{
+			"number": 5,
+			"code": "AXE",
+			"firstName": "Juno",
+			"lastName": "Vex",
+			"team": "AXE Motorsport",
+			"teamColor": "#27F4D2",
+			"checkpoints": ["00:23.54", "00:38.19", "00:45.33", "00:56.82"]
+		},
+		{
+			"number": 6,
+			"code": "RB1X",
+			"firstName": "Luca",
+			"lastName": "Rheims",
+			"team": "RB Nova",
+			"teamColor": "#6692FF",
+			"checkpoints": ["00:24.32", "00:38.39", "00:45.45", "00:56.60"]
+		},
+		{
+			"number": 7,
+			"code": "RB2X",
+			"firstName": "Sora",
+			"lastName": "Ishikawa",
+			"team": "RB Nova",
+			"teamColor": "#6692FF",
+			"checkpoints": [
+				"00:24.76",
+				"00:38.66",
+				"00:45.96",
+				"00:57.62",
+				"01:07.60",
+				"01:22.22",
+				"01:38.31"
+			]
+		},
+		{
+			"number": 8,
+			"code": "MCL2",
+			"firstName": "Elias",
+			"lastName": "Ward",
+			"team": "McLaren Apex",
+			"teamColor": "#FF8000",
+			"checkpoints": [
+				"00:25.39",
+				"00:39.30",
+				"00:46.72",
+				"00:58.36",
+				"01:08.57",
+				"01:23.53",
+				"01:40.50"
+			]
+		},
+		{
+			"number": 9,
+			"code": "RB2Y",
+			"firstName": "Niko",
+			"lastName": "Draven",
+			"team": "Red Bull Velocity",
+			"teamColor": "#3671C6",
+			"checkpoints": [
+				"00:26.16",
+				"00:40.25",
+				"00:47.70",
+				"00:59.22",
+				"01:10.03",
+				"01:25.13",
+				"01:43.48"
+			]
+		},
+		{
+			"number": 10,
+			"code": "GTZ2",
+			"firstName": "Alina",
+			"lastName": "Petrov",
+			"team": "GTZ Hyperline",
+			"teamColor": "#FF87BC",
+			"checkpoints": [
+				"00:26.62",
+				"00:40.84",
+				"00:48.38",
+				"00:59.93",
+				"01:10.25",
+				"01:26.02",
+				"01:46.01"
+			]
+		},
+
+		{
+			"number": 11,
+			"code": "VTX",
+			"firstName": "Orin",
+			"lastName": "Vale",
+			"team": "Vertex Racing",
+			"teamColor": "#9B59B6",
+			"checkpoints": []
+		},
+		{
+			"number": 12,
+			"code": "SLR",
+			"firstName": "Dante",
+			"lastName": "Silva",
+			"team": "Solaris GP",
+			"teamColor": "#F4D03F",
+			"checkpoints": []
+		},
+		{
+			"number": 13,
+			"code": "NRX",
+			"firstName": "Kira",
+			"lastName": "Noir",
+			"team": "Nerex Motorsport",
+			"teamColor": "#2C3E50",
+			"checkpoints": []
+		},
+		{
+			"number": 14,
+			"code": "HZN",
+			"firstName": "Leo",
+			"lastName": "Hazan",
+			"team": "Horizon Works",
+			"teamColor": "#1ABC9C",
+			"checkpoints": []
+		},
+		{
+			"number": 15,
+			"code": "ARC",
+			"firstName": "Maya",
+			"lastName": "Ríos",
+			"team": "Apex Racing Collective",
+			"teamColor": "#E74C3C",
+			"checkpoints": []
+		},
+		{
+			"number": 16,
+			"code": "BLZ",
+			"firstName": "Ivo",
+			"lastName": "Blaze",
+			"team": "Blaze United",
+			"teamColor": "#FF5733",
+			"checkpoints": []
+		},
+		{
+			"number": 17,
+			"code": "CRN",
+			"firstName": "Sven",
+			"lastName": "Krauss",
+			"team": "Crown Motorsport",
+			"teamColor": "#BDC3C7",
+			"checkpoints": []
+		},
+		{
+			"number": 18,
+			"code": "ECL",
+			"firstName": "Nyx",
+			"lastName": "Eclipse",
+			"team": "Eclipse Racing",
+			"teamColor": "#34495E",
+			"checkpoints": []
+		}
+	],
+	"events": [
+		{
+			"time": "01:21.04",
+			"flag": "red"
+		},
+		{ "flag": "safety_car_end", "time": "00:00.00" },
+		{ "flag": "green", "time": "00:40.00" },
+		{
+			"state": {
+				"raceControlMessage": {
+					"text": "Safety Car In This Lap",
+					"visible": false
+				}
+			},
+			"time": "00:30.00"
+		},
+		{ "flag": "yellow", "time": "00:59.29" },
+		{ "state": { "yellowSectors": [1] }, "time": "00:59.29" },
+		{ "car": "RB1X", "retired": true, "time": "01:20.00" },
+		{ "car": "AXE", "retired": true, "time": "01:20.00" },
+		{ "car": "0KUD", "retired": true, "time": "01:20.00" },
+		{ "time": "00:26.62", "state": { "timingMode": "full" } },
+		{ "time": "00:00.00", "state": { "timingMode": "names" } },
+		{
+			"time": "00:00.00",
+			"state": {
+				"raceControlMessage": {
+					"text": "Safety Car In This Lap",
+					"visible": true
+				}
+			}
+		},
+		{
+			"time": "01:31.00",
+			"state": {
+				"raceControlMessage": {
+					"text": "Drivers to not exceed 50 km/h",
+					"visible": true
+				}
+			}
+		},
+		{ "time": "01:35.00", "state": { "timingMode": "lapOnly" } },
+		{
+			"time": "03:09.00",
+			"state": {
+				"raceControlMessage": {
+					"text": "Race will not resume",
+					"visible": true
+				}
+			}
+		},
+		{ "car": "VTX", "retired": true, "time": "00:00.00" },
+		{ "car": "SLR", "retired": true, "time": "00:00.00" },
+		{ "car": "NRX", "retired": true, "time": "00:00.00" },
+		{ "car": "HZN", "retired": true, "time": "00:00.00" },
+		{ "car": "ARC", "retired": true, "time": "00:00.00" },
+		{ "car": "BLZ", "retired": true, "time": "00:00.00" },
+		{ "car": "CRN", "retired": true, "time": "00:00.00" },
+		{ "car": "ECL", "retired": true, "time": "00:00.00" }
+	]
+}

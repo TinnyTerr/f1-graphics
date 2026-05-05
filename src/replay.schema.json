@@ -1,0 +1,313 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "/api/replay/schema",
+    "title": "ReplaySchema",
+    "description": "F1 Graphics replay session definition",
+    "type": "object",
+    "required": [
+        "cars"
+    ],
+    "additionalProperties": false,
+    "properties": {
+        "sessionName": {
+            "type": "string",
+            "description": "Displayed in the timing tower header",
+            "examples": [
+                "F1 REPLAY"
+            ]
+        },
+        "speedMultiplier": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 1,
+            "description": "Playback speed multiplier (e.g. 2 = twice real-time)"
+        },
+        "cars": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Cars in starting order (index 0 = initial P1)",
+            "items": {
+                "type": "object",
+                "required": [
+                    "number",
+                    "code",
+                    "firstName",
+                    "lastName",
+                    "team",
+                    "teamColor",
+                    "checkpoints"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "number": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Car number shown on the timing tower"
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "Short identifier used to reference this car in events",
+                        "examples": [
+                            "RB1",
+                            "MCL1"
+                        ]
+                    },
+                    "firstName": {
+                        "type": "string",
+                        "examples": [
+                            "Max",
+                            "Lando"
+                        ]
+                    },
+                    "lastName": {
+                        "type": "string",
+                        "examples": [
+                            "Verstappen",
+                            "Norris"
+                        ]
+                    },
+                    "team": {
+                        "type": "string",
+                        "examples": [
+                            "Red Bull Racing",
+                            "McLaren"
+                        ]
+                    },
+                    "teamColor": {
+                        "type": "string",
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "description": "Hex team colour for the timing bar",
+                        "examples": [
+                            "#3671C6"
+                        ]
+                    },
+                    "checkpoints": {
+                        "type": "array",
+                        "description": "Absolute times from race start when this car crosses each timing point",
+                        "items": {
+                            "type": "string",
+                            "pattern": "^\\d{2}:\\d{2}\\.\\d{2}$",
+                            "description": "MM:SS.cs (centiseconds)",
+                            "examples": [
+                                "00:20.07",
+                                "01:13.61"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "events": {
+            "type": "array",
+            "default": [],
+            "description": "Timed events that fire during playback",
+            "items": {
+                "oneOf": [
+                    {
+                        "title": "FlagEvent",
+                        "type": "object",
+                        "required": [
+                            "time",
+                            "flag"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                            "time": {
+                                "type": "string",
+                                "pattern": "^\\d{2}:\\d{2}\\.\\d{2}$",
+                                "description": "Absolute time from race start — MM:SS.cs"
+                            },
+                            "flag": {
+                                "type": "string",
+                                "enum": [
+                                    "green",
+                                    "yellow",
+                                    "red",
+                                    "safety_car",
+                                    "safety_car_end",
+                                    "vsc",
+                                    "vsc_end"
+                                ]
+                            }
+                        }
+                    },
+                    {
+                        "title": "RetiredEvent",
+                        "type": "object",
+                        "required": [
+                            "time",
+                            "car",
+                            "retired"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                            "time": {
+                                "type": "string",
+                                "pattern": "^\\d{2}:\\d{2}\\.\\d{2}$"
+                            },
+                            "car": {
+                                "type": "string",
+                                "description": "Must match a cars[].code value"
+                            },
+                            "retired": {
+                                "type": "boolean",
+                                "description": "true = DNF the car and move it to the bottom of the tower"
+                            }
+                        }
+                    },
+                    {
+                        "title": "PitEvent",
+                        "type": "object",
+                        "required": [
+                            "time",
+                            "car",
+                            "inPit"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                            "time": {
+                                "type": "string",
+                                "pattern": "^\\d{2}:\\d{2}\\.\\d{2}$"
+                            },
+                            "car": {
+                                "type": "string",
+                                "description": "Must match a cars[].code value"
+                            },
+                            "inPit": {
+                                "type": "boolean",
+                                "description": "true = show PIT indicator; false = car has exited"
+                            }
+                        }
+                    },
+                    {
+                        "title": "StateEvent",
+                        "description": "Apply any partial AppState patch — lap, totalLaps, timingMode, lowerThird, fastestLap, raceControlMessage, sessionName, flag, yellowSectors, etc.",
+                        "type": "object",
+                        "required": [
+                            "time",
+                            "state"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                            "time": {
+                                "type": "string",
+                                "pattern": "^\\d{2}:\\d{2}\\.\\d{2}$"
+                            },
+                            "state": {
+                                "type": "object",
+                                "description": "Any subset of AppState fields to merge into the live state",
+                                "properties": {
+                                    "lap": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                    },
+                                    "totalLaps": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                    },
+                                    "sessionName": {
+                                        "type": "string"
+                                    },
+                                    "sessionType": {
+                                        "type": "string",
+                                        "enum": [
+                                            "race",
+                                            "qualifying",
+                                            "practice"
+                                        ]
+                                    },
+                                    "sessionTimeRemaining": {
+                                        "type": "string"
+                                    },
+                                    "flag": {
+                                        "type": "string",
+                                        "enum": [
+                                            "green",
+                                            "yellow",
+                                            "red",
+                                            "safety_car",
+                                            "safety_car_end",
+                                            "vsc",
+                                            "vsc_end"
+                                        ]
+                                    },
+                                    "yellowSectors": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer",
+                                            "enum": [
+                                                1,
+                                                2,
+                                                3
+                                            ]
+                                        }
+                                    },
+                                    "timingMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "full",
+                                            "lapOnly",
+                                            "names",
+                                            "top 3",
+                                            "hidden"
+                                        ]
+                                    },
+                                    "lowerThird": {
+                                        "type": "object",
+                                        "properties": {
+                                            "visible": {
+                                                "type": "boolean"
+                                            },
+                                            "type": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "driver",
+                                                    "fastest_lap",
+                                                    "battle"
+                                                ]
+                                            },
+                                            "primaryDriver": {
+                                                "type": "string"
+                                            },
+                                            "secondaryDriver": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    },
+                                    "fastestLap": {
+                                        "type": "object",
+                                        "properties": {
+                                            "visible": {
+                                                "type": "boolean"
+                                            },
+                                            "driverCode": {
+                                                "type": "string"
+                                            },
+                                            "time": {
+                                                "type": "string"
+                                            },
+                                            "lap": {
+                                                "type": "integer"
+                                            }
+                                        }
+                                    },
+                                    "raceControlMessage": {
+                                        "type": "object",
+                                        "properties": {
+                                            "visible": {
+                                                "type": "boolean"
+                                            },
+                                            "text": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ]
+            }
+        }
+    }
+}
