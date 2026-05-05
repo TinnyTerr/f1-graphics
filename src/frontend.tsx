@@ -482,10 +482,10 @@ function TimingTower({
 				transition={SPRING_SNAPPY}
 				onAnimationComplete={() => {
 					showFlagPanel
-						? (document.getElementById("flagPanel")!.style.opacity =
-								"1")
-						: (document.getElementById("flagPanel")!.style.opacity =
-								"0");
+						? (() => ((document.getElementById("flagPanel") as HTMLElement).style.opacity =
+								"1"))()
+						: (() => ((document.getElementById("flagPanel") as HTMLElement).style.opacity =
+								"0"))();
 				}}
 			>
 				<TowerHeader state={state} />
@@ -1095,9 +1095,9 @@ function useReplayPhase(replayOverlay: boolean): ReplayPhase {
 }
 
 // Full-screen transition card shown during entering/exiting
-function ReplayTransitionCard({ phase }: { phase: "entering" | "exiting" }) {
-	const label = phase === "entering" ? "REPLAY" : "LIVE";
-	const accentColor = phase === "entering" ? "#e10600" : "#00A651";
+function ReplayTransitionCard() {
+	const label = "REPLAY"
+	const accentColor = "#e10600"
 
 	return (
 		<motion.div
@@ -1482,7 +1482,7 @@ function App() {
 			{/* ── Replay transition card (full-screen, entering/exiting) ── */}
 			<AnimatePresence>
 				{(replayPhase === "entering" || replayPhase === "exiting") && (
-					<ReplayTransitionCard key={replayPhase} phase={replayPhase} />
+					<ReplayTransitionCard key={replayPhase} />
 				)}
 			</AnimatePresence>
 
@@ -1582,10 +1582,10 @@ function App() {
 
 if (document.readyState === "loading") {
 	document.addEventListener("DOMContentLoaded", () => {
-		const root = createRoot(document.getElementById("root")!);
+		const root = createRoot((document.getElementById("root") as HTMLElement));
 		root.render(<App />);
 	});
 } else {
-	const root = createRoot(document.getElementById("root")!);
+	const root = createRoot((document.getElementById("root") as HTMLElement));
 	root.render(<App />);
 }
