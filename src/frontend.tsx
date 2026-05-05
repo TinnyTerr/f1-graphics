@@ -222,7 +222,9 @@ function DriverRow({
 											: "#bbb",
 						fontSize: mini ? 10 : 11,
 						fontWeight:
-							driver.gap === "LEADER" || isQual || isStage ? 600 : 400,
+							driver.gap === "LEADER" || isQual || isStage
+								? 600
+								: 400,
 						textAlign: "right",
 						paddingRight: driver.fastestLap ? 4 : 8,
 						whiteSpace: "nowrap",
@@ -482,10 +484,18 @@ function TimingTower({
 				transition={SPRING_SNAPPY}
 				onAnimationComplete={() => {
 					showFlagPanel
-						? (() => ((document.getElementById("flagPanel") as HTMLElement).style.opacity =
-								"1"))()
-						: (() => ((document.getElementById("flagPanel") as HTMLElement).style.opacity =
-								"0"))();
+						? (() =>
+								((
+									document.getElementById(
+										"flagPanel",
+									) as HTMLElement
+								).style.opacity = "1"))()
+						: (() =>
+								((
+									document.getElementById(
+										"flagPanel",
+									) as HTMLElement
+								).style.opacity = "0"))();
 				}}
 			>
 				<TowerHeader state={state} />
@@ -526,7 +536,9 @@ function TimingTower({
 										minWidth: 58,
 									}}
 								>
-									{STAGE_SESSIONS.has(state.sessionType) ? "STAGE" : "Interval"}
+									{STAGE_SESSIONS.has(state.sessionType)
+										? "STAGE"
+										: "Interval"}
 								</span>
 							)}
 						</div>
@@ -598,9 +610,7 @@ function TimingTower({
 							)}
 						</AnimatePresence>
 					</div>
-
 				)}
-
 			</motion.div>
 		</motion.div>
 	);
@@ -692,7 +702,13 @@ function LowerThirdDriver({
 				>
 					{driver.team.toUpperCase()}
 					{driver.class && (
-						<span style={{ marginLeft: 8, color: "#777", fontWeight: 400 }}>
+						<span
+							style={{
+								marginLeft: 8,
+								color: "#777",
+								fontWeight: 400,
+							}}
+						>
 							{driver.class}
 						</span>
 					)}
@@ -948,14 +964,26 @@ function LowerThirdMulti({
 	const isStage = STAGE_SESSIONS.has(state.sessionType);
 
 	return (
-		<motion.div key="multi" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
+		<motion.div
+			key="multi"
+			initial={{ opacity: 0 }}
+			animate={{ opacity: 1 }}
+			exit={{ opacity: 0 }}
+			transition={{ duration: 0.22 }}
+		>
 			{title && (
-				<div style={{
-					padding: "7px 14px",
-					background: "rgba(255,255,255,0.04)",
-					borderBottom: "1px solid rgba(255,255,255,0.06)",
-					fontSize: 10, fontWeight: 700, color: "#888", letterSpacing: "0.14em", textTransform: "uppercase",
-				}}>
+				<div
+					style={{
+						padding: "7px 14px",
+						background: "rgba(255,255,255,0.04)",
+						borderBottom: "1px solid rgba(255,255,255,0.06)",
+						fontSize: 10,
+						fontWeight: 700,
+						color: "#888",
+						letterSpacing: "0.14em",
+						textTransform: "uppercase",
+					}}
+				>
 					{title}
 				</div>
 			)}
@@ -966,30 +994,79 @@ function LowerThirdMulti({
 						? driver.bestLapTime || "NO TIME"
 						: driver.gap;
 				return (
-					<div key={driver.code} style={{
-						display: "flex", alignItems: "center",
-						padding: "7px 14px",
-						borderBottom: i < drivers.length - 1 ? "1px solid rgba(255,255,255,0.04)" : "none",
-						borderLeft: `4px solid ${driver.teamColor}`,
-						gap: 8,
-					}}>
+					<div
+						key={driver.code}
+						style={{
+							display: "flex",
+							alignItems: "center",
+							padding: "7px 14px",
+							borderBottom:
+								i < drivers.length - 1
+									? "1px solid rgba(255,255,255,0.04)"
+									: "none",
+							borderLeft: `4px solid ${driver.teamColor}`,
+							gap: 8,
+						}}
+					>
 						{driver.class && (
-							<div style={{ width: 5, height: 5, borderRadius: 2, background: driver.classColor ?? "#888", flexShrink: 0 }} />
+							<div
+								style={{
+									width: 5,
+									height: 5,
+									borderRadius: 2,
+									background: driver.classColor ?? "#888",
+									flexShrink: 0,
+								}}
+							/>
 						)}
-						<div style={{ width: 26, fontSize: 11, fontWeight: 700, color: driver.teamColor, flexShrink: 0 }}>
+						<div
+							style={{
+								width: 26,
+								fontSize: 11,
+								fontWeight: 700,
+								color: driver.teamColor,
+								flexShrink: 0,
+							}}
+						>
 							P{driver.position}
 						</div>
-						<div style={{ fontSize: 13, fontWeight: 700, color: "#fff", flex: 1, textTransform: "uppercase" }}>
-							{driver.firstName} <span style={{ fontWeight: 900 }}>{driver.lastName.toUpperCase()}</span>
+						<div
+							style={{
+								fontSize: 13,
+								fontWeight: 700,
+								color: "#fff",
+								flex: 1,
+								textTransform: "uppercase",
+							}}
+						>
+							{driver.firstName}{" "}
+							<span style={{ fontWeight: 900 }}>
+								{driver.lastName.toUpperCase()}
+							</span>
 						</div>
-						<div style={{ fontSize: 11, color: "#555", minWidth: 80, textAlign: "right", flexShrink: 0 }}>
+						<div
+							style={{
+								fontSize: 11,
+								color: "#555",
+								minWidth: 80,
+								textAlign: "right",
+								flexShrink: 0,
+							}}
+						>
 							{driver.team}
 						</div>
-						<div style={{
-							fontSize: 12, fontWeight: 600,
-							color: driver.gap === "LEADER" ? "#fff" : "#bbb",
-							fontVariantNumeric: "tabular-nums", minWidth: 68, textAlign: "right", flexShrink: 0,
-						}}>
+						<div
+							style={{
+								fontSize: 12,
+								fontWeight: 600,
+								color:
+									driver.gap === "LEADER" ? "#fff" : "#bbb",
+								fontVariantNumeric: "tabular-nums",
+								minWidth: 68,
+								textAlign: "right",
+								flexShrink: 0,
+							}}
+						>
 							{value}
 						</div>
 					</div>
@@ -1011,9 +1088,7 @@ function LowerThird({ state }: { state: AppState }) {
 		.filter((d): d is Driver => d !== undefined);
 
 	const hasContent =
-		lowerThird.type === "multi"
-			? multiDrivers.length > 0
-			: !!primary;
+		lowerThird.type === "multi" ? multiDrivers.length > 0 : !!primary;
 
 	if (!hasContent) return null;
 
@@ -1083,12 +1158,17 @@ function useReplayPhase(replayOverlay: boolean): ReplayPhase {
 				timerRef.current = setTimeout(() => setPhase("active"), 1400);
 			}
 		} else {
-			if (phaseRef.current === "active" || phaseRef.current === "entering") {
+			if (
+				phaseRef.current === "active" ||
+				phaseRef.current === "entering"
+			) {
 				setPhase("exiting");
 				timerRef.current = setTimeout(() => setPhase("idle"), 1200);
 			}
 		}
-		return () => { if (timerRef.current) clearTimeout(timerRef.current); };
+		return () => {
+			if (timerRef.current) clearTimeout(timerRef.current);
+		};
 	}, [replayOverlay]);
 
 	return phase;
@@ -1096,15 +1176,19 @@ function useReplayPhase(replayOverlay: boolean): ReplayPhase {
 
 // Full-screen transition card shown during entering/exiting
 function ReplayTransitionCard() {
-	const label = "REPLAY"
-	const accentColor = "#e10600"
+	const label = "REPLAY";
+	const accentColor = "#e10600";
 
 	return (
 		<motion.div
 			style={{
-				position: "absolute", inset: 0, zIndex: 500,
+				position: "absolute",
+				inset: 0,
+				zIndex: 500,
 				background: "rgba(0, 0, 0, 0.88)",
-				display: "flex", alignItems: "center", justifyContent: "center",
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "center",
 				pointerEvents: "none",
 			}}
 			initial={{ opacity: 0 }}
@@ -1115,8 +1199,13 @@ function ReplayTransitionCard() {
 			{/* Top bar — slides in from left */}
 			<motion.div
 				style={{
-					position: "absolute", top: "calc(50% - 70px)", left: 0, right: 0,
-					height: 4, background: accentColor, transformOrigin: "left center",
+					position: "absolute",
+					top: "calc(50% - 70px)",
+					left: 0,
+					right: 0,
+					height: 4,
+					background: accentColor,
+					transformOrigin: "left center",
 				}}
 				initial={{ scaleX: 0 }}
 				animate={{ scaleX: 1 }}
@@ -1126,8 +1215,13 @@ function ReplayTransitionCard() {
 			{/* Bottom bar — slides in from right */}
 			<motion.div
 				style={{
-					position: "absolute", top: "calc(50% + 66px)", left: 0, right: 0,
-					height: 4, background: accentColor, transformOrigin: "right center",
+					position: "absolute",
+					top: "calc(50% + 66px)",
+					left: 0,
+					right: 0,
+					height: 4,
+					background: accentColor,
+					transformOrigin: "right center",
 				}}
 				initial={{ scaleX: 0 }}
 				animate={{ scaleX: 1 }}
@@ -1138,8 +1232,10 @@ function ReplayTransitionCard() {
 			<motion.div
 				style={{
 					fontFamily: "Titillium Web, Arial, sans-serif",
-					fontSize: 108, fontWeight: 900,
-					color: "#fff", letterSpacing: "0.18em",
+					fontSize: 108,
+					fontWeight: 900,
+					color: "#fff",
+					letterSpacing: "0.18em",
 				}}
 				initial={{ opacity: 0, y: 16 }}
 				animate={{ opacity: 1, y: 0 }}
@@ -1160,11 +1256,17 @@ function ReplayBug({ visible }: { visible: boolean }) {
 				<motion.div
 					key="replay-bug"
 					style={{
-						position: "absolute", top: 24, right: 24, zIndex: 400,
+						position: "absolute",
+						top: 24,
+						right: 24,
+						zIndex: 400,
 						background: "rgba(8, 8, 8, 0.90)",
 						border: "1.5px solid rgba(225, 6, 0, 0.55)",
-						borderRadius: 3, padding: "6px 16px",
-						display: "flex", alignItems: "center", gap: 9,
+						borderRadius: 3,
+						padding: "6px 16px",
+						display: "flex",
+						alignItems: "center",
+						gap: 9,
 						fontFamily: "Titillium Web, Arial, sans-serif",
 						pointerEvents: "none",
 					}}
@@ -1174,11 +1276,30 @@ function ReplayBug({ visible }: { visible: boolean }) {
 					transition={SPRING_SNAPPY}
 				>
 					<motion.span
-						style={{ width: 7, height: 7, borderRadius: "50%", background: "#e10600", display: "block" }}
+						style={{
+							width: 7,
+							height: 7,
+							borderRadius: "50%",
+							background: "#e10600",
+							display: "block",
+						}}
 						animate={{ opacity: [1, 0.35, 1] }}
-						transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+						transition={{
+							duration: 1.4,
+							repeat: Infinity,
+							ease: "easeInOut",
+						}}
 					/>
-					<span style={{ fontSize: 12, fontWeight: 800, color: "#fff", letterSpacing: "0.18em" }}>REPLAY</span>
+					<span
+						style={{
+							fontSize: 12,
+							fontWeight: 800,
+							color: "#fff",
+							letterSpacing: "0.18em",
+						}}
+					>
+						REPLAY
+					</span>
 				</motion.div>
 			)}
 		</AnimatePresence>
@@ -1193,11 +1314,17 @@ function ReplayPip({ visible }: { visible: boolean }) {
 				<motion.div
 					key="replay-pip"
 					style={{
-						position: "absolute", bottom: 24, right: 24, zIndex: 390,
-						width: 320, height: 180,
+						position: "absolute",
+						bottom: 24,
+						right: 24,
+						zIndex: 390,
+						width: 320,
+						height: 180,
 						border: "2px solid rgba(255,255,255,0.18)",
 						background: "rgba(0,0,0,0.45)",
-						display: "flex", alignItems: "flex-end", justifyContent: "flex-start",
+						display: "flex",
+						alignItems: "flex-end",
+						justifyContent: "flex-start",
 						pointerEvents: "none",
 					}}
 					initial={{ opacity: 0, scale: 0.88 }}
@@ -1205,11 +1332,17 @@ function ReplayPip({ visible }: { visible: boolean }) {
 					exit={{ opacity: 0, scale: 0.88 }}
 					transition={SPRING_SNAPPY}
 				>
-					<div style={{
-						background: "#00A651", padding: "3px 10px",
-						fontFamily: "Titillium Web, Arial, sans-serif",
-						fontSize: 10, fontWeight: 800, color: "#fff", letterSpacing: "0.14em",
-					}}>
+					<div
+						style={{
+							background: "#00A651",
+							padding: "3px 10px",
+							fontFamily: "Titillium Web, Arial, sans-serif",
+							fontSize: 10,
+							fontWeight: 800,
+							color: "#fff",
+							letterSpacing: "0.14em",
+						}}
+					>
 						LIVE
 					</div>
 				</motion.div>
@@ -1226,11 +1359,17 @@ function RaceReplayBadge({ visible }: { visible: boolean }) {
 				<motion.div
 					key="race-replay-badge"
 					style={{
-						position: "absolute", top: 24, right: 24, zIndex: 350,
+						position: "absolute",
+						top: 24,
+						right: 24,
+						zIndex: 350,
 						background: "rgba(10, 10, 10, 0.80)",
 						border: "1px solid rgba(255,255,255,0.06)",
-						borderRadius: 3, padding: "4px 12px",
-						display: "flex", alignItems: "center", gap: 7,
+						borderRadius: 3,
+						padding: "4px 12px",
+						display: "flex",
+						alignItems: "center",
+						gap: 7,
 						fontFamily: "Titillium Web, Arial, sans-serif",
 						pointerEvents: "none",
 					}}
@@ -1239,7 +1378,16 @@ function RaceReplayBadge({ visible }: { visible: boolean }) {
 					exit={{ opacity: 0, y: -8 }}
 					transition={SPRING_SNAPPY}
 				>
-					<span style={{ fontSize: 9, color: "#44ff88", letterSpacing: "0.14em", fontWeight: 700 }}>● RACE REPLAY</span>
+					<span
+						style={{
+							fontSize: 9,
+							color: "#44ff88",
+							letterSpacing: "0.14em",
+							fontWeight: 700,
+						}}
+					>
+						● RACE REPLAY
+					</span>
 				</motion.div>
 			)}
 		</AnimatePresence>
@@ -1490,10 +1638,14 @@ function App() {
 			<ReplayBug visible={replayPhase === "active"} />
 
 			{/* ── Live PiP box (when pip enabled during replay) ─────────── */}
-			<ReplayPip visible={replayPhase === "active" && !!state.replayOverlayPip} />
+			<ReplayPip
+				visible={replayPhase === "active" && !!state.replayOverlayPip}
+			/>
 
 			{/* ── Race replay timing badge (no overlay active) ──────────── */}
-			<RaceReplayBadge visible={!!state.replayActive && !state.replayOverlay} />
+			<RaceReplayBadge
+				visible={!!state.replayActive && !state.replayOverlay}
+			/>
 
 			{/* ── Timing Tower ─────────────────────────────────────────── */}
 			<div style={{ position: "absolute", top: 80, left: 20 }}>
@@ -1525,7 +1677,8 @@ function App() {
 				}}
 			>
 				<AnimatePresence>
-					{!suppressOverlays && state.raceControlMessage.visible &&
+					{!suppressOverlays &&
+						state.raceControlMessage.visible &&
 						state.raceControlMessage.text && (
 							<motion.div
 								key="rc"
@@ -1547,7 +1700,12 @@ function App() {
 				{lowerThirdVisible && (
 					<motion.div
 						key="lower-third"
-						style={{ position: "absolute", bottom: 80, left: "50%", transform: "translateX(-50%)" }}
+						style={{
+							position: "absolute",
+							bottom: 80,
+							left: "50%",
+							transform: "translateX(-50%)",
+						}}
 						initial={{ opacity: 0, y: 20 }}
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, y: 20 }}
@@ -1582,10 +1740,10 @@ function App() {
 
 if (document.readyState === "loading") {
 	document.addEventListener("DOMContentLoaded", () => {
-		const root = createRoot((document.getElementById("root") as HTMLElement));
+		const root = createRoot(document.getElementById("root") as HTMLElement);
 		root.render(<App />);
 	});
 } else {
-	const root = createRoot((document.getElementById("root") as HTMLElement));
+	const root = createRoot(document.getElementById("root") as HTMLElement);
 	root.render(<App />);
 }

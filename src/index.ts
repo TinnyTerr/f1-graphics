@@ -2,7 +2,7 @@ import type { ServerWebSocket } from "bun";
 import { Logger } from "tslog";
 import control from "./control.html";
 import index from "./index.html";
-import jsonSchema from "./replay.schema.json"
+import jsonSchema from "./replay.schema.json";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -15,12 +15,7 @@ type Flag =
 	| "vsc";
 type TimingMode = "full" | "lapOnly" | "names" | "top 3" | "hidden";
 type LowerThirdType = "driver" | "fastest_lap" | "battle" | "multi";
-type SessionType =
-	| "race"
-	| "qualifying"
-	| "practice"
-	| "stage"
-	| "rally";
+type SessionType = "race" | "qualifying" | "practice" | "stage" | "rally";
 
 interface Driver {
 	position: number;
@@ -598,9 +593,19 @@ class ReplayManager {
 		stateManager.patch({ replayActive: true });
 
 		type TLEvent =
-			| { timeMs: number; type: "checkpoint"; carIdx: number; cpIdx: number }
+			| {
+					timeMs: number;
+					type: "checkpoint";
+					carIdx: number;
+					cpIdx: number;
+			  }
 			| { timeMs: number; type: "flag"; flag: Flag }
-			| { timeMs: number; type: "car"; carIdx: number; patch: Partial<Pick<Driver, "retired" | "inPit">> }
+			| {
+					timeMs: number;
+					type: "car";
+					carIdx: number;
+					patch: Partial<Pick<Driver, "retired" | "inPit">>;
+			  }
 			| { timeMs: number; type: "replayOverlay"; visible: boolean }
 			| { timeMs: number; type: "state"; patch: Partial<AppState> };
 
@@ -622,13 +627,19 @@ class ReplayManager {
 			if ("flag" in ev) {
 				timeline.push({ timeMs, type: "flag", flag: ev.flag });
 			} else if ("replayOverlay" in ev) {
-				timeline.push({ timeMs, type: "replayOverlay", visible: ev.replayOverlay });
+				timeline.push({
+					timeMs,
+					type: "replayOverlay",
+					visible: ev.replayOverlay,
+				});
 			} else if ("state" in ev) {
 				timeline.push({ timeMs, type: "state", patch: ev.state });
 			} else {
 				const carIdx = schema.cars.findIndex((c) => c.code === ev.car);
 				if (carIdx === -1) {
-					log.warn("Replay event references unknown car code", { code: ev.car });
+					log.warn("Replay event references unknown car code", {
+						code: ev.car,
+					});
 					continue;
 				}
 				const patch: Partial<Pick<Driver, "retired" | "inPit">> = {};
@@ -641,7 +652,8 @@ class ReplayManager {
 		timeline.sort((a, b) => a.timeMs - b.timeMs);
 
 		const progress = schema.cars.map(() => ({ cpIdx: -1, timeMs: 0 }));
-		const carOverrides: Partial<Pick<Driver, "retired" | "inPit">>[] = schema.cars.map(() => ({}));
+		const carOverrides: Partial<Pick<Driver, "retired" | "inPit">>[] =
+			schema.cars.map(() => ({}));
 
 		function gapBetween(behindIdx: number, aheadIdx: number): string {
 			const b = progress[behindIdx];
@@ -649,8 +661,12 @@ class ReplayManager {
 			if (b.cpIdx < 0) return "---";
 			// Use the last checkpoint both cars have crossed
 			const commonCp = Math.min(b.cpIdx, a.cpIdx);
-			const aheadTime = parseReplayTime(schema.cars[aheadIdx].checkpoints[commonCp]);
-			const behindTime = parseReplayTime(schema.cars[behindIdx].checkpoints[commonCp]);
+			const aheadTime = parseReplayTime(
+				schema.cars[aheadIdx].checkpoints[commonCp],
+			);
+			const behindTime = parseReplayTime(
+				schema.cars[behindIdx].checkpoints[commonCp],
+			);
 			return formatGapMs(behindTime - aheadTime);
 		}
 
@@ -676,7 +692,10 @@ class ReplayManager {
 				let interval = "---";
 
 				if (p.cpIdx >= 0 && leaderIdx !== undefined) {
-					gap = carIdx === leaderIdx ? "LEADER" : gapBetween(carIdx, leaderIdx);
+					gap =
+						carIdx === leaderIdx
+							? "LEADER"
+							: gapBetween(carIdx, leaderIdx);
 					if (pos > 0) interval = gapBetween(carIdx, ranked[pos - 1]);
 				}
 
@@ -735,11 +754,15 @@ class ReplayManager {
 		if (timeline.length > 0) {
 			const maxMs = timeline[timeline.length - 1].timeMs;
 			this._timers.push(
-				setTimeout(() => {
-					this._running = false;
-					if (this._stateManager) this._stateManager.patch({ replayActive: false });
-					log.info("Replay complete");
-				}, maxMs / speed + 500),
+				setTimeout(
+					() => {
+						this._running = false;
+						if (this._stateManager)
+							this._stateManager.patch({ replayActive: false });
+						log.info("Replay complete");
+					},
+					maxMs / speed + 500,
+				),
 			);
 		}
 
@@ -750,7 +773,8 @@ class ReplayManager {
 		for (const t of this._timers) clearTimeout(t);
 		this._timers = [];
 		this._running = false;
-		if (this._stateManager) this._stateManager.patch({ replayActive: false });
+		if (this._stateManager)
+			this._stateManager.patch({ replayActive: false });
 	}
 }
 
@@ -969,7 +993,7 @@ const server = Bun.serve({
 	development: process.env.NODE_ENV !== "production" && {
 		hmr: true,
 		console: true,
-		chromeDevToolsAutomaticWorkspaceFolders: true
+		chromeDevToolsAutomaticWorkspaceFolders: true,
 	},
 });
 

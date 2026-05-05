@@ -1,4 +1,10 @@
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
+import {
+	type CSSProperties,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 
 import { createRoot } from "react-dom/client";
 
@@ -756,9 +762,21 @@ function OverlaysTab({
 						activeBg="#4488ff"
 					/>
 				</div>
-				<div style={{ display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
+				<div
+					style={{
+						display: "flex",
+						gap: 6,
+						marginBottom: 10,
+						flexWrap: "wrap",
+					}}
+				>
 					{(
-						["driver", "fastest_lap", "battle", "multi"] as LowerThirdType[]
+						[
+							"driver",
+							"fastest_lap",
+							"battle",
+							"multi",
+						] as LowerThirdType[]
 					).map((t) => (
 						<Btn
 							key={t}
@@ -800,20 +818,35 @@ function OverlaysTab({
 					style={{ display: "flex", flexDirection: "column", gap: 6 }}
 				>
 					{state.lowerThird.type === "multi" ? (
-						<div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+						<div
+							style={{
+								display: "flex",
+								flexWrap: "wrap",
+								gap: 4,
+							}}
+						>
 							{sorted.map((d) => {
-								const isSelected = (state.lowerThird.drivers ?? []).includes(d.code);
+								const isSelected = (
+									state.lowerThird.drivers ?? []
+								).includes(d.code);
 								return (
 									<button
 										key={d.code}
 										style={{
-											...smBtn(isSelected, "#252525", d.teamColor),
+											...smBtn(
+												isSelected,
+												"#252525",
+												d.teamColor,
+											),
 											color: isSelected ? "#fff" : "#bbb",
 										}}
 										onClick={() => {
-											const current = state.lowerThird.drivers ?? [];
+											const current =
+												state.lowerThird.drivers ?? [];
 											const next = isSelected
-												? current.filter((c) => c !== d.code)
+												? current.filter(
+														(c) => c !== d.code,
+													)
 												: [...current, d.code];
 											send({
 												lowerThird: {
@@ -1126,9 +1159,23 @@ function GridDriverRow({
 					flexShrink: 0,
 					fontVariantNumeric: "tabular-nums",
 				}}
-				value={isStage ? (driver.stageTime ?? "") : isQual ? driver.bestLapTime : driver.gap}
-				placeholder={isStage ? "stage time" : isQual ? "no time" : "LEADER"}
-				title={isStage ? "Stage time" : isQual ? "Best lap time" : "Gap to leader"}
+				value={
+					isStage
+						? (driver.stageTime ?? "")
+						: isQual
+							? driver.bestLapTime
+							: driver.gap
+				}
+				placeholder={
+					isStage ? "stage time" : isQual ? "no time" : "LEADER"
+				}
+				title={
+					isStage
+						? "Stage time"
+						: isQual
+							? "Best lap time"
+							: "Gap to leader"
+				}
 				onChange={(e) => {
 					e.stopPropagation();
 					onUpdate(
@@ -1401,9 +1448,7 @@ function DriverDetailPanel({
 					</div>
 					<Input
 						value={driver.class ?? ""}
-						onChange={(e) =>
-							onUpdate({ class: e.target.value })
-						}
+						onChange={(e) => onUpdate({ class: e.target.value })}
 						placeholder="GT3, LMP2, etc."
 					/>
 				</div>
@@ -1449,7 +1494,11 @@ function DriverDetailPanel({
 				{isStage && (
 					<div>
 						<div
-							style={{ fontSize: 10, color: "#555", marginBottom: 3 }}
+							style={{
+								fontSize: 10,
+								color: "#555",
+								marginBottom: 3,
+							}}
 						>
 							STAGE TIME
 						</div>
@@ -1466,7 +1515,11 @@ function DriverDetailPanel({
 				{isStage && (
 					<div>
 						<div
-							style={{ fontSize: 10, color: "#555", marginBottom: 3 }}
+							style={{
+								fontSize: 10,
+								color: "#555",
+								marginBottom: 3,
+							}}
 						>
 							PENALTY
 						</div>
@@ -1726,7 +1779,9 @@ function parseReplTime(t: string): number {
 		const [m, rest] = t.split(":");
 		const [s, cs] = rest.split(".");
 		return parseInt(m) * 60000 + parseInt(s) * 1000 + parseInt(cs) * 10;
-	} catch { return 0; }
+	} catch {
+		return 0;
+	}
 }
 
 function fmtDuration(ms: number, speed: number): string {
@@ -1749,30 +1804,62 @@ function parseForPreview(json: string): ReplayPreview | null {
 			firstName: String(car.firstName ?? ""),
 			lastName: String(car.lastName ?? ""),
 			teamColor: String(car.teamColor ?? "#888"),
-			checkpoints: Array.isArray(car.checkpoints) ? car.checkpoints.length : 0,
-			lastTime: Array.isArray(car.checkpoints) && car.checkpoints.length > 0
-				? String(car.checkpoints[car.checkpoints.length - 1])
-				: "---",
+			checkpoints: Array.isArray(car.checkpoints)
+				? car.checkpoints.length
+				: 0,
+			lastTime:
+				Array.isArray(car.checkpoints) && car.checkpoints.length > 0
+					? String(car.checkpoints[car.checkpoints.length - 1])
+					: "---",
 		}));
 
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		const events: ReplayPreviewEvent[] = (Array.isArray(schema.events) ? schema.events : []).map((ev: any) => {
-			const time = String(ev.time ?? "");
-			if ("replayOverlay" in ev) return { time, type: "OVERLAY", detail: ev.replayOverlay ? "show" : "hide" };
-			if ("flag" in ev) return { time, type: "FLAG", detail: String(ev.flag).toUpperCase() };
-			if ("retired" in ev) return { time, type: "RETIRED", detail: String(ev.car) };
-			if ("inPit" in ev) return { time, type: ev.inPit ? "PIT IN" : "PIT OUT", detail: String(ev.car) };
-			if ("state" in ev) return { time, type: "STATE", detail: Object.keys(ev.state as object).join(", ") };
-			return { time, type: "EVENT", detail: "" };
-		}).sort((a: ReplayPreviewEvent, b: ReplayPreviewEvent) => a.time.localeCompare(b.time));
+		const events: ReplayPreviewEvent[] = (
+			Array.isArray(schema.events) ? schema.events : []
+		)
+			.map((ev: any) => {
+				const time = String(ev.time ?? "");
+				if ("replayOverlay" in ev)
+					return {
+						time,
+						type: "OVERLAY",
+						detail: ev.replayOverlay ? "show" : "hide",
+					};
+				if ("flag" in ev)
+					return {
+						time,
+						type: "FLAG",
+						detail: String(ev.flag).toUpperCase(),
+					};
+				if ("retired" in ev)
+					return { time, type: "RETIRED", detail: String(ev.car) };
+				if ("inPit" in ev)
+					return {
+						time,
+						type: ev.inPit ? "PIT IN" : "PIT OUT",
+						detail: String(ev.car),
+					};
+				if ("state" in ev)
+					return {
+						time,
+						type: "STATE",
+						detail: Object.keys(ev.state as object).join(", "),
+					};
+				return { time, type: "EVENT", detail: "" };
+			})
+			.sort((a: ReplayPreviewEvent, b: ReplayPreviewEvent) =>
+				a.time.localeCompare(b.time),
+			);
 
 		const allMs: number[] = [];
 		for (const car of schema.cars) {
-			for (const cp of (Array.isArray(car.checkpoints) ? car.checkpoints : [])) {
+			for (const cp of Array.isArray(car.checkpoints)
+				? car.checkpoints
+				: []) {
 				allMs.push(parseReplTime(String(cp)));
 			}
 		}
-		for (const ev of (Array.isArray(schema.events) ? schema.events : [])) {
+		for (const ev of Array.isArray(schema.events) ? schema.events : []) {
 			if (ev.time) allMs.push(parseReplTime(String(ev.time)));
 		}
 
@@ -1780,9 +1867,14 @@ function parseForPreview(json: string): ReplayPreview | null {
 			cars,
 			events,
 			durationMs: allMs.length > 0 ? Math.max(...allMs) : 0,
-			speedMultiplier: typeof schema.speedMultiplier === "number" ? schema.speedMultiplier : 1,
+			speedMultiplier:
+				typeof schema.speedMultiplier === "number"
+					? schema.speedMultiplier
+					: 1,
 		};
-	} catch { return null; }
+	} catch {
+		return null;
+	}
 }
 
 const REPLAY_EXAMPLE = JSON.stringify(
@@ -1962,11 +2054,26 @@ function ReplayTab({
 
 	async function doStore(): Promise<boolean> {
 		let parsed: unknown;
-		try { parsed = JSON.parse(json); } catch { setError("Invalid JSON"); return false; }
+		try {
+			parsed = JSON.parse(json);
+		} catch {
+			setError("Invalid JSON");
+			return false;
+		}
 		if (speedOverride !== null)
-			parsed = { ...(parsed as Record<string, unknown>), speedMultiplier: speedOverride };
-		const res = await fetch("/api/replay", { method: "POST", headers: JAPI, body: JSON.stringify(parsed) });
-		if (!res.ok) { setError("Failed to store"); return false; }
+			parsed = {
+				...(parsed as Record<string, unknown>),
+				speedMultiplier: speedOverride,
+			};
+		const res = await fetch("/api/replay", {
+			method: "POST",
+			headers: JAPI,
+			body: JSON.stringify(parsed),
+		});
+		if (!res.ok) {
+			setError("Failed to store");
+			return false;
+		}
 		setStored(true);
 		setError("");
 		return true;
@@ -1975,8 +2082,14 @@ function ReplayTab({
 	async function handleStart() {
 		const ok = stored || (await doStore());
 		if (!ok) return;
-		const res = await fetch("/api/replay/start", { method: "POST", headers: API });
-		if (!res.ok) { setError("Failed to start"); return; }
+		const res = await fetch("/api/replay/start", {
+			method: "POST",
+			headers: API,
+		});
+		if (!res.ok) {
+			setError("Failed to start");
+			return;
+		}
 	}
 
 	async function handleStop() {
@@ -1989,21 +2102,59 @@ function ReplayTab({
 	const raceRunning = !!state.replayActive;
 	const raceMode = raceRunning ? "running" : stored ? "stored" : "idle";
 
-	const raceModeColor = raceMode === "running" ? "#44ff44" : raceMode === "stored" ? "#4488ff" : "#444";
-	const raceModeBg   = raceMode === "running" ? "#081a08" : raceMode === "stored" ? "#08101a" : "#111";
-	const raceModeBdr  = raceMode === "running" ? "#1a4a1a" : raceMode === "stored" ? "#1a2a50" : "#1e1e1e";
-	const raceModeLabel = raceMode === "running" ? "● RUNNING" : raceMode === "stored" ? "● READY" : "● IDLE";
+	const raceModeColor =
+		raceMode === "running"
+			? "#44ff44"
+			: raceMode === "stored"
+				? "#4488ff"
+				: "#444";
+	const raceModeBg =
+		raceMode === "running"
+			? "#081a08"
+			: raceMode === "stored"
+				? "#08101a"
+				: "#111";
+	const raceModeBdr =
+		raceMode === "running"
+			? "#1a4a1a"
+			: raceMode === "stored"
+				? "#1a2a50"
+				: "#1e1e1e";
+	const raceModeLabel =
+		raceMode === "running"
+			? "● RUNNING"
+			: raceMode === "stored"
+				? "● READY"
+				: "● IDLE";
 
 	return (
-		<div style={{ display: "grid", gridTemplateColumns: "1fr 300px", gap: 12, alignItems: "start" }}>
-
+		<div
+			style={{
+				display: "grid",
+				gridTemplateColumns: "1fr 300px",
+				gap: 12,
+				alignItems: "start",
+			}}
+		>
 			{/* Left: JSON editor */}
 			<Panel title="Race Replay — Definition">
-				<div style={{ fontSize: 10, color: "#555", marginBottom: 8, lineHeight: 1.6 }}>
-					Paste a timing replay schema. Times are absolute from session start in{" "}
+				<div
+					style={{
+						fontSize: 10,
+						color: "#555",
+						marginBottom: 8,
+						lineHeight: 1.6,
+					}}
+				>
+					Paste a timing replay schema. Times are absolute from
+					session start in{" "}
 					<code style={{ color: "#777" }}>MM:SS.cs</code> format.{" "}
-					<a href="/api/replay/schema" target="_blank"
-						style={{ color: "#4488ff", textDecoration: "none" }}>
+					<a
+						href="/api/replay/schema"
+						target="_blank"
+						style={{ color: "#4488ff", textDecoration: "none" }}
+						rel="noopener"
+					>
 						Full schema →
 					</a>
 				</div>
@@ -2012,42 +2163,72 @@ function ReplayTab({
 					onChange={(e) => setJson(e.target.value)}
 					spellCheck={false}
 					style={{
-						width: "100%", height: 540,
-						background: "#0d0d0d", border: "1px solid #1e1e1e",
-						borderRadius: 4, color: "#ccc", fontFamily: "monospace",
-						fontSize: 11, padding: 10, resize: "vertical",
-						outline: "none", boxSizing: "border-box",
+						width: "100%",
+						height: 540,
+						background: "#0d0d0d",
+						border: "1px solid #1e1e1e",
+						borderRadius: 4,
+						color: "#ccc",
+						fontFamily: "monospace",
+						fontSize: 11,
+						padding: 10,
+						resize: "vertical",
+						outline: "none",
+						boxSizing: "border-box",
 					}}
 				/>
 			</Panel>
 
 			{/* Right column */}
 			<div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-
 				{/* ── Replay Overlay ── */}
 				<Panel title="Replay Overlay">
-					<div style={{ fontSize: 10, color: "#555", marginBottom: 10, lineHeight: 1.6 }}>
-						Shows the <strong style={{ color: "#888" }}>⏮ REPLAY</strong> bug on the broadcast
-						output when the director cuts to a highlight clip. Trigger manually or via a{" "}
-						<code style={{ color: "#777" }}>replayOverlay</code> event in the race replay schema.
+					<div
+						style={{
+							fontSize: 10,
+							color: "#555",
+							marginBottom: 10,
+							lineHeight: 1.6,
+						}}
+					>
+						Shows the{" "}
+						<strong style={{ color: "#888" }}>⏮ REPLAY</strong> bug
+						on the broadcast output when the director cuts to a
+						highlight clip. Trigger manually or via a{" "}
+						<code style={{ color: "#777" }}>replayOverlay</code>{" "}
+						event in the race replay schema.
 					</div>
 
 					{/* Status pill */}
-					<div style={{
-						fontSize: 12, fontWeight: 700, padding: "8px 12px", borderRadius: 5,
-						background: overlayOn ? "#081a08" : "#111",
-						color: overlayOn ? "#44ff88" : "#444",
-						border: `1px solid ${overlayOn ? "#1a4a1a" : "#1e1e1e"}`,
-						textAlign: "center", letterSpacing: "0.12em", marginBottom: 10,
-					}}>
+					<div
+						style={{
+							fontSize: 12,
+							fontWeight: 700,
+							padding: "8px 12px",
+							borderRadius: 5,
+							background: overlayOn ? "#081a08" : "#111",
+							color: overlayOn ? "#44ff88" : "#444",
+							border: `1px solid ${overlayOn ? "#1a4a1a" : "#1e1e1e"}`,
+							textAlign: "center",
+							letterSpacing: "0.12em",
+							marginBottom: 10,
+						}}
+					>
 						{overlayOn ? "⏮  OVERLAY ACTIVE" : "—  OVERLAY OFF"}
 					</div>
 
 					{/* Toggle */}
 					<button
 						style={{
-							...btn(overlayOn, overlayOn ? "#0d1a0d" : "#1a1a1a", overlayOn ? "#CC0000" : "#00A651"),
-							width: "100%", fontSize: 13, padding: "10px 0", marginBottom: 6,
+							...btn(
+								overlayOn,
+								overlayOn ? "#0d1a0d" : "#1a1a1a",
+								overlayOn ? "#CC0000" : "#00A651",
+							),
+							width: "100%",
+							fontSize: 13,
+							padding: "10px 0",
+							marginBottom: 6,
 						}}
 						onClick={() => send({ replayOverlay: !overlayOn })}
 					>
@@ -2057,8 +2238,14 @@ function ReplayTab({
 					{/* PiP toggle */}
 					<button
 						style={{
-							...btn(pipOn, pipOn ? "#0d0d1a" : "#111", pipOn ? "#4488ff" : "#555"),
-							width: "100%", fontSize: 11, padding: "7px 0",
+							...btn(
+								pipOn,
+								pipOn ? "#0d0d1a" : "#111",
+								pipOn ? "#4488ff" : "#555",
+							),
+							width: "100%",
+							fontSize: 11,
+							padding: "7px 0",
 						}}
 						onClick={() => send({ replayOverlayPip: !pipOn })}
 					>
@@ -2069,21 +2256,42 @@ function ReplayTab({
 				{/* ── Race Replay Controls ── */}
 				<Panel title="Race Replay — Controls">
 					{/* Status */}
-					<div style={{
-						fontSize: 11, fontWeight: 700, padding: "6px 10px", borderRadius: 5,
-						background: raceModeBg, color: raceModeColor, border: `1px solid ${raceModeBdr}`,
-						textAlign: "center", letterSpacing: "0.12em", marginBottom: 10,
-					}}>
+					<div
+						style={{
+							fontSize: 11,
+							fontWeight: 700,
+							padding: "6px 10px",
+							borderRadius: 5,
+							background: raceModeBg,
+							color: raceModeColor,
+							border: `1px solid ${raceModeBdr}`,
+							textAlign: "center",
+							letterSpacing: "0.12em",
+							marginBottom: 10,
+						}}
+					>
 						{raceModeLabel}
 					</div>
 
 					{/* Speed */}
-					<div style={{ fontSize: 9, color: "#444", letterSpacing: "0.1em", marginBottom: 5 }}>PLAYBACK SPEED</div>
+					<div
+						style={{
+							fontSize: 9,
+							color: "#444",
+							letterSpacing: "0.1em",
+							marginBottom: 5,
+						}}
+					>
+						PLAYBACK SPEED
+					</div>
 					<div style={{ display: "flex", gap: 4, marginBottom: 12 }}>
 						{([null, 2, 5, 10] as (number | null)[]).map((s) => (
 							<button
 								key={s ?? "1x"}
-								style={{ ...smBtn(speedOverride === s), flex: 1 }}
+								style={{
+									...smBtn(speedOverride === s),
+									flex: 1,
+								}}
 								onClick={() => setSpeedOverride(s)}
 							>
 								{s === null ? "1×" : `${s}×`}
@@ -2093,29 +2301,63 @@ function ReplayTab({
 
 					{/* Error */}
 					{error && (
-						<div style={{
-							fontSize: 11, color: "#ff6666", background: "#1a0808",
-							border: "1px solid #3a1010", borderRadius: 4, padding: "6px 10px", marginBottom: 8,
-						}}>
+						<div
+							style={{
+								fontSize: 11,
+								color: "#ff6666",
+								background: "#1a0808",
+								border: "1px solid #3a1010",
+								borderRadius: 4,
+								padding: "6px 10px",
+								marginBottom: 8,
+							}}
+						>
 							{error}
 						</div>
 					)}
 
 					{/* Actions */}
 					{!raceRunning ? (
-						<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+						<div
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								gap: 6,
+							}}
+						>
 							<button
-								style={{ ...btn(false, "#0d1a0d"), color: "#00A651", fontWeight: 800, fontSize: 13, padding: "10px 0" }}
+								style={{
+									...btn(false, "#0d1a0d"),
+									color: "#00A651",
+									fontWeight: 800,
+									fontSize: 13,
+									padding: "10px 0",
+								}}
 								onClick={handleStart}
 							>
-								▶  START RACE REPLAY
+								▶ START RACE REPLAY
 							</button>
 							<div style={{ display: "flex", gap: 6 }}>
-								<button style={{ ...btn(false, "#0d0d1a"), color: "#4488ff", flex: 1 }} onClick={() => { void doStore(); }}>
+								<button
+									style={{
+										...btn(false, "#0d0d1a"),
+										color: "#4488ff",
+										flex: 1,
+									}}
+									onClick={() => {
+										void doStore();
+									}}
+								>
 									STORE
 								</button>
 								{stored && (
-									<button style={{ ...btn(false, "#1a0d0d"), color: "#ff6666" }} onClick={() => setStored(false)}>
+									<button
+										style={{
+											...btn(false, "#1a0d0d"),
+											color: "#ff6666",
+										}}
+										onClick={() => setStored(false)}
+									>
 										CLEAR
 									</button>
 								)}
@@ -2123,24 +2365,82 @@ function ReplayTab({
 						</div>
 					) : (
 						<button
-							style={{ ...btn(true, "#1a0808", "#CC0000"), width: "100%", fontSize: 13, padding: "10px 0" }}
-							onClick={() => { void handleStop(); }}
+							style={{
+								...btn(true, "#1a0808", "#CC0000"),
+								width: "100%",
+								fontSize: 13,
+								padding: "10px 0",
+							}}
+							onClick={() => {
+								void handleStop();
+							}}
 						>
-							■  STOP RACE REPLAY
+							■ STOP RACE REPLAY
 						</button>
 					)}
 				</Panel>
 
 				{/* ── Timeline preview ── */}
 				{preview && (
-					<Panel title={`Timeline · ~${fmtDuration(preview.durationMs, speedOverride ?? preview.speedMultiplier)} real-time`}>
-						<div style={{ fontSize: 9, color: "#444", letterSpacing: "0.1em", marginBottom: 5 }}>CARS</div>
+					<Panel
+						title={`Timeline · ~${fmtDuration(preview.durationMs, speedOverride ?? preview.speedMultiplier)} real-time`}
+					>
+						<div
+							style={{
+								fontSize: 9,
+								color: "#444",
+								letterSpacing: "0.1em",
+								marginBottom: 5,
+							}}
+						>
+							CARS
+						</div>
 						{preview.cars.map((car) => (
-							<div key={car.code} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3 }}>
-								<div style={{ width: 3, height: 12, background: car.teamColor, borderRadius: 1, flexShrink: 0 }} />
-								<span style={{ color: "#fff", fontWeight: 700, fontSize: 11, width: 40, flexShrink: 0 }}>{car.code}</span>
-								<span style={{ color: "#555", fontSize: 10, flex: 1 }}>{car.firstName} {car.lastName}</span>
-								<span style={{ color: "#333", fontFamily: "monospace", fontSize: 10 }}>
+							<div
+								key={car.code}
+								style={{
+									display: "flex",
+									alignItems: "center",
+									gap: 6,
+									marginBottom: 3,
+								}}
+							>
+								<div
+									style={{
+										width: 3,
+										height: 12,
+										background: car.teamColor,
+										borderRadius: 1,
+										flexShrink: 0,
+									}}
+								/>
+								<span
+									style={{
+										color: "#fff",
+										fontWeight: 700,
+										fontSize: 11,
+										width: 40,
+										flexShrink: 0,
+									}}
+								>
+									{car.code}
+								</span>
+								<span
+									style={{
+										color: "#555",
+										fontSize: 10,
+										flex: 1,
+									}}
+								>
+									{car.firstName} {car.lastName}
+								</span>
+								<span
+									style={{
+										color: "#333",
+										fontFamily: "monospace",
+										fontSize: 10,
+									}}
+								>
 									{car.checkpoints}pts · {car.lastTime}
 								</span>
 							</div>
@@ -2148,21 +2448,61 @@ function ReplayTab({
 
 						{preview.events.length > 0 && (
 							<>
-								<div style={{ fontSize: 9, color: "#444", letterSpacing: "0.1em", margin: "8px 0 5px" }}>EVENTS</div>
+								<div
+									style={{
+										fontSize: 9,
+										color: "#444",
+										letterSpacing: "0.1em",
+										margin: "8px 0 5px",
+									}}
+								>
+									EVENTS
+								</div>
 								{preview.events.map((ev, i) => (
-									<div key={i} style={{ display: "flex", gap: 6, fontSize: 10, marginBottom: 2, alignItems: "center" }}>
-										<span style={{ color: "#333", fontFamily: "monospace", width: 50, flexShrink: 0 }}>{ev.time}</span>
-										<span style={{
-											fontWeight: 700, flexShrink: 0,
-											color: ev.type === "FLAG" ? "#FFD700"
-												: ev.type === "RETIRED" ? "#ff6666"
-												: ev.type === "OVERLAY" ? "#44ffaa"
-												: ev.type.includes("PIT") ? "#FFD700"
-												: "#4488ff",
-										}}>
+									<div
+										key={i}
+										style={{
+											display: "flex",
+											gap: 6,
+											fontSize: 10,
+											marginBottom: 2,
+											alignItems: "center",
+										}}
+									>
+										<span
+											style={{
+												color: "#333",
+												fontFamily: "monospace",
+												width: 50,
+												flexShrink: 0,
+											}}
+										>
+											{ev.time}
+										</span>
+										<span
+											style={{
+												fontWeight: 700,
+												flexShrink: 0,
+												color:
+													ev.type === "FLAG"
+														? "#FFD700"
+														: ev.type === "RETIRED"
+															? "#ff6666"
+															: ev.type ===
+																	"OVERLAY"
+																? "#44ffaa"
+																: ev.type.includes(
+																			"PIT",
+																		)
+																	? "#FFD700"
+																	: "#4488ff",
+											}}
+										>
 											{ev.type}
 										</span>
-										<span style={{ color: "#555" }}>{ev.detail}</span>
+										<span style={{ color: "#555" }}>
+											{ev.detail}
+										</span>
 									</div>
 								))}
 							</>
