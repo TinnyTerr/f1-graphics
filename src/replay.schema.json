@@ -9,6 +9,7 @@
     ],
     "additionalProperties": false,
     "properties": {
+        "$schema": true,
         "sessionName": {
             "type": "string",
             "description": "Displayed in the timing tower header",
@@ -180,6 +181,26 @@
                         }
                     },
                     {
+                        "title": "ReplayOverlayEvent",
+                        "description": "Show or hide the REPLAY bug on the broadcast output",
+                        "type": "object",
+                        "required": [
+                            "time",
+                            "replayOverlay"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                            "time": {
+                                "type": "string",
+                                "pattern": "^\\d{2}:\\d{2}\\.\\d{2}$"
+                            },
+                            "replayOverlay": {
+                                "type": "boolean",
+                                "description": "true = show the overlay; false = hide it"
+                            }
+                        }
+                    },
+                    {
                         "title": "StateEvent",
                         "description": "Apply any partial AppState patch — lap, totalLaps, timingMode, lowerThird, fastestLap, raceControlMessage, sessionName, flag, yellowSectors, etc.",
                         "type": "object",
@@ -213,8 +234,18 @@
                                         "enum": [
                                             "race",
                                             "qualifying",
-                                            "practice"
+                                            "practice",
+                                            "stage",
+                                            "rally"
                                         ]
+                                    },
+                                    "replayActive": {
+                                        "type": "boolean",
+                                        "description": "True while a race replay is playing back"
+                                    },
+                                    "replayOverlay": {
+                                        "type": "boolean",
+                                        "description": "True while the REPLAY overlay bug is shown on screen"
                                     },
                                     "sessionTimeRemaining": {
                                         "type": "string"
@@ -263,13 +294,23 @@
                                                 "enum": [
                                                     "driver",
                                                     "fastest_lap",
-                                                    "battle"
+                                                    "battle",
+                                                    "multi"
                                                 ]
                                             },
                                             "primaryDriver": {
                                                 "type": "string"
                                             },
                                             "secondaryDriver": {
+                                                "type": "string"
+                                            },
+                                            "drivers": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "title": {
                                                 "type": "string"
                                             }
                                         }
