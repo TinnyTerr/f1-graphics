@@ -13,7 +13,15 @@ type Flag =
 	| "safety_car_end"
 	| "safety_car"
 	| "vsc";
-type TimingMode = "full" | "lapOnly" | "names" | "top 3" | "hidden";
+type TimingMode =
+	| "gap"
+	| "interval"
+	| "tyres"
+	| "positions"
+	| "pitStops"
+	| "names"
+	| "top3"
+	| "hidden";
 type LowerThirdType = "driver" | "fastest_lap" | "battle" | "multi";
 type SessionType = "race" | "qualifying" | "practice" | "stage" | "rally";
 
@@ -35,6 +43,29 @@ interface Driver {
 	classColor?: string;
 	stageTime?: string;
 	penaltyTime?: string;
+	tyreCompound?: string;
+	tyreLaps?: number;
+	tyreNew?: boolean;
+	positionsGained?: number;
+	pitStopCount?: number;
+	penalty?: string;
+}
+
+interface NotificationItem {
+	id: string;
+	type: "overtake" | "pit_stop" | "fastest_lap" | "radio" | "pit_delta";
+	gainDriver?: string;
+	lostDriver?: string;
+	driver?: string;
+	location?: string;
+	tyreCompound?: string;
+	tyreNew?: boolean;
+	stopTime?: string;
+	lapTime?: string;
+	prevLapTime?: string;
+	radioText?: string;
+	deltaText?: string;
+	timestamp: number;
 }
 
 interface AppState {
@@ -46,6 +77,8 @@ interface AppState {
 	flag: Flag;
 	yellowSectors: number[];
 	timingMode: TimingMode;
+	fight: { drivers: string[]; label: string } | null;
+	notifications: NotificationItem[];
 	lowerThird: {
 		visible: boolean;
 		type: LowerThirdType;
@@ -63,6 +96,7 @@ interface AppState {
 	raceControlMessage: {
 		visible: boolean;
 		text: string;
+		sender: string;
 	};
 	drivers: Driver[];
 	replayActive: boolean;
@@ -87,6 +121,11 @@ const INITIAL_DRIVERS: Driver[] = [
 		fastestLap: false,
 		inPit: false,
 		retired: false,
+		tyreCompound: "Medium",
+		tyreLaps: 14,
+		tyreNew: true,
+		positionsGained: 0,
+		pitStopCount: 1,
 	},
 	{
 		position: 2,
@@ -102,6 +141,11 @@ const INITIAL_DRIVERS: Driver[] = [
 		fastestLap: true,
 		inPit: false,
 		retired: false,
+		tyreCompound: "Soft",
+		tyreLaps: 7,
+		tyreNew: true,
+		positionsGained: 2,
+		pitStopCount: 1,
 	},
 	{
 		position: 3,
@@ -117,6 +161,11 @@ const INITIAL_DRIVERS: Driver[] = [
 		fastestLap: false,
 		inPit: false,
 		retired: false,
+		tyreCompound: "Hard",
+		tyreLaps: 22,
+		tyreNew: false,
+		positionsGained: -1,
+		pitStopCount: 1,
 	},
 	{
 		position: 4,
@@ -383,7 +432,9 @@ const INITIAL_STATE: AppState = {
 	sessionTimeRemaining: "",
 	flag: "green",
 	yellowSectors: [],
-	timingMode: "full",
+	timingMode: "gap",
+	fight: null,
+	notifications: [],
 	lowerThird: {
 		visible: false,
 		type: "driver",
@@ -398,7 +449,7 @@ const INITIAL_STATE: AppState = {
 		time: "1:29.456",
 		lap: 18,
 	},
-	raceControlMessage: { visible: false, text: "" },
+	raceControlMessage: { visible: false, text: "", sender: "RACE CONTROL" },
 	drivers: INITIAL_DRIVERS,
 	replayActive: false,
 	replayOverlay: false,

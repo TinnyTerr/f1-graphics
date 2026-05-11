@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, type Transition } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -12,7 +12,15 @@ type Flag =
 	| "safety_car"
 	| "vsc"
 	| "vsc_end";
-type TimingMode = "full" | "lapOnly" | "names" | "top 3" | "hidden";
+type TimingMode =
+	| "gap"
+	| "interval"
+	| "tyres"
+	| "positions"
+	| "pitStops"
+	| "names"
+	| "top3"
+	| "hidden";
 type LowerThirdType = "driver" | "fastest_lap" | "battle" | "multi";
 type SessionType = "race" | "qualifying" | "practice" | "stage" | "rally";
 
@@ -34,6 +42,29 @@ interface Driver {
 	classColor?: string;
 	stageTime?: string;
 	penaltyTime?: string;
+	tyreCompound?: string;
+	tyreLaps?: number;
+	tyreNew?: boolean;
+	positionsGained?: number;
+	pitStopCount?: number;
+	penalty?: string;
+}
+
+interface NotificationItem {
+	id: string;
+	type: "overtake" | "pit_stop" | "fastest_lap" | "radio" | "pit_delta";
+	gainDriver?: string;
+	lostDriver?: string;
+	driver?: string;
+	location?: string;
+	tyreCompound?: string;
+	tyreNew?: boolean;
+	stopTime?: string;
+	lapTime?: string;
+	prevLapTime?: string;
+	radioText?: string;
+	deltaText?: string;
+	timestamp: number;
 }
 
 interface AppState {
@@ -45,6 +76,8 @@ interface AppState {
 	flag: Flag;
 	yellowSectors: number[];
 	timingMode: TimingMode;
+	fight: { drivers: string[]; label: string } | null;
+	notifications: NotificationItem[];
 	lowerThird: {
 		visible: boolean;
 		type: LowerThirdType;
@@ -62,6 +95,7 @@ interface AppState {
 	raceControlMessage: {
 		visible: boolean;
 		text: string;
+		sender: string;
 	};
 	drivers: Driver[];
 	replayActive: boolean;
@@ -75,19 +109,19 @@ const SPRING_SNAPPY = { type: "spring" as const, stiffness: 350, damping: 35 };
 const SPRING_ROW = { type: "spring" as const, stiffness: 180, damping: 28 };
 const TIMING_FADE: Transition = { duration: 0.2, ease: "easeInOut" };
 
-function timingOpts(
-	mode: TimingMode,
-): { top?: boolean; lap?: boolean; names?: boolean } | undefined {
-	switch (mode) {
-		case "top 3":
-			return { top: true };
-		case "names":
-			return { names: true };
-		case "lapOnly":
-			return { lap: true };
-		default:
-			return undefined;
-	}
+const TYRE_COLORS: Record<string, string> = {
+	Soft: "#E8002D",
+	Medium: "#FFD700",
+	Hard: "#fff",
+	Inter: "#39B54A",
+	Wet: "#0067FF",
+};
+
+const MODE_LABELS: Partial<Record<TimingMode, string>> = {
+	tyres: "TYRE",
+	positions: "POSITIONS",
+	pitStops: "PIT STOPS",
+	names: "NAMES",
 }
 
 // Qualifying sessions show lap times; race sessions show gaps
@@ -102,25 +136,28 @@ const QUAL_CUTOFFS: Partial<Record<SessionType, number>> = { qualifying: 15 };
 function DriverRow({
 	driver,
 	mini = false,
-	names = false,
+	mode = "gap",
 	sessionType,
 	eliminated = false,
+	highlighted = false,
 }: {
 	driver: Driver;
 	mini?: boolean;
-	names?: boolean;
+	mode?: TimingMode;
 	sessionType: SessionType;
 	eliminated?: boolean;
+	highlighted?: boolean;
 }) {
 	const prevPos = useRef(driver.position);
-	const [flash, setFlash] = useState(false);
+	const [flashDir, setFlashDir] = useState<"gained" | "lost" | null>(null);
 	const isQual = QUAL_SESSIONS.has(sessionType);
 	const isStage = STAGE_SESSIONS.has(sessionType);
 
 	useEffect(() => {
 		if (prevPos.current !== driver.position) {
-			setFlash(true);
-			const t = setTimeout(() => setFlash(false), 800);
+			const dir = driver.position < prevPos.current ? "gained" : "lost";
+			setFlashDir(dir);
+			const t = setTimeout(() => setFlashDir(null), 600);
 			prevPos.current = driver.position;
 			return () => clearTimeout(t);
 		}
@@ -129,102 +166,163 @@ function DriverRow({
 	const h = mini ? 26 : 32;
 	const fontSize = mini ? 11 : 13;
 
+	const flashBg =
+		flashDir === "gained"
+			? "rgba(0, 180, 60, 0.20)"
+			: flashDir === "lost"
+				? "rgba(200, 0, 0, 0.20)"
+				: null;
+
 	const rowBg = driver.fastestLap
 		? "rgba(80, 0, 120, 0.88)"
 		: eliminated
 			? "rgba(10, 10, 10, 0.85)"
 			: driver.retired
 				? "rgba(15, 15, 15, 0.60)"
-				: flash
-					? "rgba(255, 255, 255, 0.15)"
-					: "rgba(13, 13, 13, 0.90)";
+				: flashBg
+					? flashBg
+					: highlighted
+						? "rgba(255,255,255,0.06)"
+						: "rgba(13, 13, 13, 0.90)";
 
-	const displayValue = driver.inPit
-		? null
-		: isStage
-			? driver.stageTime || (driver.retired ? "DNF" : "---")
-			: isQual
-				? driver.bestLapTime || (driver.retired ? "DNF" : "NO TIME")
-				: driver.gap;
+	const posColor =
+		eliminated || driver.retired
+			? "#666"
+			: driver.position === 1
+				? "#fff"
+				: (driver.positionsGained ?? 0) > 0
+					? "#00C853"
+					: (driver.positionsGained ?? 0) < 0
+						? "#FF3B30"
+						: "#fff";
+
+	const names = mode === "names";
+
+	const displayValue: ReactNode = (() => {
+		if (driver.inPit && mode !== "tyres")
+			return <span style={{ fontWeight: 700, fontSize: 10, color: "#FFD700" }}>PIT</span>;
+		if (driver.retired)
+			return <span style={{ color: "#666" }}>DNF</span>;
+		if (isStage)
+			return driver.stageTime || "---";
+		if (isQual)
+			return driver.bestLapTime || "NO TIME";
+		switch (mode) {
+			case "gap":
+				return driver.gap;
+			case "interval":
+				return driver.interval;
+			case "tyres": {
+				const comp = driver.tyreCompound;
+				if (!comp) return driver.inPit ? <span style={{ color: "#FFD700", fontWeight: 700, fontSize: 10 }}>PIT</span> : "---";
+				const color = TYRE_COLORS[comp] ?? "#888";
+				return (
+					<span style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+						<span style={{ color, fontWeight: 700, fontSize: mini ? 9 : 10 }}>{comp.slice(0, 1)}</span>
+						{driver.tyreNew === false && <span style={{ color: "#555", fontSize: 9 }}>U</span>}
+						<span style={{ color: "#888", fontSize: 9 }}>+{driver.tyreLaps ?? 0}L</span>
+					</span>
+				);
+			}
+			case "positions": {
+				const pg = driver.positionsGained ?? 0;
+				if (pg === 0) return <span style={{ color: "#666" }}>—</span>;
+				return (
+					<span style={{ color: pg > 0 ? "#00C853" : "#FF3B30", fontWeight: 700 }}>
+						{pg > 0 ? `+${pg}` : `${pg}`}
+					</span>
+				);
+			}
+			case "pitStops":
+				return (
+					<span style={{ color: "#bbb" }}>
+						{driver.pitStopCount ?? 0}
+					</span>
+				);
+			default:
+				return driver.gap;
+		}
+	})();
+
+	const valueColor =
+		isQual && driver.fastestLap
+			? "#BF00FF"
+			: eliminated
+				? "#555"
+				: driver.gap === "LEADER" && mode === "gap"
+					? "#fff"
+					: "#bbb";
 
 	return (
-		<div
-			style={{
-				display: "flex",
-				alignItems: "center",
-				height: h,
-				background: rowBg,
-				borderLeft: `4px solid ${eliminated ? "#444" : driver.teamColor}`,
-				marginBottom: 1,
-				opacity: driver.retired || eliminated ? 0.55 : 1,
-				transition: "background 0.3s ease",
-				overflow: "hidden",
-				flexShrink: 0,
-			}}
-		>
-			{/* Class color stripe */}
-			{driver.class && (
+		<div style={{ position: "relative" }}>
+			<div
+				style={{
+					display: "flex",
+					alignItems: "center",
+					height: h,
+					background: rowBg,
+					borderLeft: `4px solid ${eliminated ? "#444" : driver.teamColor}`,
+					marginBottom: 1,
+					opacity: driver.retired || eliminated ? 0.55 : 1,
+					transition: "background 0.25s ease",
+					overflow: "hidden",
+					flexShrink: 0,
+					outline: highlighted ? "1px solid rgba(255,255,255,0.18)" : "none",
+					outlineOffset: -1,
+				}}
+			>
+				{/* Class color stripe */}
+				{driver.class && (
+					<div
+						style={{
+							width: 3,
+							alignSelf: "stretch",
+							background: driver.classColor ?? "#888",
+							flexShrink: 0,
+						}}
+					/>
+				)}
+
+				{/* Position */}
 				<div
 					style={{
-						width: 3,
-						alignSelf: "stretch",
-						background: driver.classColor ?? "#888",
+						width: mini ? 24 : 28,
+						textAlign: "center",
+						color: posColor,
+						fontSize,
+						fontWeight: 700,
 						flexShrink: 0,
+						letterSpacing: "-0.02em",
+						transition: "color 0.3s",
 					}}
-				/>
-			)}
+				>
+					{driver.position}
+				</div>
 
-			{/* Position */}
-			<div
-				style={{
-					width: mini ? 24 : 28,
-					textAlign: "center",
-					color: eliminated ? "#666" : "#fff",
-					fontSize,
-					fontWeight: 700,
-					flexShrink: 0,
-					letterSpacing: "-0.02em",
-				}}
-			>
-				{driver.position}
-			</div>
+				{/* Driver code / full name */}
+				<div
+					style={{
+						width: mini ? 44 : 50,
+						color: eliminated ? "#777" : "#fff",
+						fontSize: mini ? 10 : 12,
+						fontWeight: 700,
+						letterSpacing: names ? "0.01em" : "0.04em",
+						flexShrink: 0,
+						overflow: "hidden",
+						whiteSpace: "nowrap",
+						textOverflow: "ellipsis",
+					}}
+				>
+					{names ? driver.lastName.toUpperCase() : driver.code}
+				</div>
 
-			{/* Driver code */}
-			<div
-				style={{
-					width: mini ? 44 : 50,
-					color: eliminated ? "#777" : "#fff",
-					fontSize: mini ? 10 : 12,
-					fontWeight: 700,
-					letterSpacing: "0.04em",
-					flexShrink: 0,
-					overflow: "hidden",
-				}}
-			>
-				{names ? `${driver.firstName} ${driver.lastName}` : driver.code}
-			</div>
-
-			{/* Value (gap / best lap time / stage time) */}
-			{
+				{/* Value area */}
 				<div
 					style={{
 						flex: 1,
-						color: driver.inPit
-							? "#FFD700"
-							: isQual && driver.fastestLap
-								? "#BF00FF"
-								: eliminated
-									? "#555"
-									: driver.gap === "LEADER"
-										? "#fff"
-										: driver.retired
-											? "#666"
-											: "#bbb",
+						color: valueColor,
 						fontSize: mini ? 10 : 11,
-						fontWeight:
-							driver.gap === "LEADER" || isQual || isStage
-								? 600
-								: 400,
+						fontWeight: driver.gap === "LEADER" || isQual || isStage ? 600 : 400,
 						textAlign: "right",
 						paddingRight: driver.fastestLap ? 4 : 8,
 						whiteSpace: "nowrap",
@@ -233,26 +331,45 @@ function DriverRow({
 						fontVariantNumeric: "tabular-nums",
 					}}
 				>
-					{names ? null : driver.inPit ? (
-						<span style={{ fontWeight: 700, fontSize: 10 }}>
-							PIT
-						</span>
-					) : (
-						displayValue
-					)}
+					{names ? null : displayValue}
 				</div>
-			}
 
-			{/* Fastest lap pip */}
-			{driver.fastestLap && (
+				{/* Fastest lap pip */}
+				{driver.fastestLap && (
+					<div
+						style={{
+							width: 3,
+							alignSelf: "stretch",
+							background: "#BF00FF",
+							flexShrink: 0,
+						}}
+					/>
+				)}
+			</div>
+
+			{/* Penalty badge — extends right of row */}
+			{driver.penalty && (
 				<div
 					style={{
-						width: 3,
-						alignSelf: "stretch",
-						background: "#BF00FF",
-						flexShrink: 0,
+						position: "absolute",
+						top: 0,
+						right: -48,
+						height: h,
+						background: "#CC0000",
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "center",
+						padding: "0 8px",
+						fontSize: 10,
+						fontWeight: 800,
+						color: "#fff",
+						letterSpacing: "0.06em",
+						whiteSpace: "nowrap",
+						zIndex: 10,
 					}}
-				/>
+				>
+					{driver.penalty}
+				</div>
 			)}
 		</div>
 	);
@@ -420,11 +537,10 @@ function TowerHeader({ state }: { state: AppState }) {
 
 function TimingTower({
 	state,
-	opts,
 }: {
 	state: AppState;
-	opts?: { top?: boolean; lap?: boolean; names?: boolean };
 }) {
+	const mode = state.timingMode;
 	const sorted = useMemo(
 		() => [...state.drivers].sort((a, b) => a.position - b.position),
 		[state.drivers],
@@ -440,6 +556,21 @@ function TimingTower({
 	}, [state.flag]);
 
 	const showFlagPanel = state.flag !== "green" || showGreen;
+	const isTop3 = mode === "top3";
+	const isHidden = mode === "hidden";
+	const modeLabel = MODE_LABELS[mode];
+	const isQual = QUAL_SESSIONS.has(state.sessionType);
+	const isStage = STAGE_SESSIONS.has(state.sessionType);
+
+	const fightSet = new Set(state.fight?.drivers ?? []);
+	const displayRows = isTop3 ? sorted.slice(0, 3) : sorted;
+
+	const colHeader = (() => {
+		if (isStage) return "STAGE";
+		if (isQual) return state.sessionType.toUpperCase();
+		if (modeLabel) return modeLabel;
+		return mode === "interval" ? "INT" : "GAP";
+	})();
 
 	return (
 		<motion.div
@@ -450,7 +581,6 @@ function TimingTower({
 				borderRadius: 2,
 				boxShadow: "0 12px 40px rgba(0,0,0,0.8)",
 				position: "relative",
-				// No overflow: hidden — let the tower grow downward instead of clipping
 				background: "#141414",
 				border: "1px solid #2a2a2a",
 			}}
@@ -466,7 +596,6 @@ function TimingTower({
 					left: 0,
 					width: "100%",
 					zIndex: 0,
-					// Clip the flag panel to its own height so it doesn't show below the tower content
 					overflow: "hidden",
 				}}
 			>
@@ -477,31 +606,21 @@ function TimingTower({
 				/>
 			</div>
 
-			{/* Tower slides down to reveal the flag panel, back up to cover it */}
+			{/* Tower slides down to reveal the flag panel */}
 			<motion.div
 				style={{ position: "relative", zIndex: 1 }}
 				animate={{ y: showFlagPanel ? 40 : 0 }}
 				transition={SPRING_SNAPPY}
 				onAnimationComplete={() => {
-					showFlagPanel
-						? (() =>
-								((
-									document.getElementById(
-										"flagPanel",
-									) as HTMLElement
-								).style.opacity = "1"))()
-						: (() =>
-								((
-									document.getElementById(
-										"flagPanel",
-									) as HTMLElement
-								).style.opacity = "0"))();
+					const el = document.getElementById("flagPanel") as HTMLElement;
+					if (el) el.style.opacity = showFlagPanel ? "1" : "0";
 				}}
 			>
 				<TowerHeader state={state} />
-				{!opts?.lap && (
+
+				{!isHidden && (
 					<div>
-						{/* ^^ Column header row */}
+						{/* Column header row */}
 						<div
 							style={{
 								display: "flex",
@@ -511,9 +630,7 @@ function TimingTower({
 								borderBottom: "1px solid #222",
 							}}
 						>
-							{/* Position column space */}
 							<span style={{ width: 22, flexShrink: 0 }} />
-							{/* Driver code space */}
 							<span
 								style={{
 									flex: 1,
@@ -525,7 +642,7 @@ function TimingTower({
 							>
 								DRIVER
 							</span>
-							{opts?.names ? null : (
+							{mode !== "names" && (
 								<span
 									style={{
 										color: "#555",
@@ -536,78 +653,138 @@ function TimingTower({
 										minWidth: 58,
 									}}
 								>
-									{STAGE_SESSIONS.has(state.sessionType)
-										? "STAGE"
-										: "Interval"}
+									{colHeader}
 								</span>
 							)}
 						</div>
+
+						{/* Mode banner (non-gap/interval modes only) */}
+						<AnimatePresence>
+							{modeLabel && (
+								<motion.div
+									key={mode}
+									initial={{ opacity: 0, height: 0 }}
+									animate={{ opacity: 1, height: 20 }}
+									exit={{ opacity: 0, height: 0 }}
+									transition={{ duration: 0.2 }}
+									style={{
+										display: "flex",
+										alignItems: "center",
+										justifyContent: "center",
+										background: "rgba(255,255,255,0.04)",
+										borderBottom: "1px solid rgba(255,255,255,0.06)",
+										fontSize: 9,
+										fontWeight: 700,
+										color: "#666",
+										letterSpacing: "0.18em",
+										textTransform: "uppercase",
+										overflow: "hidden",
+									}}
+								>
+									{modeLabel}
+								</motion.div>
+							)}
+						</AnimatePresence>
+
 						<AnimatePresence initial={false}>
-							{(opts?.top ? sorted.slice(0, 3) : sorted).map(
-								(driver, idx) => {
-									const eliminated = cutoff
-										? driver.position > cutoff
-										: false;
-									const isCutoffBoundary =
-										cutoff &&
-										driver.position === cutoff + 1;
-									return (
-										<motion.div
-											key={driver.code}
-											layout
-											initial={{ opacity: 0, x: -24 }}
-											animate={{ opacity: 1, x: 0 }}
-											exit={{ opacity: 0, x: -24 }}
-											transition={{
-												layout: SPRING_ROW,
-												opacity: {
-													duration: 0.18,
-													delay: idx * 0.025,
-												},
-												x: {
-													...SPRING_SNAPPY,
-													delay: idx * 0.025,
-												},
-											}}
-										>
-											{/* Cutoff separator */}
-											{isCutoffBoundary && (
-												<div
+							{displayRows.map((driver, idx) => {
+								const eliminated = cutoff
+									? driver.position > cutoff
+									: false;
+								const isCutoffBoundary =
+									cutoff && driver.position === cutoff + 1;
+								const inFight = fightSet.has(driver.code);
+								const fightDrivers =
+									state.fight &&
+									state.fight.drivers.length === 2 &&
+									inFight
+										? state.fight.drivers
+											.map((c) =>
+												state.drivers.find((d) => d.code === c),
+											)
+											.filter(Boolean) as Driver[]
+										: null;
+
+								const isFirstFightDriver =
+									fightDrivers !== null &&
+									state.fight?.drivers[0] === driver.code;
+
+								return (
+									<motion.div
+										key={driver.code}
+										layout
+										initial={{ opacity: 0, x: -24 }}
+										animate={{ opacity: 1, x: 0 }}
+										exit={{ opacity: 0, x: -24 }}
+										transition={{
+											layout: SPRING_ROW,
+											opacity: { duration: 0.18, delay: idx * 0.025 },
+											x: { ...SPRING_SNAPPY, delay: idx * 0.025 },
+										}}
+									>
+										{/* Cutoff separator */}
+										{isCutoffBoundary && (
+											<div
+												style={{
+													height: 2,
+													background:
+														"linear-gradient(90deg, rgba(200,160,0,0.6) 0%, rgba(200,160,0,0.1) 100%)",
+													display: "flex",
+													alignItems: "center",
+													justifyContent: "flex-end",
+													paddingRight: 6,
+												}}
+											>
+												<span
 													style={{
-														height: 2,
-														background:
-															"linear-gradient(90deg, rgba(200,160,0,0.6) 0%, rgba(200,160,0,0.1) 100%)",
-														display: "flex",
-														alignItems: "center",
-														justifyContent:
-															"flex-end",
-														paddingRight: 6,
+														fontSize: 7,
+														color: "#aa8800",
+														letterSpacing: "0.14em",
+														textTransform: "uppercase",
 													}}
 												>
-													<span
-														style={{
-															fontSize: 7,
-															color: "#aa8800",
-															letterSpacing:
-																"0.14em",
-															textTransform:
-																"uppercase",
-														}}
-													>
-														CUTOFF
-													</span>
-												</div>
-											)}
+													CUTOFF
+												</span>
+											</div>
+										)}
+
+										{/* Fight header above first fight driver */}
+										{inFight && isFirstFightDriver && state.fight && (
+											<div
+												style={{
+													padding: "4px 8px",
+													background: "rgba(255,255,255,0.06)",
+													borderTop: "1px solid rgba(255,200,0,0.25)",
+													borderBottom: "1px solid rgba(255,200,0,0.1)",
+													fontSize: 8,
+													fontWeight: 700,
+													color: "#FFD700",
+													letterSpacing: "0.18em",
+													textTransform: "uppercase",
+													textAlign: "center",
+												}}
+											>
+												FIGHT FOR {state.fight.label}
+											</div>
+										)}
+
+										{/* 2-driver fight: expanded view */}
+										{fightDrivers && isFirstFightDriver ? (
+											<FightRows
+												drivers={fightDrivers}
+											/>
+										) : fightDrivers ? null : (
 											<DriverRow
 												driver={driver}
 												sessionType={state.sessionType}
+												mode={mode}
 												eliminated={eliminated}
-												names={opts?.names ?? false}
+												highlighted={inFight}
 											/>
-										</motion.div>
-									);
-								},
-							)}
+										)}
+									</motion.div>
+								);
+							})}
 						</AnimatePresence>
 					</div>
 				)}
@@ -616,525 +793,256 @@ function TimingTower({
 	);
 }
 
-// ── LowerThird ─────────────────────────────────────────────────────────────
+// ── FightRows — 2-driver expanded fight view ────────────────────────────────
 
-function LowerThirdDriver({
-	driver,
-	state,
-}: {
-	driver: Driver;
-	state: AppState;
-}) {
-	const isQual = QUAL_SESSIONS.has(state.sessionType);
-	const isStage = STAGE_SESSIONS.has(state.sessionType);
-
-	const rightValue = isStage
-		? driver.stageTime || "---"
-		: isQual
-			? driver.bestLapTime || "NO TIME"
-			: driver.gap;
-	const rightLabel = isStage
-		? "STAGE TIME"
-		: isQual
-			? state.sessionType.toUpperCase()
-			: `LAP ${state.lap} / ${state.totalLaps}`;
-
-	return (
-		<motion.div
-			key="driver"
-			style={{
-				display: "flex",
-				alignItems: "center",
-				padding: "0 24px 0 20px",
-			}}
-			initial={{ opacity: 0 }}
-			animate={{ opacity: 1 }}
-			exit={{ opacity: 0 }}
-			transition={{ duration: 0.22 }}
-		>
-			<div
-				style={{
-					fontSize: 44,
-					fontWeight: 900,
-					color: driver.teamColor,
-					marginRight: 18,
-					lineHeight: 1,
-					flexShrink: 0,
-					minWidth: 60,
-					letterSpacing: "-0.03em",
-				}}
-			>
-				P{driver.position}
-			</div>
-			<div
-				style={{
-					width: 2,
-					height: 56,
-					background: "rgba(255,255,255,0.12)",
-					marginRight: 18,
-					flexShrink: 0,
-				}}
-			/>
-			<div style={{ flexShrink: 0 }}>
-				<div
-					style={{
-						fontSize: 30,
-						fontWeight: 700,
-						color: "#fff",
-						lineHeight: 1.1,
-						letterSpacing: "0.01em",
-						textTransform: "uppercase",
-					}}
-				>
-					{driver.firstName}{" "}
-					<span style={{ fontWeight: 900 }}>
-						{driver.lastName.toUpperCase()}
-					</span>
-				</div>
-				<div
-					style={{
-						fontSize: 13,
-						color: driver.teamColor,
-						fontWeight: 600,
-						letterSpacing: "0.06em",
-						marginTop: 2,
-					}}
-				>
-					{driver.team.toUpperCase()}
-					{driver.class && (
-						<span
-							style={{
-								marginLeft: 8,
-								color: "#777",
-								fontWeight: 400,
-							}}
-						>
-							{driver.class}
-						</span>
-					)}
-				</div>
-			</div>
-			<div style={{ flex: 1 }} />
-			<div style={{ textAlign: "right", flexShrink: 0 }}>
-				<div
-					style={{
-						fontSize: 28,
-						fontWeight: 700,
-						color: isQual ? "#BF00FF" : "#fff",
-						letterSpacing: "0.02em",
-						fontVariantNumeric: "tabular-nums",
-					}}
-				>
-					{rightValue}
-				</div>
-				<div
-					style={{
-						fontSize: 12,
-						color: "#888",
-						letterSpacing: "0.06em",
-						marginTop: 2,
-					}}
-				>
-					{rightLabel}
-				</div>
-			</div>
-		</motion.div>
-	);
-}
-
-function LowerThirdFastestLap({
-	driver,
-	fl,
-}: {
-	driver: Driver;
-	fl: AppState["fastestLap"];
-}) {
-	return (
-		<motion.div
-			key="fl"
-			style={{
-				display: "flex",
-				alignItems: "center",
-				padding: "0 24px 0 20px",
-			}}
-			initial={{ opacity: 0 }}
-			animate={{ opacity: 1 }}
-			exit={{ opacity: 0 }}
-			transition={{ duration: 0.22 }}
-		>
-			<div style={{ marginRight: 20, flexShrink: 0 }}>
-				<div
-					style={{
-						fontSize: 10,
-						fontWeight: 700,
-						color: "#BF00FF",
-						letterSpacing: "0.12em",
-					}}
-				>
-					FASTEST LAP
-				</div>
-				<div
-					style={{
-						fontSize: 10,
-						color: "#888",
-						letterSpacing: "0.08em",
-						marginTop: 2,
-					}}
-				>
-					LAP {fl.lap}
-				</div>
-			</div>
-			<div
-				style={{
-					width: 2,
-					height: 56,
-					background: "#BF00FF",
-					marginRight: 18,
-					flexShrink: 0,
-				}}
-			/>
-			<div>
-				<div
-					style={{
-						fontSize: 30,
-						fontWeight: 700,
-						color: "#fff",
-						textTransform: "uppercase",
-						lineHeight: 1.1,
-					}}
-				>
-					{driver.firstName}{" "}
-					<span style={{ fontWeight: 900 }}>
-						{driver.lastName.toUpperCase()}
-					</span>
-				</div>
-				<div
-					style={{
-						fontSize: 13,
-						color: driver.teamColor,
-						fontWeight: 600,
-						letterSpacing: "0.06em",
-						marginTop: 2,
-					}}
-				>
-					{driver.team.toUpperCase()}
-				</div>
-			</div>
-			<div style={{ flex: 1 }} />
-			<div style={{ textAlign: "right", flexShrink: 0 }}>
-				<div
-					style={{
-						fontSize: 30,
-						fontWeight: 700,
-						color: "#BF00FF",
-						letterSpacing: "0.04em",
-						fontVariantNumeric: "tabular-nums",
-					}}
-				>
-					{fl.time}
-				</div>
-				<div
-					style={{
-						fontSize: 12,
-						color: "#888",
-						letterSpacing: "0.06em",
-						marginTop: 2,
-					}}
-				>
-					LAP RECORD
-				</div>
-			</div>
-		</motion.div>
-	);
-}
-
-function LowerThirdBattle({
-	primary,
-	secondary,
-}: {
-	primary: Driver;
-	secondary: Driver;
-}) {
-	return (
-		<motion.div
-			key="battle"
-			style={{
-				display: "flex",
-				alignItems: "center",
-				padding: "0 24px 0 20px",
-			}}
-			initial={{ opacity: 0 }}
-			animate={{ opacity: 1 }}
-			exit={{ opacity: 0 }}
-			transition={{ duration: 0.22 }}
-		>
-			{[primary, secondary].map((driver, i) => (
-				<div
-					key={driver.code}
-					style={{ display: "flex", alignItems: "center", flex: 1 }}
-				>
-					{i === 1 && (
-						<div
-							style={{
-								fontSize: 14,
-								fontWeight: 700,
-								color: "#666",
-								marginRight: 20,
-								letterSpacing: "0.06em",
-							}}
-						>
-							VS
-						</div>
-					)}
-					<div
-						style={{
-							borderLeft: `4px solid ${driver.teamColor}`,
-							paddingLeft: 14,
-						}}
-					>
-						<div
-							style={{
-								fontSize: 10,
-								color: driver.teamColor,
-								fontWeight: 700,
-								letterSpacing: "0.08em",
-							}}
-						>
-							P{driver.position}
-						</div>
-						<div
-							style={{
-								fontSize: 22,
-								fontWeight: 700,
-								color: "#fff",
-								lineHeight: 1.15,
-								textTransform: "uppercase",
-							}}
-						>
-							{driver.lastName.toUpperCase()}
-						</div>
-						<div
-							style={{
-								fontSize: 11,
-								color: "#888",
-								letterSpacing: "0.04em",
-							}}
-						>
-							{driver.team}
-						</div>
-					</div>
-				</div>
-			))}
-			<div style={{ flex: 1 }} />
-			<div style={{ textAlign: "right", flexShrink: 0 }}>
-				<div
-					style={{
-						fontSize: 10,
-						color: "#888",
-						letterSpacing: "0.08em",
-					}}
-				>
-					GAP
-				</div>
-				<div
-					style={{
-						fontSize: 26,
-						fontWeight: 700,
-						color: "#fff",
-						fontVariantNumeric: "tabular-nums",
-					}}
-				>
-					{secondary.interval}
-				</div>
-			</div>
-		</motion.div>
-	);
-}
-
-function LowerThirdMulti({
-	drivers,
-	title,
-	state,
-}: {
-	drivers: Driver[];
-	title: string;
-	state: AppState;
-}) {
-	const isQual = QUAL_SESSIONS.has(state.sessionType);
-	const isStage = STAGE_SESSIONS.has(state.sessionType);
-
-	return (
-		<motion.div
-			key="multi"
-			initial={{ opacity: 0 }}
-			animate={{ opacity: 1 }}
-			exit={{ opacity: 0 }}
-			transition={{ duration: 0.22 }}
-		>
-			{title && (
-				<div
-					style={{
-						padding: "7px 14px",
-						background: "rgba(255,255,255,0.04)",
-						borderBottom: "1px solid rgba(255,255,255,0.06)",
-						fontSize: 10,
-						fontWeight: 700,
-						color: "#888",
-						letterSpacing: "0.14em",
-						textTransform: "uppercase",
-					}}
-				>
-					{title}
-				</div>
-			)}
-			{drivers.map((driver, i) => {
-				const value = isStage
-					? driver.stageTime || "---"
-					: isQual
-						? driver.bestLapTime || "NO TIME"
-						: driver.gap;
-				return (
-					<div
-						key={driver.code}
-						style={{
-							display: "flex",
-							alignItems: "center",
-							padding: "7px 14px",
-							borderBottom:
-								i < drivers.length - 1
-									? "1px solid rgba(255,255,255,0.04)"
-									: "none",
-							borderLeft: `4px solid ${driver.teamColor}`,
-							gap: 8,
-						}}
-					>
-						{driver.class && (
-							<div
-								style={{
-									width: 5,
-									height: 5,
-									borderRadius: 2,
-									background: driver.classColor ?? "#888",
-									flexShrink: 0,
-								}}
-							/>
-						)}
-						<div
-							style={{
-								width: 26,
-								fontSize: 11,
-								fontWeight: 700,
-								color: driver.teamColor,
-								flexShrink: 0,
-							}}
-						>
-							P{driver.position}
-						</div>
-						<div
-							style={{
-								fontSize: 13,
-								fontWeight: 700,
-								color: "#fff",
-								flex: 1,
-								textTransform: "uppercase",
-							}}
-						>
-							{driver.firstName}{" "}
-							<span style={{ fontWeight: 900 }}>
-								{driver.lastName.toUpperCase()}
-							</span>
-						</div>
-						<div
-							style={{
-								fontSize: 11,
-								color: "#555",
-								minWidth: 80,
-								textAlign: "right",
-								flexShrink: 0,
-							}}
-						>
-							{driver.team}
-						</div>
-						<div
-							style={{
-								fontSize: 12,
-								fontWeight: 600,
-								color:
-									driver.gap === "LEADER" ? "#fff" : "#bbb",
-								fontVariantNumeric: "tabular-nums",
-								minWidth: 68,
-								textAlign: "right",
-								flexShrink: 0,
-							}}
-						>
-							{value}
-						</div>
-					</div>
-				);
-			})}
-		</motion.div>
-	);
-}
-
-function LowerThird({ state }: { state: AppState }) {
-	const { lowerThird, drivers } = state;
-	const primary = drivers.find((d) => d.code === lowerThird.primaryDriver);
-	const secondary = drivers.find(
-		(d) => d.code === lowerThird.secondaryDriver,
-	);
-
-	const multiDrivers = (lowerThird.drivers ?? [])
-		.map((code) => drivers.find((d) => d.code === code))
-		.filter((d): d is Driver => d !== undefined);
-
-	const hasContent =
-		lowerThird.type === "multi" ? multiDrivers.length > 0 : !!primary;
-
-	if (!hasContent) return null;
+function FightRows({ drivers }: { drivers: Driver[] }) {
+	const [d1, d2] = drivers;
+	if (!d1 || !d2) return null;
 
 	return (
 		<div
 			style={{
-				minWidth: 440,
-				maxWidth: 660,
-				background: "rgba(10,10,10,0.94)",
-				borderRadius: 4,
-				border: "1px solid rgba(255,255,255,0.07)",
-				boxShadow: "0 8px 32px rgba(0,0,0,0.8)",
-				overflow: "hidden",
-				fontFamily: "Titillium Web, Arial, sans-serif",
+				background: "rgba(255,200,0,0.04)",
+				borderLeft: "2px solid rgba(255,200,0,0.25)",
+				paddingLeft: 2,
 			}}
 		>
-			<AnimatePresence mode="wait">
-				{lowerThird.type === "driver" && primary && (
-					<LowerThirdDriver
-						key="driver"
-						driver={primary}
-						state={state}
-					/>
-				)}
-				{lowerThird.type === "fastest_lap" && primary && (
-					<LowerThirdFastestLap
-						key="fl"
-						driver={primary}
-						fl={state.fastestLap}
-					/>
-				)}
-				{lowerThird.type === "battle" && primary && secondary && (
-					<LowerThirdBattle
-						key="battle"
-						primary={primary}
-						secondary={secondary}
-					/>
-				)}
-				{lowerThird.type === "multi" && (
-					<LowerThirdMulti
-						key="multi"
-						drivers={multiDrivers}
-						title={lowerThird.title ?? ""}
-						state={state}
-					/>
-				)}
+			{/* Driver 1 */}
+			<div
+				style={{
+					display: "flex",
+					alignItems: "center",
+					height: 32,
+					borderLeft: `4px solid ${d1.teamColor}`,
+					background: "rgba(255,255,255,0.05)",
+					marginBottom: 1,
+					padding: "0 8px 0 0",
+				}}
+			>
+				<div style={{ width: 28, textAlign: "center", color: "#fff", fontSize: 13, fontWeight: 700 }}>
+					{d1.position}
+				</div>
+				<div style={{ flex: 1, color: "#fff", fontSize: 12, fontWeight: 700, letterSpacing: "0.02em" }}>
+					{d1.firstName} <span style={{ fontWeight: 900 }}>{d1.lastName.toUpperCase()}</span>
+				</div>
+				{d1.fastestLap && <div style={{ width: 3, alignSelf: "stretch", background: "#BF00FF" }} />}
+			</div>
+
+			{/* Gap between them — large text */}
+			<div
+				style={{
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "center",
+					height: 58,
+					background: "rgba(0,0,0,0.5)",
+					marginBottom: 1,
+				}}
+			>
+				<motion.span
+					animate={{ opacity: [1, 0.6, 1] }}
+					transition={{ duration: 0.4, repeat: Infinity, ease: "easeInOut" }}
+					style={{
+						fontSize: 32,
+						fontWeight: 800,
+						color: "#fff",
+						letterSpacing: "0.02em",
+						fontVariantNumeric: "tabular-nums",
+					}}
+				>
+					{d2.interval}
+				</motion.span>
+			</div>
+
+			{/* Driver 2 */}
+			<div
+				style={{
+					display: "flex",
+					alignItems: "center",
+					height: 32,
+					borderLeft: `4px solid ${d2.teamColor}`,
+					background: "rgba(255,255,255,0.05)",
+					marginBottom: 1,
+					padding: "0 8px 0 0",
+				}}
+			>
+				<div style={{ width: 28, textAlign: "center", color: "#fff", fontSize: 13, fontWeight: 700 }}>
+					{d2.position}
+				</div>
+				<div style={{ flex: 1, color: "#fff", fontSize: 12, fontWeight: 700, letterSpacing: "0.02em" }}>
+					{d2.firstName} <span style={{ fontWeight: 900 }}>{d2.lastName.toUpperCase()}</span>
+				</div>
+				{d2.fastestLap && <div style={{ width: 3, alignSelf: "stretch", background: "#BF00FF" }} />}
+			</div>
+
+			{/* Filler row to pad to 4-row height */}
+			<div style={{ height: 32, background: "rgba(0,0,0,0.2)", marginBottom: 1 }} />
+		</div>
+	);
+}
+
+// ── LowerThirdCard ─────────────────────────────────────────────────────────
+
+function LowerThirdCard({
+	driver,
+	isFastestLapType,
+}: {
+	driver: Driver;
+	isFastestLapType: boolean;
+}) {
+	const showFastest = driver.fastestLap || isFastestLapType;
+
+	return (
+		<div
+			style={{
+				width: 580,
+				height: 72,
+				display: "flex",
+				overflow: "hidden",
+				fontFamily: "Titillium Web, Arial, sans-serif",
+				boxShadow: "0 8px 32px rgba(0,0,0,0.8)",
+				border: "1px solid rgba(255,255,255,0.07)",
+			}}
+		>
+			{/* Position badge — team-coloured background */}
+			<div
+				style={{
+					width: 72,
+					background: driver.teamColor,
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "center",
+					flexShrink: 0,
+				}}
+			>
+				<span
+					style={{
+						fontSize: 26,
+						fontWeight: 900,
+						color: "#fff",
+						letterSpacing: "-0.02em",
+						textShadow: "0 1px 4px rgba(0,0,0,0.3)",
+					}}
+				>
+					P{driver.position}
+				</span>
+			</div>
+
+			{/* Driver name + constructor */}
+			<div
+				style={{
+					flex: 1,
+					background: showFastest
+						? "rgba(20,0,32,0.97)"
+						: "rgba(10,10,10,0.97)",
+					padding: "0 18px",
+					display: "flex",
+					flexDirection: "column",
+					justifyContent: "center",
+					gap: 1,
+					minWidth: 0,
+				}}
+			>
+				<div
+					style={{
+						fontSize: 12,
+						fontWeight: 500,
+						color: "rgba(255,255,255,0.60)",
+						lineHeight: 1,
+						letterSpacing: "0.04em",
+						textTransform: "uppercase",
+					}}
+				>
+					{driver.firstName}
+				</div>
+				<div
+					style={{
+						fontSize: 26,
+						fontWeight: 900,
+						color: "#fff",
+						lineHeight: 1.05,
+						letterSpacing: "0.01em",
+						textTransform: "uppercase",
+						whiteSpace: "nowrap",
+						overflow: "hidden",
+						textOverflow: "ellipsis",
+					}}
+				>
+					{driver.lastName.toUpperCase()}
+				</div>
+				<div
+					style={{
+						fontSize: 11,
+						fontWeight: 600,
+						color: showFastest ? "#BF00FF" : driver.teamColor,
+						letterSpacing: "0.06em",
+						textTransform: "uppercase",
+						lineHeight: 1,
+					}}
+				>
+					{driver.team.toUpperCase()}
+				</div>
+			</div>
+
+			{/* Fastest lap indicator — purple stripe on the right */}
+			{showFastest && (
+				<div
+					style={{
+						width: 5,
+						background: "#BF00FF",
+						flexShrink: 0,
+					}}
+				/>
+			)}
+		</div>
+	);
+}
+
+// ── LowerThird ─────────────────────────────────────────────────────────────
+
+function LowerThird({ state }: { state: AppState }) {
+	const { lowerThird, drivers } = state;
+
+	let cards: Driver[] = [];
+
+	if (lowerThird.type === "driver" || lowerThird.type === "fastest_lap") {
+		const d = drivers.find((d) => d.code === lowerThird.primaryDriver);
+		if (d) cards = [d];
+	} else if (lowerThird.type === "battle") {
+		const p = drivers.find((d) => d.code === lowerThird.primaryDriver);
+		const s = drivers.find((d) => d.code === lowerThird.secondaryDriver);
+		if (p) cards.push(p);
+		if (s) cards.push(s);
+	} else if (lowerThird.type === "multi") {
+		cards = (lowerThird.drivers ?? [])
+			.map((code) => drivers.find((d) => d.code === code))
+			.filter((d): d is Driver => d !== undefined)
+			.slice(0, 3);
+	}
+
+	if (cards.length === 0) return null;
+
+	return (
+		<div style={{ display: "flex", gap: 16 }}>
+			<AnimatePresence>
+				{cards.map((driver, i) => (
+					<motion.div
+						key={driver.code}
+						initial={{ y: 80 }}
+						animate={{ y: 0 }}
+						exit={{ y: 80, transition: { duration: 0.22, ease: "easeIn" } }}
+						transition={{
+							duration: 0.32,
+							ease: "easeOut",
+							delay: i * 0.06,
+						}}
+					>
+						<LowerThirdCard
+							driver={driver}
+							isFastestLapType={lowerThird.type === "fastest_lap"}
+						/>
+					</motion.div>
+				))}
 			</AnimatePresence>
 		</div>
 	);
@@ -1416,12 +1324,36 @@ const FLAG_CFG: Record<Flag, { bg: string; text: string; label: string }> = {
 
 // ── RaceControlBanner ──────────────────────────────────────────────────────
 
-function RaceControlBanner({ text }: { text: string }) {
+const SENDER_STYLES: Record<string, { bg: string; border: string; color: string }> = {
+	"RACE CONTROL": {
+		bg: "rgba(4, 8, 30, 0.96)",
+		border: "rgba(80, 120, 255, 0.25)",
+		color: "#4477ff",
+	},
+	STEWARDS: {
+		bg: "rgba(30, 12, 4, 0.96)",
+		border: "rgba(255, 120, 40, 0.25)",
+		color: "#FF8800",
+	},
+	"RACE DIRECTOR": {
+		bg: "rgba(4, 20, 4, 0.96)",
+		border: "rgba(40, 200, 60, 0.25)",
+		color: "#22CC44",
+	},
+	FIA: {
+		bg: "rgba(20, 4, 30, 0.96)",
+		border: "rgba(150, 60, 255, 0.25)",
+		color: "#9944ff",
+	},
+};
+
+function RaceControlBanner({ text, sender = "RACE CONTROL" }: { text: string; sender?: string }) {
+	const style = SENDER_STYLES[sender] ?? SENDER_STYLES["RACE CONTROL"];
 	return (
 		<div
 			style={{
-				background: "rgba(4, 8, 30, 0.96)",
-				border: "1px solid rgba(80, 120, 255, 0.25)",
+				background: style.bg,
+				border: `1px solid ${style.border}`,
 				borderRadius: 3,
 				padding: "10px 24px",
 				display: "flex",
@@ -1429,21 +1361,21 @@ function RaceControlBanner({ text }: { text: string }) {
 				gap: 16,
 				fontFamily: "Titillium Web, Arial, sans-serif",
 				whiteSpace: "nowrap",
-				boxShadow: "0 4px 24px rgba(0,0,60,0.65)",
+				boxShadow: `0 4px 24px rgba(0,0,60,0.65)`,
 			}}
 		>
 			<span
 				style={{
 					fontSize: 11,
 					fontWeight: 700,
-					color: "#4477ff",
+					color: style.color,
 					letterSpacing: "0.14em",
-					borderRight: "1px solid rgba(80,120,255,0.25)",
+					borderRight: `1px solid ${style.border}`,
 					paddingRight: 16,
 					lineHeight: 1,
 				}}
 			>
-				RACE CONTROL
+				{sender}
 			</span>
 			<span
 				style={{
@@ -1455,6 +1387,245 @@ function RaceControlBanner({ text }: { text: string }) {
 			>
 				{text}
 			</span>
+		</div>
+	);
+}
+
+// ── Notification Stack ─────────────────────────────────────────────────────
+
+const NOTIFICATION_LIFETIMES: Record<NotificationItem["type"], number> = {
+	overtake: 7000,
+	pit_stop: 7000,
+	fastest_lap: 10000,
+	radio: 9000,
+	pit_delta: 8000,
+};
+
+const TYRE_FULL: Record<string, string> = {
+	Soft: "SOFT",
+	Medium: "MEDIUM",
+	Hard: "HARD",
+	Inter: "INTER",
+	Wet: "WET",
+};
+
+function NotificationCard({
+	notification,
+	drivers,
+}: {
+	notification: NotificationItem;
+	drivers: Driver[];
+}) {
+	const find = (code?: string) => drivers.find((d) => d.code === code);
+
+	const header = (label: string, accent: string) => (
+		<div
+			style={{
+				padding: "5px 12px",
+				background: accent,
+				fontSize: 10,
+				fontWeight: 800,
+				color: "#fff",
+				letterSpacing: "0.14em",
+			}}
+		>
+			{label}
+		</div>
+	);
+
+	const body = (children: ReactNode) => (
+		<div style={{ padding: "8px 12px", background: "rgba(12,12,12,0.97)" }}>
+			{children}
+		</div>
+	);
+
+	const driverLine = (d: Driver | undefined, detail?: string) =>
+		d ? (
+			<div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+				<div style={{ width: 3, height: 14, background: d.teamColor, flexShrink: 0 }} />
+				<span style={{ fontWeight: 700, color: "#fff", fontSize: 13 }}>
+					P{d.position} {d.code}
+				</span>
+				{detail && <span style={{ color: "#888", fontSize: 11 }}>{detail}</span>}
+			</div>
+		) : null;
+
+	switch (notification.type) {
+		case "overtake": {
+			const gainer = find(notification.gainDriver);
+			const loser = find(notification.lostDriver);
+			return (
+				<>
+					{header("OVERTAKE", "#E8002D")}
+					{body(
+						<div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+							{driverLine(gainer, "▲ gained position")}
+							{driverLine(loser, "▼ lost position")}
+							{notification.location && (
+								<div style={{ fontSize: 10, color: "#555", marginTop: 2 }}>
+									{notification.location}
+								</div>
+							)}
+						</div>,
+					)}
+				</>
+			);
+		}
+		case "pit_stop": {
+			const d = find(notification.driver);
+			const comp = notification.tyreCompound;
+			const compColor = comp ? TYRE_COLORS[comp] : "#888";
+			return (
+				<>
+					{header("PIT STOP", "#555")}
+					{body(
+						<div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+							{driverLine(d)}
+							<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 2 }}>
+								{comp && (
+									<span style={{ fontWeight: 700, color: compColor, fontSize: 12 }}>
+										{TYRE_FULL[comp] ?? comp}
+									</span>
+								)}
+								{notification.tyreNew !== undefined && (
+									<span style={{ fontSize: 10, color: "#888" }}>
+										{notification.tyreNew ? "NEW" : "USED"}
+									</span>
+								)}
+								{notification.stopTime && (
+									<span style={{ marginLeft: "auto", fontWeight: 700, color: "#fff", fontSize: 14, fontVariantNumeric: "tabular-nums" }}>
+										{notification.stopTime}
+									</span>
+								)}
+							</div>
+						</div>,
+					)}
+				</>
+			);
+		}
+		case "fastest_lap": {
+			const d = find(notification.driver);
+			return (
+				<>
+					{header("FASTEST LAP", "#BF00FF")}
+					{body(
+						<div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+							{driverLine(d)}
+							{notification.lapTime && (
+								<div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+									<span style={{ fontWeight: 800, color: "#BF00FF", fontSize: 18, fontVariantNumeric: "tabular-nums" }}>
+										{notification.lapTime}
+									</span>
+									{notification.prevLapTime && (
+										<span style={{ fontSize: 10, color: "#555" }}>
+											Prev: {notification.prevLapTime}
+										</span>
+									)}
+								</div>
+							)}
+						</div>,
+					)}
+				</>
+			);
+		}
+		case "radio": {
+			const d = find(notification.driver);
+			return (
+				<>
+					<div
+						style={{
+							padding: "5px 12px",
+							background: "rgba(12,12,12,0.97)",
+							borderBottom: "1px solid rgba(255,165,0,0.25)",
+							display: "flex",
+							alignItems: "center",
+							gap: 12,
+						}}
+					>
+						{d && (
+							<span style={{ fontWeight: 700, color: "#fff", fontSize: 12 }}>
+								{d.code}
+							</span>
+						)}
+						<span style={{ fontWeight: 700, color: "#FF8800", fontSize: 10, letterSpacing: "0.12em", flex: 1, textAlign: "center" }}>
+							TEAM RADIO
+						</span>
+						<motion.div
+							style={{ display: "flex", alignItems: "center", gap: 2 }}
+							animate={{ opacity: [1, 0.3, 1] }}
+							transition={{ duration: 0.6, repeat: Infinity }}
+						>
+							{([3, 5, 3, 6, 4] as const).map((h, i) => (
+								<div key={`bar-${i}-${h}`} style={{ width: 2, height: h, background: "#FF8800", borderRadius: 1 }} />
+							))}
+						</motion.div>
+					</div>
+					{notification.radioText && (
+						<div style={{ padding: "6px 12px", background: "rgba(12,12,12,0.97)", fontSize: 11, color: "#ccc" }}>
+							{notification.radioText}
+						</div>
+					)}
+				</>
+			);
+		}
+		case "pit_delta": {
+			return (
+				<>
+					{header("TIME LOST IN PITS", "#444")}
+					{body(
+						<div style={{ fontSize: 12, color: "#ddd" }}>
+							{notification.deltaText || "Calculating..."}
+						</div>,
+					)}
+				</>
+			);
+		}
+		default:
+			return null;
+	}
+}
+
+function NotificationStack({ notifications, drivers }: { notifications: NotificationItem[]; drivers: Driver[] }) {
+	const now = Date.now();
+	const visible = notifications
+		.filter((n) => now - n.timestamp < NOTIFICATION_LIFETIMES[n.type])
+		.slice(-4);
+
+	if (visible.length === 0) return null;
+
+	return (
+		<div
+			style={{
+				position: "absolute",
+				bottom: 100,
+				right: 20,
+				display: "flex",
+				flexDirection: "column-reverse",
+				gap: 6,
+				zIndex: 200,
+				pointerEvents: "none",
+			}}
+		>
+			<AnimatePresence initial={false}>
+				{visible.map((n) => (
+					<motion.div
+						key={n.id}
+						initial={{ x: 360, opacity: 0 }}
+						animate={{ x: 0, opacity: 1 }}
+						exit={{ x: 360, opacity: 0, transition: { duration: 0.2, ease: "easeIn" } }}
+						transition={{ duration: 0.28, ease: "easeOut" }}
+						style={{
+							width: 340,
+							fontFamily: "Titillium Web, Arial, sans-serif",
+							overflow: "hidden",
+							border: "1px solid rgba(255,255,255,0.08)",
+							boxShadow: "0 4px 20px rgba(0,0,0,0.6)",
+						}}
+					>
+						<NotificationCard notification={n} drivers={drivers} />
+					</motion.div>
+				))}
+			</AnimatePresence>
 		</div>
 	);
 }
@@ -1556,6 +1727,8 @@ const FALLBACK_STATE: AppState = {
 	flag: "green",
 	yellowSectors: [],
 	timingMode: "hidden",
+	fight: null,
+	notifications: [],
 	lowerThird: {
 		visible: false,
 		type: "driver",
@@ -1565,7 +1738,7 @@ const FALLBACK_STATE: AppState = {
 		title: "",
 	},
 	fastestLap: { visible: false, driverCode: "", time: "", lap: 0 },
-	raceControlMessage: { visible: false, text: "" },
+	raceControlMessage: { visible: false, text: "", sender: "RACE CONTROL" },
 	drivers: [],
 	replayActive: false,
 	replayOverlay: false,
@@ -1603,20 +1776,8 @@ function App() {
 
 	if (!connected || state.drivers.length === 0) return null;
 
-	const lowerPrimary = state.drivers.find(
-		(d) => d.code === state.lowerThird.primaryDriver,
-	);
-
-	const multiDrivers = (state.lowerThird.drivers ?? [])
-		.map((code) => state.drivers.find((d) => d.code === code))
-		.filter((d): d is Driver => d !== undefined);
-
 	const lowerThirdVisible =
-		!suppressOverlays &&
-		state.lowerThird.visible &&
-		(state.lowerThird.type === "multi"
-			? multiDrivers.length > 0
-			: !!lowerPrimary);
+		!suppressOverlays && state.lowerThird.visible;
 
 	return (
 		<div
@@ -1658,10 +1819,7 @@ function App() {
 							exit={{ opacity: 0 }}
 							transition={TIMING_FADE}
 						>
-							<TimingTower
-								state={state}
-								opts={timingOpts(state.timingMode)}
-							/>
+							<TimingTower state={state} />
 						</motion.div>
 					)}
 				</AnimatePresence>
@@ -1689,6 +1847,7 @@ function App() {
 							>
 								<RaceControlBanner
 									text={state.raceControlMessage.text}
+									sender={state.raceControlMessage.sender}
 								/>
 							</motion.div>
 						)}
@@ -1696,25 +1855,17 @@ function App() {
 			</div>
 
 			{/* ── Lower Third ───────────────────────────────────────────── */}
-			<AnimatePresence>
-				{lowerThirdVisible && (
-					<motion.div
-						key="lower-third"
-						style={{
-							position: "absolute",
-							bottom: 80,
-							left: "50%",
-							transform: "translateX(-50%)",
-						}}
-						initial={{ opacity: 0, y: 20 }}
-						animate={{ opacity: 1, y: 0 }}
-						exit={{ opacity: 0, y: 20 }}
-						transition={SPRING_SNAPPY}
-					>
-						<LowerThird state={state} />
-					</motion.div>
-				)}
-			</AnimatePresence>
+			{lowerThirdVisible && (
+				<div
+					style={{
+						position: "absolute",
+						bottom: 100,
+						left: 0,
+					}}
+				>
+					<LowerThird state={state} />
+				</div>
+			)}
 
 			{/* ── Fastest Lap Card ──────────────────────────────────────── */}
 			<AnimatePresence>
@@ -1734,6 +1885,14 @@ function App() {
 					</motion.div>
 				)}
 			</AnimatePresence>
+
+			{/* ── Notification Stack ────────────────────────────────────── */}
+			{!suppressOverlays && (
+				<NotificationStack
+					notifications={state.notifications ?? []}
+					drivers={state.drivers}
+				/>
+			)}
 		</div>
 	);
 }

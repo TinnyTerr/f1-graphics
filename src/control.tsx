@@ -18,7 +18,15 @@ type Flag =
 	| "safety_car"
 	| "vsc"
 	| "vsc_end";
-type TimingMode = "full" | "lapOnly" | "names" | "top 3" | "hidden";
+type TimingMode =
+	| "gap"
+	| "interval"
+	| "tyres"
+	| "positions"
+	| "pitStops"
+	| "names"
+	| "top3"
+	| "hidden";
 type LowerThirdType = "driver" | "fastest_lap" | "battle" | "multi";
 type SessionType = "race" | "qualifying" | "practice" | "stage" | "rally";
 
@@ -40,6 +48,29 @@ interface Driver {
 	classColor?: string;
 	stageTime?: string;
 	penaltyTime?: string;
+	tyreCompound?: string;
+	tyreLaps?: number;
+	tyreNew?: boolean;
+	positionsGained?: number;
+	pitStopCount?: number;
+	penalty?: string;
+}
+
+interface NotificationItem {
+	id: string;
+	type: "overtake" | "pit_stop" | "fastest_lap" | "radio" | "pit_delta";
+	gainDriver?: string;
+	lostDriver?: string;
+	driver?: string;
+	location?: string;
+	tyreCompound?: string;
+	tyreNew?: boolean;
+	stopTime?: string;
+	lapTime?: string;
+	prevLapTime?: string;
+	radioText?: string;
+	deltaText?: string;
+	timestamp: number;
 }
 
 interface AppState {
@@ -51,6 +82,8 @@ interface AppState {
 	flag: Flag;
 	yellowSectors: number[];
 	timingMode: TimingMode;
+	fight: { drivers: string[]; label: string } | null;
+	notifications: NotificationItem[];
 	lowerThird: {
 		visible: boolean;
 		type: LowerThirdType;
@@ -68,6 +101,7 @@ interface AppState {
 	raceControlMessage: {
 		visible: boolean;
 		text: string;
+		sender: string;
 	};
 	drivers: Driver[];
 	replayActive: boolean;
@@ -298,6 +332,7 @@ function SessionTab({
 			raceControlMessage: {
 				visible: true,
 				text: rcDraft.trim().toUpperCase(),
+				sender: state.raceControlMessage.sender,
 			},
 		});
 		setRcDraft("");
@@ -545,6 +580,25 @@ function SessionTab({
 
 			{/* Right column: Race Control */}
 			<Panel title="Race Control Messages">
+				<div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+					<Select
+						value={state.raceControlMessage.sender ?? "RACE CONTROL"}
+						onChange={(v) =>
+							send({
+								raceControlMessage: {
+									...state.raceControlMessage,
+									sender: v,
+								},
+							})
+						}
+						options={[
+							{ value: "RACE CONTROL", label: "Race Control" },
+							{ value: "STEWARDS", label: "Stewards" },
+							{ value: "RACE DIRECTOR", label: "Race Director" },
+							{ value: "FIA", label: "FIA" },
+						]}
+					/>
+				</div>
 				<div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
 					<input
 						style={{ ...inp, flex: 1, textTransform: "uppercase" }}
@@ -661,6 +715,7 @@ function SessionTab({
 									raceControlMessage: {
 										visible: true,
 										text: msg,
+										sender: state.raceControlMessage.sender ?? "RACE CONTROL",
 									},
 								})
 							}
@@ -682,50 +737,157 @@ function SessionTab({
 
 // ── TOWER tab ──────────────────────────────────────────────────────────────
 
+const TOWER_MODES: { value: TimingMode; label: string; description: string }[] = [
+	{ value: "gap", label: "GAP", description: "Gap to leader (+4.231, +1 LAP)" },
+	{ value: "interval", label: "INT", description: "Gap to car directly ahead (+0.812)" },
+	{ value: "tyres", label: "TYRES", description: "Compound + laps on current tyre" },
+	{ value: "positions", label: "POS", description: "Positions gained/lost from race start" },
+	{ value: "pitStops", label: "PITS", description: "Number of pit stops" },
+	{ value: "names", label: "NAMES", description: "Full driver surnames" },
+	{ value: "top3", label: "TOP 3", description: "Only top 3 drivers visible" },
+	{ value: "hidden", label: "HIDE", description: "Hide timing tower entirely" },
+];
+
 function TowerTab({
 	state,
 	send,
+	sorted,
 }: {
 	state: AppState;
 	send: (p: Partial<AppState>) => void;
+	sorted: Driver[];
 }) {
+	const fightDrivers = state.fight?.drivers ?? [];
+	const fightLabel = state.fight?.label ?? "P2";
+
+	function toggleFightDriver(code: string) {
+		const current = state.fight?.drivers ?? [];
+		const next = current.includes(code)
+			? current.filter((c) => c !== code)
+			: [...current, code];
+		send({ fight: next.length > 0 ? { drivers: next, label: fightLabel } : null });
+	}
+
 	return (
-		<div style={{ maxWidth: 500 }}>
-			<Panel title="Timing Tower">
-				<div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-					{/* "full" | "lapOnly" | "names" | "top 3" | "hidden"; */}
-					<Btn
-						label="Full"
-						active={state.timingMode === "full"}
-						onClick={() => send({ timingMode: "full" })}
-						activeBg="#fff"
-					/>
-					<Btn
-						label="Names"
-						active={state.timingMode === "names"}
-						onClick={() => send({ timingMode: "names" })}
-						activeBg="#fff"
-					/>
-					<Btn
-						label="Top 3"
-						active={state.timingMode === "top 3"}
-						onClick={() => send({ timingMode: "top 3" })}
-						activeBg="#fff"
-					/>
-					<Btn
-						label="Lap Only"
-						active={state.timingMode === "lapOnly"}
-						onClick={() => send({ timingMode: "lapOnly" })}
-						activeBg="#fff"
-					/>
-					<Btn
-						label="Hidden"
-						active={state.timingMode === "hidden"}
-						onClick={() => send({ timingMode: "hidden" })}
-						activeBg="#fff"
-					/>
+		<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+			<Panel title="Timing Tower Mode">
+				<div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+					{TOWER_MODES.map((m) => (
+						<button
+							key={m.value}
+							style={{
+								display: "flex",
+								alignItems: "center",
+								gap: 10,
+								padding: "8px 12px",
+								background: state.timingMode === m.value ? "rgba(255,255,255,0.1)" : "#1a1a1a",
+								border: state.timingMode === m.value ? "1px solid rgba(255,255,255,0.3)" : "1px solid #2a2a2a",
+								borderRadius: 5,
+								cursor: "pointer",
+								transition: "all 0.1s",
+								textAlign: "left",
+							}}
+							onClick={() => send({ timingMode: m.value })}
+						>
+							<span
+								style={{
+									fontFamily: "Titillium Web, Arial, sans-serif",
+									fontSize: 11,
+									fontWeight: 800,
+									letterSpacing: "0.1em",
+									color: state.timingMode === m.value ? "#fff" : "#888",
+									width: 44,
+									flexShrink: 0,
+								}}
+							>
+								{m.label}
+							</span>
+							<span
+								style={{
+									fontFamily: "Titillium Web, Arial, sans-serif",
+									fontSize: 10,
+									color: state.timingMode === m.value ? "#bbb" : "#444",
+									letterSpacing: "0.02em",
+								}}
+							>
+								{m.description}
+							</span>
+						</button>
+					))}
 				</div>
 			</Panel>
+
+			<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+				<Panel title="Fight Group">
+					<div style={{ fontSize: 10, color: "#555", marginBottom: 8 }}>
+						Highlight a battle in the timing tower. Select 2–4 drivers.
+					</div>
+					<div style={{ marginBottom: 8 }}>
+						<div style={{ fontSize: 10, color: "#555", marginBottom: 4 }}>POSITION LABEL (e.g. P2, 3rd)</div>
+						<input
+							style={{
+								background: "#1e1e1e",
+								border: "1px solid #333",
+								borderRadius: 4,
+								color: "#ddd",
+								fontSize: 12,
+								padding: "5px 8px",
+								fontFamily: "Titillium Web, Arial, sans-serif",
+								outline: "none",
+								width: "100%",
+								boxSizing: "border-box",
+							}}
+							value={fightLabel}
+							onChange={(e) => {
+								if (state.fight) {
+									send({ fight: { ...state.fight, label: e.target.value } });
+								}
+							}}
+							placeholder="P2"
+						/>
+					</div>
+					<div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 8 }}>
+						{sorted.map((d) => {
+							const active = fightDrivers.includes(d.code);
+							return (
+								<button
+									key={d.code}
+									style={{
+										padding: "4px 9px",
+										border: active ? `1px solid ${d.teamColor}` : "1px solid #2a2a2a",
+										borderRadius: 4,
+										background: active ? `${d.teamColor}22` : "#1a1a1a",
+										color: active ? "#fff" : "#888",
+										fontFamily: "Titillium Web, Arial, sans-serif",
+										fontSize: 11,
+										fontWeight: 700,
+										cursor: "pointer",
+										letterSpacing: "0.06em",
+									}}
+									onClick={() => toggleFightDriver(d.code)}
+								>
+									{d.code}
+								</button>
+							);
+						})}
+					</div>
+					<div style={{ display: "flex", gap: 6 }}>
+						<Btn
+							label={state.fight ? `FIGHT ACTIVE (${fightDrivers.length})` : "NO FIGHT"}
+							active={!!state.fight}
+							activeBg="#FFD700"
+							onClick={() => send({ fight: state.fight ? null : { drivers: [], label: "P2" } })}
+						/>
+						{state.fight && (
+							<Btn
+								label="CLEAR"
+								active={false}
+								onClick={() => send({ fight: null })}
+							/>
+						)}
+					</div>
+				</Panel>
+			</div>
 		</div>
 	);
 }
@@ -1003,7 +1165,196 @@ function OverlaysTab({
 					</div>
 				</div>
 			</Panel>
+
+			{/* Notifications Panel */}
+			<NotificationsPanel state={state} send={send} sorted={sorted} />
 		</div>
+	);
+}
+
+// ── NOTIFICATIONS panel (part of Overlays tab) ──────────────────────────────
+
+const TYRE_COMPOUNDS = ["Soft", "Medium", "Hard", "Inter", "Wet"];
+
+function NotificationsPanel({
+	state,
+	send,
+	sorted,
+}: {
+	state: AppState;
+	send: (p: Partial<AppState>) => void;
+	sorted: Driver[];
+}) {
+	const [type, setType] = useState<NotificationItem["type"]>("overtake");
+	const [driver1, setDriver1] = useState(sorted[0]?.code ?? "");
+	const [driver2, setDriver2] = useState(sorted[1]?.code ?? "");
+	const [location, setLocation] = useState("");
+	const [tyreCompound, setTyreCompound] = useState("Soft");
+	const [tyreNew, setTyreNew] = useState(true);
+	const [stopTime, setStopTime] = useState("2.4s");
+	const [lapTime, setLapTime] = useState("");
+	const [prevLapTime, setPrevLapTime] = useState("");
+	const [radioText, setRadioText] = useState("");
+	const [deltaText, setDeltaText] = useState("");
+
+	function fire() {
+		const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+		const notif: NotificationItem = {
+			id,
+			type,
+			timestamp: Date.now(),
+			driver: driver1,
+			gainDriver: driver1,
+			lostDriver: driver2,
+			location: location || undefined,
+			tyreCompound,
+			tyreNew,
+			stopTime: stopTime || undefined,
+			lapTime: lapTime || undefined,
+			prevLapTime: prevLapTime || undefined,
+			radioText: radioText || undefined,
+			deltaText: deltaText || undefined,
+		};
+		const current = state.notifications ?? [];
+		const pruned = current.slice(-7);
+		send({ notifications: [...pruned, notif] });
+	}
+
+	function clearAll() {
+		send({ notifications: [] });
+	}
+
+	const driverOpts = sorted.map((d) => ({
+		value: d.code,
+		label: `P${d.position} ${d.code} – ${d.lastName}`,
+	}));
+
+	return (
+		<Panel title="Notifications">
+			<div style={{ display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
+				{(["overtake", "pit_stop", "fastest_lap", "radio", "pit_delta"] as NotificationItem["type"][]).map((t) => (
+					<Btn
+						key={t}
+						label={t.replace("_", " ").toUpperCase()}
+						active={type === t}
+						onClick={() => setType(t)}
+						activeBg="#4488ff"
+					/>
+				))}
+			</div>
+
+			<div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+				{(type === "overtake" || type === "pit_stop" || type === "fastest_lap" || type === "radio") && (
+					<div>
+						<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>{type === "overtake" ? "DRIVER GAINING" : "DRIVER"}</div>
+						<Select value={driver1} onChange={setDriver1} options={driverOpts} />
+					</div>
+				)}
+				{type === "overtake" && (
+					<>
+						<div>
+							<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>DRIVER OVERTAKEN</div>
+							<Select value={driver2} onChange={setDriver2} options={driverOpts} />
+						</div>
+						<div>
+							<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>LOCATION (optional)</div>
+							<input
+								style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+								value={location}
+								onChange={(e) => setLocation(e.target.value)}
+								placeholder="Turn 3"
+							/>
+						</div>
+					</>
+				)}
+				{type === "pit_stop" && (
+					<>
+						<div style={{ display: "flex", gap: 8 }}>
+							<div style={{ flex: 1 }}>
+								<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>TYRE</div>
+								<Select value={tyreCompound} onChange={setTyreCompound} options={TYRE_COMPOUNDS.map((c) => ({ value: c, label: c }))} />
+							</div>
+							<div>
+								<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>NEW?</div>
+								<Btn label={tyreNew ? "NEW" : "USED"} active={tyreNew} onClick={() => setTyreNew(!tyreNew)} activeBg="#00C853" />
+							</div>
+						</div>
+						<div>
+							<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>STOP TIME</div>
+							<input
+								style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+								value={stopTime}
+								onChange={(e) => setStopTime(e.target.value)}
+								placeholder="2.4s"
+							/>
+						</div>
+					</>
+				)}
+				{type === "fastest_lap" && (
+					<div style={{ display: "flex", gap: 8 }}>
+						<div style={{ flex: 1 }}>
+							<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>LAP TIME</div>
+							<input
+								style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const, fontVariantNumeric: "tabular-nums" }}
+								value={lapTime}
+								onChange={(e) => setLapTime(e.target.value)}
+								placeholder="1:21.456"
+							/>
+						</div>
+						<div style={{ flex: 1 }}>
+							<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>PREV LAP TIME</div>
+							<input
+								style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const, fontVariantNumeric: "tabular-nums" }}
+								value={prevLapTime}
+								onChange={(e) => setPrevLapTime(e.target.value)}
+								placeholder="1:21.892"
+							/>
+						</div>
+					</div>
+				)}
+				{type === "radio" && (
+					<div>
+						<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>TRANSCRIPT (optional)</div>
+						<input
+							style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+							value={radioText}
+							onChange={(e) => setRadioText(e.target.value)}
+							placeholder="Quote from radio..."
+						/>
+					</div>
+				)}
+				{type === "pit_delta" && (
+					<div>
+						<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>DELTA TEXT</div>
+						<input
+							style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+							value={deltaText}
+							onChange={(e) => setDeltaText(e.target.value)}
+							placeholder="e.g. 24.5s lost vs racing"
+						/>
+					</div>
+				)}
+				<div style={{ display: "flex", gap: 6, marginTop: 2 }}>
+					<button
+						style={{ ...btn(false, "#0d1a0d"), color: "#00C853", flex: 1, fontWeight: 800, fontSize: 13, padding: "9px 0" }}
+						onClick={fire}
+					>
+						▶ FIRE
+					</button>
+					<button
+						style={{ ...btn(false, "#2a0a0a"), color: "#ff6666" }}
+						onClick={clearAll}
+					>
+						CLR ALL
+					</button>
+				</div>
+				{(state.notifications ?? []).length > 0 && (
+					<div style={{ fontSize: 10, color: "#444", letterSpacing: "0.08em" }}>
+						{(state.notifications ?? []).length} notification(s) in queue
+					</div>
+				)}
+			</div>
+		</Panel>
 	);
 }
 
@@ -1260,6 +1611,22 @@ function GridDriverRow({
 				}}
 			>
 				DNF
+			</button>
+
+			<button
+				style={{ ...smBtn(!!driver.penalty, "#1e1010", "#CC0000"), flexShrink: 0, color: driver.penalty ? "#fff" : "#777" }}
+				onClick={(e) => {
+					e.stopPropagation();
+					if (driver.penalty) {
+						onUpdate({ penalty: undefined });
+					} else {
+						const p = window.prompt("Penalty (e.g. +5s, DT, +10SG):");
+						if (p) onUpdate({ penalty: p });
+					}
+				}}
+				title={driver.penalty || "Set penalty"}
+			>
+				{driver.penalty ? driver.penalty : "PEN"}
 			</button>
 
 			<button
@@ -1557,6 +1924,66 @@ function DriverDetailPanel({
 						onChange={(e) => onUpdate({ interval: e.target.value })}
 						placeholder="+0.000"
 						style={{ fontVariantNumeric: "tabular-nums" }}
+					/>
+				</div>
+				<div>
+					<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>TYRE</div>
+					<Select
+						value={driver.tyreCompound ?? ""}
+						onChange={(v) => onUpdate({ tyreCompound: v })}
+						options={[
+							{ value: "", label: "—" },
+							{ value: "Soft", label: "Soft (Red)" },
+							{ value: "Medium", label: "Medium (Yellow)" },
+							{ value: "Hard", label: "Hard (White)" },
+							{ value: "Inter", label: "Intermediate (Green)" },
+							{ value: "Wet", label: "Wet (Blue)" },
+						]}
+					/>
+				</div>
+				<div>
+					<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>TYRE LAPS</div>
+					<div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+						<input
+							style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: 60 }}
+							type="number"
+							value={driver.tyreLaps ?? 0}
+							onChange={(e) => { const n = parseInt(e.target.value, 10); if (!Number.isNaN(n)) onUpdate({ tyreLaps: n }); }}
+						/>
+						<Btn
+							label={driver.tyreNew === false ? "USED" : "NEW"}
+							active={driver.tyreNew !== false}
+							onClick={() => onUpdate({ tyreNew: driver.tyreNew === false ? true : false })}
+							activeBg="#00C853"
+						/>
+					</div>
+				</div>
+				<div>
+					<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>POS GAINED</div>
+					<input
+						style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+						type="number"
+						value={driver.positionsGained ?? 0}
+						onChange={(e) => { const n = parseInt(e.target.value, 10); if (!Number.isNaN(n)) onUpdate({ positionsGained: n }); }}
+						placeholder="0"
+					/>
+				</div>
+				<div>
+					<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>PIT STOPS</div>
+					<input
+						style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+						type="number"
+						value={driver.pitStopCount ?? 0}
+						onChange={(e) => { const n = parseInt(e.target.value, 10); if (!Number.isNaN(n)) onUpdate({ pitStopCount: n }); }}
+						placeholder="0"
+					/>
+				</div>
+				<div>
+					<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>PENALTY BADGE</div>
+					<Input
+						value={driver.penalty ?? ""}
+						onChange={(e) => onUpdate({ penalty: e.target.value || undefined })}
+						placeholder="+5s, DT, +10SG..."
 					/>
 				</div>
 			</div>
@@ -2645,7 +3072,7 @@ function ControlApp() {
 			{activeTab === "SESSION" && (
 				<SessionTab state={state} send={send} />
 			)}
-			{activeTab === "TOWER" && <TowerTab state={state} send={send} />}
+			{activeTab === "TOWER" && <TowerTab state={state} send={send} sorted={sorted} />}
 			{activeTab === "OVERLAYS" && (
 				<OverlaysTab state={state} send={send} sorted={sorted} />
 			)}
