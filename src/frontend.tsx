@@ -122,7 +122,7 @@ const MODE_LABELS: Partial<Record<TimingMode, string>> = {
 	positions: "POSITIONS",
 	pitStops: "PIT STOPS",
 	names: "NAMES",
-}
+};
 
 // Qualifying sessions show lap times; race sessions show gaps
 const QUAL_SESSIONS = new Set<SessionType>(["qualifying", "practice"]);
@@ -200,13 +200,16 @@ function DriverRow({
 
 	const displayValue: ReactNode = (() => {
 		if (driver.inPit && mode !== "tyres")
-			return <span style={{ fontWeight: 700, fontSize: 10, color: "#FFD700" }}>PIT</span>;
-		if (driver.retired)
-			return <span style={{ color: "#666" }}>DNF</span>;
-		if (isStage)
-			return driver.stageTime || "---";
-		if (isQual)
-			return driver.bestLapTime || "NO TIME";
+			return (
+				<span
+					style={{ fontWeight: 700, fontSize: 10, color: "#FFD700" }}
+				>
+					PIT
+				</span>
+			);
+		if (driver.retired) return <span style={{ color: "#666" }}>DNF</span>;
+		if (isStage) return driver.stageTime || "---";
+		if (isQual) return driver.bestLapTime || "NO TIME";
 		switch (mode) {
 			case "gap":
 				return driver.gap;
@@ -214,13 +217,47 @@ function DriverRow({
 				return driver.interval;
 			case "tyres": {
 				const comp = driver.tyreCompound;
-				if (!comp) return driver.inPit ? <span style={{ color: "#FFD700", fontWeight: 700, fontSize: 10 }}>PIT</span> : "---";
+				if (!comp)
+					return driver.inPit ? (
+						<span
+							style={{
+								color: "#FFD700",
+								fontWeight: 700,
+								fontSize: 10,
+							}}
+						>
+							PIT
+						</span>
+					) : (
+						"---"
+					);
 				const color = TYRE_COLORS[comp] ?? "#888";
 				return (
-					<span style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
-						<span style={{ color, fontWeight: 700, fontSize: mini ? 9 : 10 }}>{comp.slice(0, 1)}</span>
-						{driver.tyreNew === false && <span style={{ color: "#555", fontSize: 9 }}>U</span>}
-						<span style={{ color: "#888", fontSize: 9 }}>+{driver.tyreLaps ?? 0}L</span>
+					<span
+						style={{
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "flex-end",
+							gap: 3,
+						}}
+					>
+						<span
+							style={{
+								color,
+								fontWeight: 700,
+								fontSize: mini ? 9 : 10,
+							}}
+						>
+							{comp.slice(0, 1)}
+						</span>
+						{driver.tyreNew === false && (
+							<span style={{ color: "#555", fontSize: 9 }}>
+								U
+							</span>
+						)}
+						<span style={{ color: "#888", fontSize: 9 }}>
+							+{driver.tyreLaps ?? 0}L
+						</span>
 					</span>
 				);
 			}
@@ -228,7 +265,12 @@ function DriverRow({
 				const pg = driver.positionsGained ?? 0;
 				if (pg === 0) return <span style={{ color: "#666" }}>—</span>;
 				return (
-					<span style={{ color: pg > 0 ? "#00C853" : "#FF3B30", fontWeight: 700 }}>
+					<span
+						style={{
+							color: pg > 0 ? "#00C853" : "#FF3B30",
+							fontWeight: 700,
+						}}
+					>
 						{pg > 0 ? `+${pg}` : `${pg}`}
 					</span>
 				);
@@ -267,7 +309,9 @@ function DriverRow({
 					transition: "background 0.25s ease",
 					overflow: "hidden",
 					flexShrink: 0,
-					outline: highlighted ? "1px solid rgba(255,255,255,0.18)" : "none",
+					outline: highlighted
+						? "1px solid rgba(255,255,255,0.18)"
+						: "none",
 					outlineOffset: -1,
 				}}
 			>
@@ -322,7 +366,10 @@ function DriverRow({
 						flex: 1,
 						color: valueColor,
 						fontSize: mini ? 10 : 11,
-						fontWeight: driver.gap === "LEADER" || isQual || isStage ? 600 : 400,
+						fontWeight:
+							driver.gap === "LEADER" || isQual || isStage
+								? 600
+								: 400,
 						textAlign: "right",
 						paddingRight: driver.fastestLap ? 4 : 8,
 						whiteSpace: "nowrap",
@@ -535,11 +582,7 @@ function TowerHeader({ state }: { state: AppState }) {
 
 // ── TimingTower ────────────────────────────────────────────────────────────
 
-function TimingTower({
-	state,
-}: {
-	state: AppState;
-}) {
+function TimingTower({ state }: { state: AppState }) {
 	const mode = state.timingMode;
 	const sorted = useMemo(
 		() => [...state.drivers].sort((a, b) => a.position - b.position),
@@ -612,7 +655,9 @@ function TimingTower({
 				animate={{ y: showFlagPanel ? 40 : 0 }}
 				transition={SPRING_SNAPPY}
 				onAnimationComplete={() => {
-					const el = document.getElementById("flagPanel") as HTMLElement;
+					const el = document.getElementById(
+						"flagPanel",
+					) as HTMLElement;
 					if (el) el.style.opacity = showFlagPanel ? "1" : "0";
 				}}
 			>
@@ -672,7 +717,8 @@ function TimingTower({
 										alignItems: "center",
 										justifyContent: "center",
 										background: "rgba(255,255,255,0.04)",
-										borderBottom: "1px solid rgba(255,255,255,0.06)",
+										borderBottom:
+											"1px solid rgba(255,255,255,0.06)",
 										fontSize: 9,
 										fontWeight: 700,
 										color: "#666",
@@ -698,11 +744,13 @@ function TimingTower({
 									state.fight &&
 									state.fight.drivers.length === 2 &&
 									inFight
-										? state.fight.drivers
-											.map((c) =>
-												state.drivers.find((d) => d.code === c),
-											)
-											.filter(Boolean) as Driver[]
+										? (state.fight.drivers
+												.map((c) =>
+													state.drivers.find(
+														(d) => d.code === c,
+													),
+												)
+												.filter(Boolean) as Driver[])
 										: null;
 
 								const isFirstFightDriver =
@@ -718,8 +766,14 @@ function TimingTower({
 										exit={{ opacity: 0, x: -24 }}
 										transition={{
 											layout: SPRING_ROW,
-											opacity: { duration: 0.18, delay: idx * 0.025 },
-											x: { ...SPRING_SNAPPY, delay: idx * 0.025 },
+											opacity: {
+												duration: 0.18,
+												delay: idx * 0.025,
+											},
+											x: {
+												...SPRING_SNAPPY,
+												delay: idx * 0.025,
+											},
 										}}
 									>
 										{/* Cutoff separator */}
@@ -740,7 +794,8 @@ function TimingTower({
 														fontSize: 7,
 														color: "#aa8800",
 														letterSpacing: "0.14em",
-														textTransform: "uppercase",
+														textTransform:
+															"uppercase",
 													}}
 												>
 													CUTOFF
@@ -749,30 +804,35 @@ function TimingTower({
 										)}
 
 										{/* Fight header above first fight driver */}
-										{inFight && isFirstFightDriver && state.fight && (
-											<div
-												style={{
-													padding: "4px 8px",
-													background: "rgba(255,255,255,0.06)",
-													borderTop: "1px solid rgba(255,200,0,0.25)",
-													borderBottom: "1px solid rgba(255,200,0,0.1)",
-													fontSize: 8,
-													fontWeight: 700,
-													color: "#FFD700",
-													letterSpacing: "0.18em",
-													textTransform: "uppercase",
-													textAlign: "center",
-												}}
-											>
-												FIGHT FOR {state.fight.label}
-											</div>
-										)}
+										{inFight &&
+											isFirstFightDriver &&
+											state.fight && (
+												<div
+													style={{
+														padding: "4px 8px",
+														background:
+															"rgba(255,255,255,0.06)",
+														borderTop:
+															"1px solid rgba(255,200,0,0.25)",
+														borderBottom:
+															"1px solid rgba(255,200,0,0.1)",
+														fontSize: 8,
+														fontWeight: 700,
+														color: "#FFD700",
+														letterSpacing: "0.18em",
+														textTransform:
+															"uppercase",
+														textAlign: "center",
+													}}
+												>
+													FIGHT FOR{" "}
+													{state.fight.label}
+												</div>
+											)}
 
 										{/* 2-driver fight: expanded view */}
 										{fightDrivers && isFirstFightDriver ? (
-											<FightRows
-												drivers={fightDrivers}
-											/>
+											<FightRows drivers={fightDrivers} />
 										) : fightDrivers ? null : (
 											<DriverRow
 												driver={driver}
@@ -819,13 +879,40 @@ function FightRows({ drivers }: { drivers: Driver[] }) {
 					padding: "0 8px 0 0",
 				}}
 			>
-				<div style={{ width: 28, textAlign: "center", color: "#fff", fontSize: 13, fontWeight: 700 }}>
+				<div
+					style={{
+						width: 28,
+						textAlign: "center",
+						color: "#fff",
+						fontSize: 13,
+						fontWeight: 700,
+					}}
+				>
 					{d1.position}
 				</div>
-				<div style={{ flex: 1, color: "#fff", fontSize: 12, fontWeight: 700, letterSpacing: "0.02em" }}>
-					{d1.firstName} <span style={{ fontWeight: 900 }}>{d1.lastName.toUpperCase()}</span>
+				<div
+					style={{
+						flex: 1,
+						color: "#fff",
+						fontSize: 12,
+						fontWeight: 700,
+						letterSpacing: "0.02em",
+					}}
+				>
+					{d1.firstName}{" "}
+					<span style={{ fontWeight: 900 }}>
+						{d1.lastName.toUpperCase()}
+					</span>
 				</div>
-				{d1.fastestLap && <div style={{ width: 3, alignSelf: "stretch", background: "#BF00FF" }} />}
+				{d1.fastestLap && (
+					<div
+						style={{
+							width: 3,
+							alignSelf: "stretch",
+							background: "#BF00FF",
+						}}
+					/>
+				)}
 			</div>
 
 			{/* Gap between them — large text */}
@@ -841,7 +928,11 @@ function FightRows({ drivers }: { drivers: Driver[] }) {
 			>
 				<motion.span
 					animate={{ opacity: [1, 0.6, 1] }}
-					transition={{ duration: 0.4, repeat: Infinity, ease: "easeInOut" }}
+					transition={{
+						duration: 0.4,
+						repeat: Infinity,
+						ease: "easeInOut",
+					}}
 					style={{
 						fontSize: 32,
 						fontWeight: 800,
@@ -866,17 +957,50 @@ function FightRows({ drivers }: { drivers: Driver[] }) {
 					padding: "0 8px 0 0",
 				}}
 			>
-				<div style={{ width: 28, textAlign: "center", color: "#fff", fontSize: 13, fontWeight: 700 }}>
+				<div
+					style={{
+						width: 28,
+						textAlign: "center",
+						color: "#fff",
+						fontSize: 13,
+						fontWeight: 700,
+					}}
+				>
 					{d2.position}
 				</div>
-				<div style={{ flex: 1, color: "#fff", fontSize: 12, fontWeight: 700, letterSpacing: "0.02em" }}>
-					{d2.firstName} <span style={{ fontWeight: 900 }}>{d2.lastName.toUpperCase()}</span>
+				<div
+					style={{
+						flex: 1,
+						color: "#fff",
+						fontSize: 12,
+						fontWeight: 700,
+						letterSpacing: "0.02em",
+					}}
+				>
+					{d2.firstName}{" "}
+					<span style={{ fontWeight: 900 }}>
+						{d2.lastName.toUpperCase()}
+					</span>
 				</div>
-				{d2.fastestLap && <div style={{ width: 3, alignSelf: "stretch", background: "#BF00FF" }} />}
+				{d2.fastestLap && (
+					<div
+						style={{
+							width: 3,
+							alignSelf: "stretch",
+							background: "#BF00FF",
+						}}
+					/>
+				)}
 			</div>
 
 			{/* Filler row to pad to 4-row height */}
-			<div style={{ height: 32, background: "rgba(0,0,0,0.2)", marginBottom: 1 }} />
+			<div
+				style={{
+					height: 32,
+					background: "rgba(0,0,0,0.2)",
+					marginBottom: 1,
+				}}
+			/>
 		</div>
 	);
 }
@@ -1030,7 +1154,10 @@ function LowerThird({ state }: { state: AppState }) {
 						key={driver.code}
 						initial={{ y: 80 }}
 						animate={{ y: 0 }}
-						exit={{ y: 80, transition: { duration: 0.22, ease: "easeIn" } }}
+						exit={{
+							y: 80,
+							transition: { duration: 0.22, ease: "easeIn" },
+						}}
 						transition={{
 							duration: 0.32,
 							ease: "easeOut",
@@ -1324,7 +1451,10 @@ const FLAG_CFG: Record<Flag, { bg: string; text: string; label: string }> = {
 
 // ── RaceControlBanner ──────────────────────────────────────────────────────
 
-const SENDER_STYLES: Record<string, { bg: string; border: string; color: string }> = {
+const SENDER_STYLES: Record<
+	string,
+	{ bg: string; border: string; color: string }
+> = {
 	"RACE CONTROL": {
 		bg: "rgba(4, 8, 30, 0.96)",
 		border: "rgba(80, 120, 255, 0.25)",
@@ -1345,10 +1475,20 @@ const SENDER_STYLES: Record<string, { bg: string; border: string; color: string 
 		border: "rgba(150, 60, 255, 0.25)",
 		color: "#9944ff",
 	},
-};
+} as const;
 
-function RaceControlBanner({ text, sender = "RACE CONTROL" }: { text: string; sender?: string }) {
-	const style = SENDER_STYLES[sender] ?? SENDER_STYLES["RACE CONTROL"];
+function RaceControlBanner({
+	text,
+	sender = "RACE CONTROL",
+}: {
+	text: string;
+	sender?: string;
+}) {
+	const style = SENDER_STYLES[sender] ?? {
+		bg: "rgba(4, 8, 30, 0.96)",
+		border: "rgba(80, 120, 255, 0.25)",
+		color: "#4477ff",
+	};
 	return (
 		<div
 			style={{
@@ -1442,11 +1582,22 @@ function NotificationCard({
 	const driverLine = (d: Driver | undefined, detail?: string) =>
 		d ? (
 			<div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-				<div style={{ width: 3, height: 14, background: d.teamColor, flexShrink: 0 }} />
+				<div
+					style={{
+						width: 3,
+						height: 14,
+						background: d.teamColor,
+						flexShrink: 0,
+					}}
+				/>
 				<span style={{ fontWeight: 700, color: "#fff", fontSize: 13 }}>
 					P{d.position} {d.code}
 				</span>
-				{detail && <span style={{ color: "#888", fontSize: 11 }}>{detail}</span>}
+				{detail && (
+					<span style={{ color: "#888", fontSize: 11 }}>
+						{detail}
+					</span>
+				)}
 			</div>
 		) : null;
 
@@ -1458,11 +1609,23 @@ function NotificationCard({
 				<>
 					{header("OVERTAKE", "#E8002D")}
 					{body(
-						<div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+						<div
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								gap: 4,
+							}}
+						>
 							{driverLine(gainer, "▲ gained position")}
 							{driverLine(loser, "▼ lost position")}
 							{notification.location && (
-								<div style={{ fontSize: 10, color: "#555", marginTop: 2 }}>
+								<div
+									style={{
+										fontSize: 10,
+										color: "#555",
+										marginTop: 2,
+									}}
+								>
 									{notification.location}
 								</div>
 							)}
@@ -1479,21 +1642,50 @@ function NotificationCard({
 				<>
 					{header("PIT STOP", "#555")}
 					{body(
-						<div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+						<div
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								gap: 4,
+							}}
+						>
 							{driverLine(d)}
-							<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 2 }}>
+							<div
+								style={{
+									display: "flex",
+									alignItems: "center",
+									gap: 8,
+									marginTop: 2,
+								}}
+							>
 								{comp && (
-									<span style={{ fontWeight: 700, color: compColor, fontSize: 12 }}>
+									<span
+										style={{
+											fontWeight: 700,
+											color: compColor,
+											fontSize: 12,
+										}}
+									>
 										{TYRE_FULL[comp] ?? comp}
 									</span>
 								)}
 								{notification.tyreNew !== undefined && (
-									<span style={{ fontSize: 10, color: "#888" }}>
+									<span
+										style={{ fontSize: 10, color: "#888" }}
+									>
 										{notification.tyreNew ? "NEW" : "USED"}
 									</span>
 								)}
 								{notification.stopTime && (
-									<span style={{ marginLeft: "auto", fontWeight: 700, color: "#fff", fontSize: 14, fontVariantNumeric: "tabular-nums" }}>
+									<span
+										style={{
+											marginLeft: "auto",
+											fontWeight: 700,
+											color: "#fff",
+											fontSize: 14,
+											fontVariantNumeric: "tabular-nums",
+										}}
+									>
 										{notification.stopTime}
 									</span>
 								)}
@@ -1509,15 +1701,39 @@ function NotificationCard({
 				<>
 					{header("FASTEST LAP", "#BF00FF")}
 					{body(
-						<div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+						<div
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								gap: 4,
+							}}
+						>
 							{driverLine(d)}
 							{notification.lapTime && (
-								<div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-									<span style={{ fontWeight: 800, color: "#BF00FF", fontSize: 18, fontVariantNumeric: "tabular-nums" }}>
+								<div
+									style={{
+										display: "flex",
+										alignItems: "baseline",
+										gap: 8,
+									}}
+								>
+									<span
+										style={{
+											fontWeight: 800,
+											color: "#BF00FF",
+											fontSize: 18,
+											fontVariantNumeric: "tabular-nums",
+										}}
+									>
 										{notification.lapTime}
 									</span>
 									{notification.prevLapTime && (
-										<span style={{ fontSize: 10, color: "#555" }}>
+										<span
+											style={{
+												fontSize: 10,
+												color: "#555",
+											}}
+										>
 											Prev: {notification.prevLapTime}
 										</span>
 									)}
@@ -1529,6 +1745,7 @@ function NotificationCard({
 			);
 		}
 		case "radio": {
+			let i = 1;
 			const d = find(notification.driver);
 			return (
 				<>
@@ -1543,25 +1760,59 @@ function NotificationCard({
 						}}
 					>
 						{d && (
-							<span style={{ fontWeight: 700, color: "#fff", fontSize: 12 }}>
+							<span
+								style={{
+									fontWeight: 700,
+									color: "#fff",
+									fontSize: 12,
+								}}
+							>
 								{d.code}
 							</span>
 						)}
-						<span style={{ fontWeight: 700, color: "#FF8800", fontSize: 10, letterSpacing: "0.12em", flex: 1, textAlign: "center" }}>
+						<span
+							style={{
+								fontWeight: 700,
+								color: "#FF8800",
+								fontSize: 10,
+								letterSpacing: "0.12em",
+								flex: 1,
+								textAlign: "center",
+							}}
+						>
 							TEAM RADIO
 						</span>
 						<motion.div
-							style={{ display: "flex", alignItems: "center", gap: 2 }}
+							style={{
+								display: "flex",
+								alignItems: "center",
+								gap: 2,
+							}}
 							animate={{ opacity: [1, 0.3, 1] }}
 							transition={{ duration: 0.6, repeat: Infinity }}
 						>
-							{([3, 5, 3, 6, 4] as const).map((h, i) => (
-								<div key={`bar-${i}-${h}`} style={{ width: 2, height: h, background: "#FF8800", borderRadius: 1 }} />
+							{([3, 5, 3, 6, 4] as const).map((h) => (
+								<div
+									key={`bar-${i++}-${h}`}
+									style={{
+										width: 2,
+										height: h,
+										background: "#FF8800",
+										borderRadius: 1,
+									}}
+								/>
 							))}
 						</motion.div>
 					</div>
 					{notification.radioText && (
-						<div style={{ padding: "6px 12px", background: "rgba(12,12,12,0.97)", fontSize: 11, color: "#ccc" }}>
+						<div
+							style={{
+								padding: "6px 12px",
+								background: "rgba(12,12,12,0.97)",
+								fontSize: 11,
+								color: "#ccc",
+							}}
+						>
 							{notification.radioText}
 						</div>
 					)}
@@ -1585,7 +1836,13 @@ function NotificationCard({
 	}
 }
 
-function NotificationStack({ notifications, drivers }: { notifications: NotificationItem[]; drivers: Driver[] }) {
+function NotificationStack({
+	notifications,
+	drivers,
+}: {
+	notifications: NotificationItem[];
+	drivers: Driver[];
+}) {
 	const now = Date.now();
 	const visible = notifications
 		.filter((n) => now - n.timestamp < NOTIFICATION_LIFETIMES[n.type])
@@ -1612,7 +1869,11 @@ function NotificationStack({ notifications, drivers }: { notifications: Notifica
 						key={n.id}
 						initial={{ x: 360, opacity: 0 }}
 						animate={{ x: 0, opacity: 1 }}
-						exit={{ x: 360, opacity: 0, transition: { duration: 0.2, ease: "easeIn" } }}
+						exit={{
+							x: 360,
+							opacity: 0,
+							transition: { duration: 0.2, ease: "easeIn" },
+						}}
 						transition={{ duration: 0.28, ease: "easeOut" }}
 						style={{
 							width: 340,
@@ -1776,8 +2037,7 @@ function App() {
 
 	if (!connected || state.drivers.length === 0) return null;
 
-	const lowerThirdVisible =
-		!suppressOverlays && state.lowerThird.visible;
+	const lowerThirdVisible = !suppressOverlays && state.lowerThird.visible;
 
 	return (
 		<div
