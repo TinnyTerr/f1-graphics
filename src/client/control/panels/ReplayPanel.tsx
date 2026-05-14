@@ -1,0 +1,390 @@
+import { useRef, useState } from "react";
+import type { AppState, DeepPartial } from "../../shared/types";
+
+const inp: React.CSSProperties = {
+	background: "#1e1e1e",
+	border: "1px solid #333",
+	borderRadius: 4,
+	color: "#ddd",
+	fontSize: 12,
+	padding: "5px 8px",
+	fontFamily: "Titillium Web, Arial, sans-serif",
+	outline: "none",
+	boxSizing: "border-box",
+};
+const btn = (
+	active: boolean,
+	bg = "#252525",
+	activeBg = "#fff",
+): React.CSSProperties => ({
+	padding: "7px 13px",
+	border: "none",
+	borderRadius: 5,
+	background: active ? activeBg : bg,
+	color: active ? "#111" : "#bbb",
+	fontFamily: "Titillium Web, Arial, sans-serif",
+	fontSize: 12,
+	fontWeight: 700,
+	letterSpacing: "0.06em",
+	cursor: "pointer",
+});
+
+function Panel({
+	title,
+	children,
+}: {
+	title: string;
+	children: React.ReactNode;
+}) {
+	return (
+		<div
+			style={{
+				background: "#181818",
+				borderRadius: 8,
+				padding: "12px 14px",
+				border: "1px solid #272727",
+			}}
+		>
+			<div
+				style={{
+					fontSize: 10,
+					fontWeight: 700,
+					letterSpacing: "0.12em",
+					color: "#555",
+					marginBottom: 10,
+					textTransform: "uppercase",
+				}}
+			>
+				{title}
+			</div>
+			{children}
+		</div>
+	);
+}
+
+const API_KEY = "f1graphics";
+
+async function apiCall(path: string, method: string, body?: unknown) {
+	return fetch(`/api${path}`, {
+		method,
+		headers: { "X-API-Key": API_KEY, "Content-Type": "application/json" },
+		body: body ? JSON.stringify(body) : undefined,
+	});
+}
+
+export function ReplayPanel({
+	state,
+	send,
+}: {
+	state: AppState;
+	send: (p: DeepPartial<AppState>) => void;
+}) {
+	const { replay } = state;
+	const fileRef = useRef<HTMLInputElement>(null);
+	const [uploaded, setUploaded] = useState(false);
+	const [speed, setSpeed] = useState(1);
+	const [seekMs, setSeekMs] = useState(0);
+	const [status, setStatus] = useState<string>("");
+
+	async function uploadFile(file: File) {
+		try {
+			const text = await file.text();
+			const schema = JSON.parse(text);
+			const res = await apiCall("/replay", "POST", schema);
+			if (res.ok) {
+				setUploaded(true);
+				setStatus("Schema uploaded");
+			} else {
+				setStatus(`Upload failed: ${res.statusText}`);
+			}
+		} catch (e) {
+			setStatus(`Parse error: ${String(e)}`);
+		}
+	}
+
+	async function startReplay() {
+		const r = await apiCall("/replay/start", "POST");
+		setStatus(r.ok ? "Started" : `Error: ${r.statusText}`);
+	}
+	async function stopReplay() {
+		const r = await apiCall("/replay/stop", "POST");
+		setStatus(r.ok ? "Stopped" : `Error: ${r.statusText}`);
+	}
+	async function seekReplay() {
+		const r = await apiCall("/replay/seek", "POST", { timeMs: seekMs });
+		setStatus(r.ok ? `Seeked to ${seekMs}ms` : "Error");
+	}
+
+	return (
+		<div
+			style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+		>
+			<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+				<Panel title="Replay File">
+					<div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+						<button
+							type="button"
+							style={btn(false, "#1e2a4a", "#4477ff")}
+							onClick={() => fileRef.current?.click()}
+						>
+							UPLOAD SCHEMA
+						</button>
+						<input
+							ref={fileRef}
+							type="file"
+							accept=".json"
+							style={{ display: "none" }}
+							onChange={(e) => {
+								if (e.target.files?.[0])
+									uploadFile(e.target.files[0]);
+							}}
+						/>
+					</div>
+					{uploaded && (
+						<div
+							style={{
+								padding: "6px 10px",
+								background: "#111",
+								borderRadius: 4,
+								fontSize: 11,
+								color: "#00C853",
+								marginBottom: 8,
+							}}
+						>
+							Schema ready
+						</div>
+					)}
+					<div style={{ display: "flex", gap: 6 }}>
+						<button
+							type="button"
+							style={btn(!replay.active, "#1e2a1a", "#00C853")}
+							onClick={startReplay}
+							disabled={!uploaded}
+						>
+							START
+						</button>
+						<button
+							type="button"
+							style={btn(false, "#2a1a1a", "#CC0000")}
+							onClick={stopReplay}
+						>
+							STOP
+						</button>
+					</div>
+				</Panel>
+
+				<Panel title="Speed Multiplier">
+					<div
+						style={{
+							display: "flex",
+							gap: 6,
+							flexWrap: "wrap",
+							marginBottom: 8,
+						}}
+					>
+						{[0.25, 0.5, 1, 2, 4, 8].map((s) => (
+							<button
+								type="button"
+								key={s}
+								style={{
+									...btn(speed === s, "#252525", "#4488ff"),
+									padding: "4px 10px",
+									fontSize: 11,
+								}}
+								onClick={() => setSpeed(s)}
+							>
+								{s}×
+							</button>
+						))}
+					</div>
+					<div style={{ display: "flex", gap: 8 }}>
+						<input
+							style={{ ...inp, flex: 1 }}
+							type="number"
+							min={0.1}
+							step={0.1}
+							value={speed}
+							onChange={(e) =>
+								setSpeed(parseFloat(e.target.value) || 1)
+							}
+						/>
+						<button
+							type="button"
+							style={btn(false, "#1e2a4a", "#4477ff")}
+							onClick={() => apiCall("/replay/start", "POST")}
+						>
+							APPLY
+						</button>
+					</div>
+				</Panel>
+
+				<Panel title="Seek">
+					<div
+						style={{
+							display: "flex",
+							gap: 8,
+							alignItems: "center",
+							marginBottom: 8,
+						}}
+					>
+						<input
+							style={{ ...inp, flex: 1 }}
+							type="number"
+							min={0}
+							value={seekMs}
+							onChange={(e) =>
+								setSeekMs(parseInt(e.target.value, 10) || 0)
+							}
+							placeholder="Time (ms)"
+						/>
+						<button
+							type="button"
+							style={btn(false, "#1e2a4a", "#4477ff")}
+							onClick={seekReplay}
+						>
+							SEEK
+						</button>
+					</div>
+					<div style={{ fontSize: 10, color: "#555" }}>
+						Enter time in milliseconds from replay start
+					</div>
+				</Panel>
+			</div>
+
+			<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+				<Panel title="Replay Overlay">
+					<div
+						style={{
+							display: "flex",
+							gap: 6,
+							flexDirection: "column",
+						}}
+					>
+						<div style={{ display: "flex", gap: 6 }}>
+							<button
+								type="button"
+								style={btn(replay.active, "#1a1a1a", "#fff")}
+								onClick={() =>
+									send({ replay: { active: !replay.active } })
+								}
+							>
+								{replay.active
+									? "REPLAY ACTIVE"
+									: "REPLAY INACTIVE"}
+							</button>
+						</div>
+						<div>
+							<div
+								style={{
+									fontSize: 9,
+									color: "#555",
+									letterSpacing: "0.12em",
+									marginBottom: 3,
+								}}
+							>
+								LABEL
+							</div>
+							<input
+								style={{ ...inp, width: "100%" }}
+								value={replay.label}
+								onChange={(e) =>
+									send({ replay: { label: e.target.value } })
+								}
+								placeholder="REPLAY"
+							/>
+						</div>
+						<div>
+							<div
+								style={{
+									fontSize: 9,
+									color: "#555",
+									letterSpacing: "0.12em",
+									marginBottom: 3,
+								}}
+							>
+								SUB-LABEL
+							</div>
+							<input
+								style={{ ...inp, width: "100%" }}
+								value={replay.subLabel ?? ""}
+								onChange={(e) =>
+									send({
+										replay: {
+											subLabel: e.target.value || null,
+										},
+									})
+								}
+								placeholder="LAP 23, TURN 4 INCIDENT…"
+							/>
+						</div>
+						<button
+							type="button"
+							style={btn(
+								state.graphics.livePiP,
+								"#1a1a1a",
+								"#4488ff",
+							)}
+							onClick={() =>
+								send({
+									graphics: {
+										livePiP: !state.graphics.livePiP,
+									},
+								})
+							}
+						>
+							{state.graphics.livePiP ? "PiP ON" : "PiP OFF"}
+						</button>
+					</div>
+				</Panel>
+
+				<Panel title="Status">
+					<div
+						style={{ fontSize: 12, color: "#ddd", marginBottom: 6 }}
+					>
+						<div>
+							Active:{" "}
+							<span
+								style={{
+									color: replay.active ? "#00C853" : "#555",
+								}}
+							>
+								{replay.active ? "YES" : "NO"}
+							</span>
+						</div>
+						<div>
+							Speed:{" "}
+							<span style={{ color: "#fff" }}>
+								{replay.speedMultiplier}×
+							</span>
+						</div>
+						<div>
+							Time:{" "}
+							<span
+								style={{
+									fontVariantNumeric: "tabular-nums",
+									color: "#fff",
+								}}
+							>
+								{(replay.currentTimeMs / 1000).toFixed(2)}s
+							</span>
+						</div>
+					</div>
+					{status && (
+						<div
+							style={{
+								padding: "6px 10px",
+								background: "#111",
+								borderRadius: 4,
+								fontSize: 11,
+								color: "#aaa",
+								marginTop: 8,
+							}}
+						>
+							{status}
+						</div>
+					)}
+				</Panel>
+			</div>
+		</div>
+	);
+}
