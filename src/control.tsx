@@ -3,114 +3,22 @@ import {
 	useCallback,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 } from "react";
 
 import { createRoot } from "react-dom/client";
 
-// ── Types ──────────────────────────────────────────────────────────────────
-
-type Flag =
-	| "green"
-	| "yellow"
-	| "red"
-	| "safety_car_end"
-	| "safety_car"
-	| "vsc"
-	| "vsc_end";
-type TimingMode =
-	| "gap"
-	| "interval"
-	| "tyres"
-	| "positions"
-	| "pitStops"
-	| "names"
-	| "top3"
-	| "hidden";
-type LowerThirdType = "driver" | "fastest_lap" | "battle" | "multi";
-type SessionType = "race" | "qualifying" | "practice" | "stage" | "rally";
-
-interface Driver {
-	position: number;
-	number: number;
-	code: string;
-	firstName: string;
-	lastName: string;
-	team: string;
-	teamColor: string;
-	gap: string;
-	interval: string;
-	bestLapTime: string;
-	fastestLap: boolean;
-	inPit: boolean;
-	retired: boolean;
-	class?: string;
-	classColor?: string;
-	stageTime?: string;
-	penaltyTime?: string;
-	tyreCompound?: string;
-	tyreLaps?: number;
-	tyreNew?: boolean;
-	positionsGained?: number;
-	pitStopCount?: number;
-	penalty?: string;
-}
-
-interface NotificationItem {
-	id: string;
-	type: "overtake" | "pit_stop" | "fastest_lap" | "radio" | "pit_delta";
-	gainDriver?: string;
-	lostDriver?: string;
-	driver?: string;
-	location?: string;
-	tyreCompound?: string;
-	tyreNew?: boolean;
-	stopTime?: string;
-	lapTime?: string;
-	prevLapTime?: string;
-	radioText?: string;
-	deltaText?: string;
-	timestamp: number;
-}
-
-interface AppState {
-	lap: number;
-	totalLaps: number;
-	sessionName: string;
-	sessionType: SessionType;
-	sessionTimeRemaining: string;
-	flag: Flag;
-	yellowSectors: number[];
-	timingMode: TimingMode;
-	fight: { drivers: string[]; label: string } | null;
-	notifications: NotificationItem[];
-	lowerThird: {
-		visible: boolean;
-		type: LowerThirdType;
-		primaryDriver: string;
-		secondaryDriver: string;
-		drivers: string[];
-		title: string;
-	};
-	fastestLap: {
-		visible: boolean;
-		driverCode: string;
-		time: string;
-		lap: number;
-	};
-	raceControlMessage: {
-		visible: boolean;
-		text: string;
-		sender: string;
-	};
-	drivers: Driver[];
-	replayActive: boolean;
-	replayOverlay: boolean;
-	replayOverlayPip: boolean;
-}
-
-const QUAL_SESSIONS = new Set<SessionType>(["qualifying", "practice"]);
-const STAGE_SESSIONS = new Set<SessionType>(["stage", "rally"]);
+import {
+	type AppState,
+	type Driver,
+	type LowerThirdType,
+	type NotificationItem,
+	QUAL_SESSIONS,
+	type SessionType,
+	STAGE_SESSIONS,
+	type TimingMode,
+} from "./shared";
 
 // ── Primitives ─────────────────────────────────────────────────────────────
 
@@ -130,6 +38,55 @@ function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
 		<input
 			style={{ ...inp, width: "100%", ...(props.style as CSSProperties) }}
 			{...props}
+		/>
+	);
+}
+
+// Holds a local draft; only calls onChange on blur or Enter, preventing
+// partial values from appearing on the live overlay while typing.
+function CommitInput({
+	onChange,
+	onKeyDown,
+	onFocus,
+	onBlur,
+	value,
+	...rest
+}: React.InputHTMLAttributes<HTMLInputElement>) {
+	const [draft, setDraft] = useState(String(value ?? ""));
+	const focused = useRef(false);
+
+	useEffect(() => {
+		if (!focused.current) setDraft(String(value ?? ""));
+	}, [value]);
+
+	return (
+		<input
+			style={{ ...inp, width: "100%", ...(rest.style as CSSProperties) }}
+			{...rest}
+			value={draft}
+			onChange={(e) => setDraft(e.target.value)}
+			onFocus={(e) => {
+				focused.current = true;
+				onFocus?.(e);
+			}}
+			onBlur={(e) => {
+				focused.current = false;
+				if (onChange) {
+					const node = e.target;
+					node.value = draft;
+					onChange(e);
+				}
+				onBlur?.(e);
+			}}
+			onKeyDown={(e) => {
+				if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+				if (e.key === "Escape") {
+					setDraft(String(value ?? ""));
+					focused.current = false;
+					(e.target as HTMLInputElement).blur();
+				}
+				onKeyDown?.(e);
+			}}
 		/>
 	);
 }
@@ -244,7 +201,14 @@ function Select({
 
 // ── Tabs ───────────────────────────────────────────────────────────────────
 
-const TABS = ["SESSION", "TOWER", "OVERLAYS", "GRID", "REPLAY"] as const;
+const TABS = [
+	"SESSION",
+	"TOWER",
+	"OVERLAYS",
+	"GRID",
+	"CLASSES",
+	"REPLAY",
+] as const;
 type Tab = (typeof TABS)[number];
 
 function TabBar({
@@ -359,7 +323,7 @@ function SessionTab({
 							}
 							options={SESSION_TYPES}
 						/>
-						<Input
+						<CommitInput
 							value={state.sessionName}
 							onChange={(e) =>
 								send({ sessionName: e.target.value })
@@ -557,18 +521,15 @@ function SessionTab({
 							<Btn
 								key={s}
 								label={`S${s}`}
-								active={state.yellowSectors.includes(s)}
+								active={sectorState.includes(s)}
 								onClick={() => {
-									const sectors =
-										state.yellowSectors.includes(s)
-											? state.yellowSectors.filter(
-													(x) => x !== s,
-												)
-											: [...state.yellowSectors, s];
+									const sectors = sectorState.includes(s)
+										? sectorState.filter((x) => x !== s)
+										: [...sectorState, s];
 									setSectorState(sectors);
-									state.flag === "yellow"
-										? send({ yellowSectors: sectors })
-										: null;
+									if (state.flag === "yellow") {
+										send({ yellowSectors: sectors });
+									}
 								}}
 								activeBg="#FFD700"
 								bg="#2a2a1a"
@@ -582,7 +543,9 @@ function SessionTab({
 			<Panel title="Race Control Messages">
 				<div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
 					<Select
-						value={state.raceControlMessage.sender ?? "RACE CONTROL"}
+						value={
+							state.raceControlMessage.sender ?? "RACE CONTROL"
+						}
 						onChange={(v) =>
 							send({
 								raceControlMessage: {
@@ -715,7 +678,9 @@ function SessionTab({
 									raceControlMessage: {
 										visible: true,
 										text: msg,
-										sender: state.raceControlMessage.sender ?? "RACE CONTROL",
+										sender:
+											state.raceControlMessage.sender ??
+											"RACE CONTROL",
 									},
 								})
 							}
@@ -737,16 +702,45 @@ function SessionTab({
 
 // ── TOWER tab ──────────────────────────────────────────────────────────────
 
-const TOWER_MODES: { value: TimingMode; label: string; description: string }[] = [
-	{ value: "gap", label: "GAP", description: "Gap to leader (+4.231, +1 LAP)" },
-	{ value: "interval", label: "INT", description: "Gap to car directly ahead (+0.812)" },
-	{ value: "tyres", label: "TYRES", description: "Compound + laps on current tyre" },
-	{ value: "positions", label: "POS", description: "Positions gained/lost from race start" },
-	{ value: "pitStops", label: "PITS", description: "Number of pit stops" },
-	{ value: "names", label: "NAMES", description: "Full driver surnames" },
-	{ value: "top3", label: "TOP 3", description: "Only top 3 drivers visible" },
-	{ value: "hidden", label: "HIDE", description: "Hide timing tower entirely" },
-];
+const TOWER_MODES: { value: TimingMode; label: string; description: string }[] =
+	[
+		{
+			value: "gap",
+			label: "GAP",
+			description: "Gap to leader (+4.231, +1 LAP)",
+		},
+		{
+			value: "interval",
+			label: "INT",
+			description: "Gap to car directly ahead (+0.812)",
+		},
+		{
+			value: "tyres",
+			label: "TYRES",
+			description: "Compound + laps on current tyre",
+		},
+		{
+			value: "positions",
+			label: "POS",
+			description: "Positions gained/lost from race start",
+		},
+		{
+			value: "pitStops",
+			label: "PITS",
+			description: "Number of pit stops",
+		},
+		{ value: "names", label: "NAMES", description: "Full driver surnames" },
+		{
+			value: "top3",
+			label: "TOP 3",
+			description: "Only top 3 drivers visible",
+		},
+		{
+			value: "hidden",
+			label: "HIDE",
+			description: "Hide timing tower entirely",
+		},
+	];
 
 function TowerTab({
 	state,
@@ -760,18 +754,37 @@ function TowerTab({
 	const fightDrivers = state.fight?.drivers ?? [];
 	const fightLabel = state.fight?.label ?? "P2";
 
+	const classes = useMemo(() => {
+		const seen = new Set<string>();
+		const out: { name: string; color: string }[] = [];
+		for (const d of sorted) {
+			if (d.class && !seen.has(d.class)) {
+				seen.add(d.class);
+				out.push({ name: d.class, color: d.classColor ?? "#888" });
+			}
+		}
+		return out;
+	}, [sorted]);
+
 	function toggleFightDriver(code: string) {
 		const current = state.fight?.drivers ?? [];
 		const next = current.includes(code)
 			? current.filter((c) => c !== code)
 			: [...current, code];
-		send({ fight: next.length > 0 ? { drivers: next, label: fightLabel } : null });
+		send({
+			fight:
+				next.length > 0 ? { drivers: next, label: fightLabel } : null,
+		});
 	}
 
 	return (
-		<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+		<div
+			style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+		>
 			<Panel title="Timing Tower Mode">
-				<div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+				<div
+					style={{ display: "flex", flexDirection: "column", gap: 5 }}
+				>
 					{TOWER_MODES.map((m) => (
 						<button
 							key={m.value}
@@ -780,8 +793,14 @@ function TowerTab({
 								alignItems: "center",
 								gap: 10,
 								padding: "8px 12px",
-								background: state.timingMode === m.value ? "rgba(255,255,255,0.1)" : "#1a1a1a",
-								border: state.timingMode === m.value ? "1px solid rgba(255,255,255,0.3)" : "1px solid #2a2a2a",
+								background:
+									state.timingMode === m.value
+										? "rgba(255,255,255,0.1)"
+										: "#1a1a1a",
+								border:
+									state.timingMode === m.value
+										? "1px solid rgba(255,255,255,0.3)"
+										: "1px solid #2a2a2a",
 								borderRadius: 5,
 								cursor: "pointer",
 								transition: "all 0.1s",
@@ -791,11 +810,15 @@ function TowerTab({
 						>
 							<span
 								style={{
-									fontFamily: "Titillium Web, Arial, sans-serif",
+									fontFamily:
+										"Titillium Web, Arial, sans-serif",
 									fontSize: 11,
 									fontWeight: 800,
 									letterSpacing: "0.1em",
-									color: state.timingMode === m.value ? "#fff" : "#888",
+									color:
+										state.timingMode === m.value
+											? "#fff"
+											: "#888",
 									width: 44,
 									flexShrink: 0,
 								}}
@@ -804,9 +827,13 @@ function TowerTab({
 							</span>
 							<span
 								style={{
-									fontFamily: "Titillium Web, Arial, sans-serif",
+									fontFamily:
+										"Titillium Web, Arial, sans-serif",
 									fontSize: 10,
-									color: state.timingMode === m.value ? "#bbb" : "#444",
+									color:
+										state.timingMode === m.value
+											? "#bbb"
+											: "#444",
 									letterSpacing: "0.02em",
 								}}
 							>
@@ -819,34 +846,45 @@ function TowerTab({
 
 			<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
 				<Panel title="Fight Group">
-					<div style={{ fontSize: 10, color: "#555", marginBottom: 8 }}>
-						Highlight a battle in the timing tower. Select 2–4 drivers.
+					<div
+						style={{ fontSize: 10, color: "#555", marginBottom: 8 }}
+					>
+						Highlight a battle in the timing tower. Select 2–4
+						drivers.
 					</div>
 					<div style={{ marginBottom: 8 }}>
-						<div style={{ fontSize: 10, color: "#555", marginBottom: 4 }}>POSITION LABEL (e.g. P2, 3rd)</div>
-						<input
+						<div
 							style={{
-								background: "#1e1e1e",
-								border: "1px solid #333",
-								borderRadius: 4,
-								color: "#ddd",
-								fontSize: 12,
-								padding: "5px 8px",
-								fontFamily: "Titillium Web, Arial, sans-serif",
-								outline: "none",
-								width: "100%",
-								boxSizing: "border-box",
+								fontSize: 10,
+								color: "#555",
+								marginBottom: 4,
 							}}
+						>
+							POSITION LABEL (e.g. P2, 3rd)
+						</div>
+						<CommitInput
 							value={fightLabel}
 							onChange={(e) => {
 								if (state.fight) {
-									send({ fight: { ...state.fight, label: e.target.value } });
+									send({
+										fight: {
+											...state.fight,
+											label: e.target.value,
+										},
+									});
 								}
 							}}
 							placeholder="P2"
 						/>
 					</div>
-					<div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 8 }}>
+					<div
+						style={{
+							display: "flex",
+							flexWrap: "wrap",
+							gap: 4,
+							marginBottom: 8,
+						}}
+					>
 						{sorted.map((d) => {
 							const active = fightDrivers.includes(d.code);
 							return (
@@ -854,11 +892,16 @@ function TowerTab({
 									key={d.code}
 									style={{
 										padding: "4px 9px",
-										border: active ? `1px solid ${d.teamColor}` : "1px solid #2a2a2a",
+										border: active
+											? `1px solid ${d.teamColor}`
+											: "1px solid #2a2a2a",
 										borderRadius: 4,
-										background: active ? `${d.teamColor}22` : "#1a1a1a",
+										background: active
+											? `${d.teamColor}22`
+											: "#1a1a1a",
 										color: active ? "#fff" : "#888",
-										fontFamily: "Titillium Web, Arial, sans-serif",
+										fontFamily:
+											"Titillium Web, Arial, sans-serif",
 										fontSize: 11,
 										fontWeight: 700,
 										cursor: "pointer",
@@ -873,10 +916,20 @@ function TowerTab({
 					</div>
 					<div style={{ display: "flex", gap: 6 }}>
 						<Btn
-							label={state.fight ? `FIGHT ACTIVE (${fightDrivers.length})` : "NO FIGHT"}
+							label={
+								state.fight
+									? `FIGHT ACTIVE (${fightDrivers.length})`
+									: "NO FIGHT"
+							}
 							active={!!state.fight}
 							activeBg="#FFD700"
-							onClick={() => send({ fight: state.fight ? null : { drivers: [], label: "P2" } })}
+							onClick={() =>
+								send({
+									fight: state.fight
+										? null
+										: { drivers: [], label: "P2" },
+								})
+							}
 						/>
 						{state.fight && (
 							<Btn
@@ -885,6 +938,249 @@ function TowerTab({
 								onClick={() => send({ fight: null })}
 							/>
 						)}
+					</div>
+				</Panel>
+
+				<Panel title="Class Filter">
+					<div
+						style={{ fontSize: 10, color: "#555", marginBottom: 8 }}
+					>
+						Filter timing tower to one class. Classes come from
+						driver settings in the Grid tab.
+					</div>
+					<div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+						<button
+							style={{
+								...btn(!state.classFilter),
+								padding: "5px 12px",
+							}}
+							onClick={() => send({ classFilter: null })}
+						>
+							ALL
+						</button>
+						{classes.map((cls) => (
+							<button
+								key={cls.name}
+								style={{
+									padding: "5px 12px",
+									border:
+										state.classFilter === cls.name
+											? `1px solid ${cls.color}`
+											: "1px solid #2a2a2a",
+									borderRadius: 5,
+									background:
+										state.classFilter === cls.name
+											? `${cls.color}22`
+											: "#1a1a1a",
+									color:
+										state.classFilter === cls.name
+											? "#fff"
+											: "#888",
+									fontFamily:
+										"Titillium Web, Arial, sans-serif",
+									fontSize: 12,
+									fontWeight: 700,
+									letterSpacing: "0.06em",
+									cursor: "pointer",
+									display: "flex",
+									alignItems: "center",
+									gap: 6,
+								}}
+								onClick={() =>
+									send({
+										classFilter:
+											state.classFilter === cls.name
+												? null
+												: cls.name,
+									})
+								}
+							>
+								<span
+									style={{
+										width: 8,
+										height: 8,
+										borderRadius: "50%",
+										background: cls.color,
+										flexShrink: 0,
+										display: "inline-block",
+									}}
+								/>
+								{cls.name}
+							</button>
+						))}
+					</div>
+					{classes.length === 0 && (
+						<div
+							style={{
+								fontSize: 10,
+								color: "#333",
+								fontStyle: "italic",
+								marginTop: 4,
+							}}
+						>
+							No classes set — assign a class to drivers in the
+							Grid tab.
+						</div>
+					)}
+				</Panel>
+
+				<Panel title="Multi-Class Layout">
+					<div
+						style={{
+							fontSize: 10,
+							color: "#555",
+							marginBottom: 10,
+						}}
+					>
+						Split mode separates the timing tower into per-class
+						sections. Class filter is ignored in split mode.
+					</div>
+
+					{/* Layout mode */}
+					<div style={{ marginBottom: 10 }}>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#444",
+								letterSpacing: "0.1em",
+								marginBottom: 6,
+							}}
+						>
+							TOWER LAYOUT
+						</div>
+						<div style={{ display: "flex", gap: 6 }}>
+							<button
+								style={{
+									...btn(
+										state.timingTowerLayout === "overall",
+									),
+									flex: 1,
+								}}
+								onClick={() =>
+									send({ timingTowerLayout: "overall" })
+								}
+							>
+								OVERALL
+							</button>
+							<button
+								style={{
+									...btn(state.timingTowerLayout === "split"),
+									flex: 1,
+								}}
+								onClick={() =>
+									send({ timingTowerLayout: "split" })
+								}
+							>
+								SPLIT BY CLASS
+							</button>
+						</div>
+					</div>
+
+					{/* Drivers per class */}
+					<div style={{ marginBottom: 10 }}>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#444",
+								letterSpacing: "0.1em",
+								marginBottom: 6,
+							}}
+						>
+							DRIVERS PER CLASS SECTION (0 = all)
+						</div>
+						<div
+							style={{
+								display: "flex",
+								alignItems: "center",
+								gap: 8,
+							}}
+						>
+							<button
+								style={btn(false)}
+								onClick={() =>
+									send({
+										classDriverLimit: Math.max(
+											0,
+											(state.classDriverLimit ?? 3) - 1,
+										),
+									})
+								}
+							>
+								−
+							</button>
+							<input
+								style={{
+									...inp,
+									width: 52,
+									textAlign: "center",
+									fontSize: 16,
+									fontWeight: 700,
+									padding: "3px 4px",
+								}}
+								type="number"
+								value={state.classDriverLimit ?? 3}
+								min={0}
+								onChange={(e) => {
+									const n = parseInt(e.target.value, 10);
+									if (!Number.isNaN(n) && n >= 0)
+										send({ classDriverLimit: n });
+								}}
+							/>
+							<button
+								style={btn(false)}
+								onClick={() =>
+									send({
+										classDriverLimit:
+											(state.classDriverLimit ?? 3) + 1,
+									})
+								}
+							>
+								+
+							</button>
+							<span style={{ fontSize: 10, color: "#555" }}>
+								{(state.classDriverLimit ?? 3) === 0
+									? "all"
+									: `top ${state.classDriverLimit ?? 3}`}
+							</span>
+						</div>
+					</div>
+
+					{/* Class stats panel */}
+					<div>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#444",
+								letterSpacing: "0.1em",
+								marginBottom: 6,
+							}}
+						>
+							CLASS STANDINGS PANEL
+						</div>
+						<Btn
+							label={
+								state.classStatsVisible
+									? "HIDE CLASS STATS"
+									: "SHOW CLASS STATS"
+							}
+							active={!!state.classStatsVisible}
+							activeBg="#4488ff"
+							onClick={() =>
+								send({
+									classStatsVisible: !state.classStatsVisible,
+								})
+							}
+						/>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#444",
+								marginTop: 6,
+							}}
+						>
+							Shows a per-class standings card below the timing
+							tower.
+						</div>
 					</div>
 				</Panel>
 			</div>
@@ -963,7 +1259,7 @@ function OverlaysTab({
 				</div>
 				{/* Title input — always visible */}
 				<div style={{ marginBottom: 8 }}>
-					<Input
+					<CommitInput
 						value={state.lowerThird.title ?? ""}
 						onChange={(e) =>
 							send({
@@ -1231,8 +1527,23 @@ function NotificationsPanel({
 
 	return (
 		<Panel title="Notifications">
-			<div style={{ display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
-				{(["overtake", "pit_stop", "fastest_lap", "radio", "pit_delta"] as NotificationItem["type"][]).map((t) => (
+			<div
+				style={{
+					display: "flex",
+					gap: 6,
+					marginBottom: 10,
+					flexWrap: "wrap",
+				}}
+			>
+				{(
+					[
+						"overtake",
+						"pit_stop",
+						"fastest_lap",
+						"radio",
+						"pit_delta",
+					] as NotificationItem["type"][]
+				).map((t) => (
 					<Btn
 						key={t}
 						label={t.replace("_", " ").toUpperCase()}
@@ -1244,22 +1555,69 @@ function NotificationsPanel({
 			</div>
 
 			<div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-				{(type === "overtake" || type === "pit_stop" || type === "fastest_lap" || type === "radio") && (
+				{(type === "overtake" ||
+					type === "pit_stop" ||
+					type === "fastest_lap" ||
+					type === "radio") && (
 					<div>
-						<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>{type === "overtake" ? "DRIVER GAINING" : "DRIVER"}</div>
-						<Select value={driver1} onChange={setDriver1} options={driverOpts} />
+						<div
+							style={{
+								fontSize: 10,
+								color: "#555",
+								marginBottom: 3,
+							}}
+						>
+							{type === "overtake" ? "DRIVER GAINING" : "DRIVER"}
+						</div>
+						<Select
+							value={driver1}
+							onChange={setDriver1}
+							options={driverOpts}
+						/>
 					</div>
 				)}
 				{type === "overtake" && (
 					<>
 						<div>
-							<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>DRIVER OVERTAKEN</div>
-							<Select value={driver2} onChange={setDriver2} options={driverOpts} />
+							<div
+								style={{
+									fontSize: 10,
+									color: "#555",
+									marginBottom: 3,
+								}}
+							>
+								DRIVER OVERTAKEN
+							</div>
+							<Select
+								value={driver2}
+								onChange={setDriver2}
+								options={driverOpts}
+							/>
 						</div>
 						<div>
-							<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>LOCATION (optional)</div>
+							<div
+								style={{
+									fontSize: 10,
+									color: "#555",
+									marginBottom: 3,
+								}}
+							>
+								LOCATION (optional)
+							</div>
 							<input
-								style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+								style={{
+									background: "#1e1e1e",
+									border: "1px solid #333",
+									borderRadius: 4,
+									color: "#ddd",
+									fontSize: 12,
+									padding: "5px 8px",
+									fontFamily:
+										"Titillium Web, Arial, sans-serif",
+									outline: "none",
+									width: "100%",
+									boxSizing: "border-box" as const,
+								}}
 								value={location}
 								onChange={(e) => setLocation(e.target.value)}
 								placeholder="Turn 3"
@@ -1271,18 +1629,66 @@ function NotificationsPanel({
 					<>
 						<div style={{ display: "flex", gap: 8 }}>
 							<div style={{ flex: 1 }}>
-								<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>TYRE</div>
-								<Select value={tyreCompound} onChange={setTyreCompound} options={TYRE_COMPOUNDS.map((c) => ({ value: c, label: c }))} />
+								<div
+									style={{
+										fontSize: 10,
+										color: "#555",
+										marginBottom: 3,
+									}}
+								>
+									TYRE
+								</div>
+								<Select
+									value={tyreCompound}
+									onChange={setTyreCompound}
+									options={TYRE_COMPOUNDS.map((c) => ({
+										value: c,
+										label: c,
+									}))}
+								/>
 							</div>
 							<div>
-								<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>NEW?</div>
-								<Btn label={tyreNew ? "NEW" : "USED"} active={tyreNew} onClick={() => setTyreNew(!tyreNew)} activeBg="#00C853" />
+								<div
+									style={{
+										fontSize: 10,
+										color: "#555",
+										marginBottom: 3,
+									}}
+								>
+									NEW?
+								</div>
+								<Btn
+									label={tyreNew ? "NEW" : "USED"}
+									active={tyreNew}
+									onClick={() => setTyreNew(!tyreNew)}
+									activeBg="#00C853"
+								/>
 							</div>
 						</div>
 						<div>
-							<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>STOP TIME</div>
+							<div
+								style={{
+									fontSize: 10,
+									color: "#555",
+									marginBottom: 3,
+								}}
+							>
+								STOP TIME
+							</div>
 							<input
-								style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+								style={{
+									background: "#1e1e1e",
+									border: "1px solid #333",
+									borderRadius: 4,
+									color: "#ddd",
+									fontSize: 12,
+									padding: "5px 8px",
+									fontFamily:
+										"Titillium Web, Arial, sans-serif",
+									outline: "none",
+									width: "100%",
+									boxSizing: "border-box" as const,
+								}}
 								value={stopTime}
 								onChange={(e) => setStopTime(e.target.value)}
 								placeholder="2.4s"
@@ -1293,18 +1699,60 @@ function NotificationsPanel({
 				{type === "fastest_lap" && (
 					<div style={{ display: "flex", gap: 8 }}>
 						<div style={{ flex: 1 }}>
-							<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>LAP TIME</div>
+							<div
+								style={{
+									fontSize: 10,
+									color: "#555",
+									marginBottom: 3,
+								}}
+							>
+								LAP TIME
+							</div>
 							<input
-								style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const, fontVariantNumeric: "tabular-nums" }}
+								style={{
+									background: "#1e1e1e",
+									border: "1px solid #333",
+									borderRadius: 4,
+									color: "#ddd",
+									fontSize: 12,
+									padding: "5px 8px",
+									fontFamily:
+										"Titillium Web, Arial, sans-serif",
+									outline: "none",
+									width: "100%",
+									boxSizing: "border-box" as const,
+									fontVariantNumeric: "tabular-nums",
+								}}
 								value={lapTime}
 								onChange={(e) => setLapTime(e.target.value)}
 								placeholder="1:21.456"
 							/>
 						</div>
 						<div style={{ flex: 1 }}>
-							<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>PREV LAP TIME</div>
+							<div
+								style={{
+									fontSize: 10,
+									color: "#555",
+									marginBottom: 3,
+								}}
+							>
+								PREV LAP TIME
+							</div>
 							<input
-								style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const, fontVariantNumeric: "tabular-nums" }}
+								style={{
+									background: "#1e1e1e",
+									border: "1px solid #333",
+									borderRadius: 4,
+									color: "#ddd",
+									fontSize: 12,
+									padding: "5px 8px",
+									fontFamily:
+										"Titillium Web, Arial, sans-serif",
+									outline: "none",
+									width: "100%",
+									boxSizing: "border-box" as const,
+									fontVariantNumeric: "tabular-nums",
+								}}
 								value={prevLapTime}
 								onChange={(e) => setPrevLapTime(e.target.value)}
 								placeholder="1:21.892"
@@ -1314,9 +1762,28 @@ function NotificationsPanel({
 				)}
 				{type === "radio" && (
 					<div>
-						<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>TRANSCRIPT (optional)</div>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#555",
+								marginBottom: 3,
+							}}
+						>
+							TRANSCRIPT (optional)
+						</div>
 						<input
-							style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+							style={{
+								background: "#1e1e1e",
+								border: "1px solid #333",
+								borderRadius: 4,
+								color: "#ddd",
+								fontSize: 12,
+								padding: "5px 8px",
+								fontFamily: "Titillium Web, Arial, sans-serif",
+								outline: "none",
+								width: "100%",
+								boxSizing: "border-box" as const,
+							}}
 							value={radioText}
 							onChange={(e) => setRadioText(e.target.value)}
 							placeholder="Quote from radio..."
@@ -1325,9 +1792,28 @@ function NotificationsPanel({
 				)}
 				{type === "pit_delta" && (
 					<div>
-						<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>DELTA TEXT</div>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#555",
+								marginBottom: 3,
+							}}
+						>
+							DELTA TEXT
+						</div>
 						<input
-							style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+							style={{
+								background: "#1e1e1e",
+								border: "1px solid #333",
+								borderRadius: 4,
+								color: "#ddd",
+								fontSize: 12,
+								padding: "5px 8px",
+								fontFamily: "Titillium Web, Arial, sans-serif",
+								outline: "none",
+								width: "100%",
+								boxSizing: "border-box" as const,
+							}}
 							value={deltaText}
 							onChange={(e) => setDeltaText(e.target.value)}
 							placeholder="e.g. 24.5s lost vs racing"
@@ -1336,7 +1822,14 @@ function NotificationsPanel({
 				)}
 				<div style={{ display: "flex", gap: 6, marginTop: 2 }}>
 					<button
-						style={{ ...btn(false, "#0d1a0d"), color: "#00C853", flex: 1, fontWeight: 800, fontSize: 13, padding: "9px 0" }}
+						style={{
+							...btn(false, "#0d1a0d"),
+							color: "#00C853",
+							flex: 1,
+							fontWeight: 800,
+							fontSize: 13,
+							padding: "9px 0",
+						}}
 						onClick={fire}
 					>
 						▶ FIRE
@@ -1349,12 +1842,450 @@ function NotificationsPanel({
 					</button>
 				</div>
 				{(state.notifications ?? []).length > 0 && (
-					<div style={{ fontSize: 10, color: "#444", letterSpacing: "0.08em" }}>
-						{(state.notifications ?? []).length} notification(s) in queue
+					<div
+						style={{
+							fontSize: 10,
+							color: "#444",
+							letterSpacing: "0.08em",
+						}}
+					>
+						{(state.notifications ?? []).length} notification(s) in
+						queue
 					</div>
 				)}
 			</div>
 		</Panel>
+	);
+}
+
+// ── CLASSES tab ────────────────────────────────────────────────────────────
+
+function ClassesTab({
+	state,
+	send,
+}: {
+	state: AppState;
+	send: (p: Partial<AppState>) => void;
+}) {
+	const [newName, setNewName] = useState("");
+	const [newColor, setNewColor] = useState("#FF8800");
+	const classes = state.classes ?? [];
+
+	function addClass() {
+		const name = newName.trim().toUpperCase();
+		if (!name || classes.some((c) => c.name === name)) return;
+		send({ classes: [...classes, { name, color: newColor }] });
+		setNewName("");
+		setNewColor("#FF8800");
+	}
+
+	function updateClass(
+		index: number,
+		patch: Partial<{ name: string; color: string }>,
+	) {
+		const cls = classes[index];
+		if (!cls) return;
+		const updated = classes.map((c, i) =>
+			i === index ? { ...c, ...patch } : c,
+		);
+		const updates: Partial<AppState> = { classes: updated };
+		if (patch.color) {
+			updates.drivers = state.drivers.map((d) =>
+				d.class === cls.name ? { ...d, classColor: patch.color } : d,
+			);
+		}
+		if (patch.name) {
+			updates.drivers = (updates.drivers ?? state.drivers).map((d) =>
+				d.class === cls.name ? { ...d, class: patch.name } : d,
+			);
+		}
+		send(updates);
+	}
+
+	function removeClass(index: number) {
+		send({ classes: classes.filter((_, i) => i !== index) });
+	}
+
+	const COLOR_PRESETS = [
+		["#FF8800", "Orange"],
+		["#00BFFF", "Blue"],
+		["#00C853", "Green"],
+		["#FF3B30", "Red"],
+		["#BF00FF", "Purple"],
+		["#FFD700", "Yellow"],
+		["#FF87BC", "Pink"],
+		["#27F4D2", "Teal"],
+		["#E8002D", "Crimson"],
+		["#64C4FF", "Sky"],
+	] as const;
+
+	return (
+		<div
+			style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+		>
+			{/* Class list */}
+			<Panel title="Defined Classes">
+				{classes.length === 0 ? (
+					<div
+						style={{
+							fontSize: 12,
+							color: "#444",
+							fontStyle: "italic",
+						}}
+					>
+						No classes yet. Add one →
+					</div>
+				) : (
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							gap: 5,
+						}}
+					>
+						{classes.map((cls, i) => (
+							<div
+								key={cls.name}
+								style={{
+									display: "flex",
+									alignItems: "center",
+									gap: 8,
+									padding: "7px 10px",
+									background: `${cls.color}12`,
+									border: `1px solid ${cls.color}44`,
+									borderRadius: 5,
+								}}
+							>
+								<input
+									type="color"
+									value={cls.color}
+									onChange={(e) =>
+										updateClass(i, {
+											color: e.target.value,
+										})
+									}
+									style={{
+										width: 28,
+										height: 24,
+										padding: 1,
+										background: "#111",
+										border: "1px solid #333",
+										borderRadius: 3,
+										cursor: "pointer",
+										flexShrink: 0,
+									}}
+								/>
+								<div
+									style={{
+										width: 8,
+										height: 8,
+										borderRadius: "50%",
+										background: cls.color,
+										flexShrink: 0,
+									}}
+								/>
+								<CommitInput
+									value={cls.name}
+									style={{
+										flex: 1,
+										fontWeight: 700,
+										letterSpacing: "0.08em",
+										textTransform: "uppercase",
+									}}
+									onChange={(e) => {
+										const val = e.target.value
+											.trim()
+											.toUpperCase();
+										if (val && val !== cls.name)
+											updateClass(i, { name: val });
+									}}
+								/>
+								<button
+									style={{
+										background: "none",
+										border: "none",
+										color: "#555",
+										cursor: "pointer",
+										fontSize: 13,
+										padding: "0 4px",
+										flexShrink: 0,
+									}}
+									onClick={() => removeClass(i)}
+									title="Remove"
+								>
+									✕
+								</button>
+							</div>
+						))}
+					</div>
+				)}
+			</Panel>
+
+			{/* Add new class */}
+			<Panel title="Add Class">
+				<div
+					style={{ display: "flex", flexDirection: "column", gap: 8 }}
+				>
+					<div>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#555",
+								marginBottom: 3,
+							}}
+						>
+							CLASS NAME
+						</div>
+						<Input
+							value={newName}
+							onChange={(e) =>
+								setNewName(e.target.value.toUpperCase())
+							}
+							onKeyDown={(e) => {
+								if (e.key === "Enter") addClass();
+							}}
+							placeholder="GT3, LMP2, GTE..."
+							style={{ fontWeight: 700, letterSpacing: "0.08em" }}
+						/>
+					</div>
+					<div>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#555",
+								marginBottom: 3,
+							}}
+						>
+							CLASS COLOR
+						</div>
+						<div
+							style={{
+								display: "flex",
+								gap: 8,
+								alignItems: "center",
+							}}
+						>
+							<input
+								type="color"
+								value={newColor}
+								onChange={(e) => setNewColor(e.target.value)}
+								style={{
+									width: 36,
+									height: 30,
+									padding: 2,
+									background: "#1e1e1e",
+									border: "1px solid #333",
+									borderRadius: 4,
+									cursor: "pointer",
+									flexShrink: 0,
+								}}
+							/>
+							<Input
+								value={newColor}
+								onChange={(e) => setNewColor(e.target.value)}
+								style={{ flex: 1 }}
+								placeholder="#FF8800"
+							/>
+						</div>
+					</div>
+					<div>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#555",
+								marginBottom: 4,
+							}}
+						>
+							QUICK COLORS
+						</div>
+						<div
+							style={{
+								display: "flex",
+								gap: 5,
+								flexWrap: "wrap",
+							}}
+						>
+							{COLOR_PRESETS.map(([color]) => (
+								<button
+									key={color}
+									onClick={() => setNewColor(color)}
+									style={{
+										width: 24,
+										height: 18,
+										background: color,
+										border:
+											newColor === color
+												? "2px solid #fff"
+												: "2px solid transparent",
+										borderRadius: 3,
+										cursor: "pointer",
+									}}
+								/>
+							))}
+						</div>
+					</div>
+					<Btn
+						label="ADD CLASS"
+						active={!!newName.trim()}
+						activeBg="#4488ff"
+						onClick={addClass}
+					/>
+				</div>
+			</Panel>
+
+			{/* Driver assignments overview */}
+			<Panel title="Driver Assignments" style={{ gridColumn: "1 / -1" }}>
+				<div style={{ fontSize: 10, color: "#555", marginBottom: 10 }}>
+					Drivers per class. Assign classes to drivers in the Grid
+					tab.
+				</div>
+				{classes.length === 0 ? (
+					<div
+						style={{
+							fontSize: 11,
+							color: "#444",
+							fontStyle: "italic",
+						}}
+					>
+						Add classes above to see assignments.
+					</div>
+				) : (
+					<div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+						{classes.map((cls) => {
+							const inClass = state.drivers.filter(
+								(d) => d.class === cls.name,
+							);
+							return (
+								<div
+									key={cls.name}
+									style={{
+										padding: "8px 12px",
+										background: `${cls.color}0e`,
+										border: `1px solid ${cls.color}44`,
+										borderRadius: 6,
+										minWidth: 110,
+									}}
+								>
+									<div
+										style={{
+											fontSize: 9,
+											fontWeight: 800,
+											color: cls.color,
+											letterSpacing: "0.14em",
+											marginBottom: 6,
+											display: "flex",
+											alignItems: "center",
+											gap: 5,
+										}}
+									>
+										<div
+											style={{
+												width: 6,
+												height: 6,
+												borderRadius: "50%",
+												background: cls.color,
+											}}
+										/>
+										{cls.name}
+									</div>
+									{inClass.length === 0 ? (
+										<span
+											style={{
+												fontSize: 10,
+												color: "#444",
+												fontStyle: "italic",
+											}}
+										>
+											No drivers
+										</span>
+									) : (
+										<div
+											style={{
+												display: "flex",
+												flexWrap: "wrap",
+												gap: 3,
+											}}
+										>
+											{inClass.map((d) => (
+												<span
+													key={d.code}
+													style={{
+														fontSize: 10,
+														fontWeight: 700,
+														color: "#ccc",
+														background: "#1a1a1a",
+														padding: "1px 5px",
+														borderRadius: 3,
+														border: `1px solid ${d.teamColor}44`,
+													}}
+												>
+													{d.code}
+												</span>
+											))}
+										</div>
+									)}
+								</div>
+							);
+						})}
+						{/* Unassigned */}
+						{(() => {
+							const unassigned = state.drivers.filter(
+								(d) =>
+									!d.class ||
+									!classes.find((c) => c.name === d.class),
+							);
+							if (unassigned.length === 0) return null;
+							return (
+								<div
+									style={{
+										padding: "8px 12px",
+										background: "#1a1a1a",
+										border: "1px solid #2a2a2a",
+										borderRadius: 6,
+										minWidth: 110,
+									}}
+								>
+									<div
+										style={{
+											fontSize: 9,
+											fontWeight: 800,
+											color: "#555",
+											letterSpacing: "0.14em",
+											marginBottom: 6,
+										}}
+									>
+										UNASSIGNED
+									</div>
+									<div
+										style={{
+											display: "flex",
+											flexWrap: "wrap",
+											gap: 3,
+										}}
+									>
+										{unassigned.map((d) => (
+											<span
+												key={d.code}
+												style={{
+													fontSize: 10,
+													fontWeight: 700,
+													color: "#666",
+													background: "#111",
+													padding: "1px 5px",
+													borderRadius: 3,
+												}}
+											>
+												{d.code}
+											</span>
+										))}
+									</div>
+								</div>
+							);
+						})()}
+					</div>
+				)}
+			</Panel>
+		</div>
 	);
 }
 
@@ -1501,7 +2432,7 @@ function GridDriverRow({
 			</div>
 
 			{/* Gap / bestLapTime / stageTime input */}
-			<input
+			<CommitInput
 				style={{
 					...inp,
 					width: isQual ? 84 : 76,
@@ -1542,7 +2473,7 @@ function GridDriverRow({
 
 			{/* Interval (race only) */}
 			{!isQual && (
-				<input
+				<CommitInput
 					style={{
 						...inp,
 						width: 68,
@@ -1614,13 +2545,19 @@ function GridDriverRow({
 			</button>
 
 			<button
-				style={{ ...smBtn(!!driver.penalty, "#1e1010", "#CC0000"), flexShrink: 0, color: driver.penalty ? "#fff" : "#777" }}
+				style={{
+					...smBtn(!!driver.penalty, "#1e1010", "#CC0000"),
+					flexShrink: 0,
+					color: driver.penalty ? "#fff" : "#777",
+				}}
 				onClick={(e) => {
 					e.stopPropagation();
 					if (driver.penalty) {
 						onUpdate({ penalty: undefined });
 					} else {
-						const p = window.prompt("Penalty (e.g. +5s, DT, +10SG):");
+						const p = window.prompt(
+							"Penalty (e.g. +5s, DT, +10SG):",
+						);
 						if (p) onUpdate({ penalty: p });
 					}
 				}}
@@ -1646,10 +2583,12 @@ function DriverDetailPanel({
 	driver,
 	onUpdate,
 	isStage,
+	classes,
 }: {
 	driver: Driver;
 	onUpdate: (patch: Partial<Driver>) => void;
 	isStage: boolean;
+	classes: { name: string; color: string }[];
 }) {
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -1798,7 +2737,7 @@ function DriverDetailPanel({
 					>
 						BEST LAP TIME
 					</div>
-					<Input
+					<CommitInput
 						value={driver.bestLapTime}
 						onChange={(e) =>
 							onUpdate({ bestLapTime: e.target.value })
@@ -1807,23 +2746,11 @@ function DriverDetailPanel({
 						style={{ fontVariantNumeric: "tabular-nums" }}
 					/>
 				</div>
-				<div>
+				<div style={{ gridColumn: "1 / -1" }}>
 					<div
 						style={{ fontSize: 10, color: "#555", marginBottom: 3 }}
 					>
 						CLASS
-					</div>
-					<Input
-						value={driver.class ?? ""}
-						onChange={(e) => onUpdate({ class: e.target.value })}
-						placeholder="GT3, LMP2, etc."
-					/>
-				</div>
-				<div>
-					<div
-						style={{ fontSize: 10, color: "#555", marginBottom: 3 }}
-					>
-						CLASS COLOR
 					</div>
 					<div
 						style={{
@@ -1832,31 +2759,59 @@ function DriverDetailPanel({
 							alignItems: "center",
 						}}
 					>
-						<input
-							type="color"
-							value={driver.classColor ?? "#888888"}
-							onChange={(e) =>
-								onUpdate({ classColor: e.target.value })
-							}
-							style={{
-								width: 36,
-								height: 30,
-								padding: 2,
-								background: "#1e1e1e",
-								border: "1px solid #333",
-								borderRadius: 4,
-								cursor: "pointer",
-							}}
-						/>
-						<Input
-							value={driver.classColor ?? ""}
-							onChange={(e) =>
-								onUpdate({ classColor: e.target.value })
-							}
-							placeholder="#888888"
-							style={{ flex: 1 }}
-						/>
+						<div style={{ flex: 1 }}>
+							<Select
+								value={driver.class ?? ""}
+								onChange={(v) => {
+									if (!v) {
+										onUpdate({
+											class: undefined,
+											classColor: undefined,
+										});
+									} else {
+										const cls = classes.find(
+											(c) => c.name === v,
+										);
+										onUpdate({
+											class: v,
+											classColor: cls?.color,
+										});
+									}
+								}}
+								options={[
+									{ value: "", label: "— No class —" },
+									...classes.map((c) => ({
+										value: c.name,
+										label: c.name,
+									})),
+								]}
+							/>
+						</div>
+						{driver.class && driver.classColor && (
+							<div
+								style={{
+									width: 22,
+									height: 22,
+									borderRadius: 3,
+									background: driver.classColor,
+									flexShrink: 0,
+									border: "1px solid rgba(255,255,255,0.15)",
+								}}
+							/>
+						)}
 					</div>
+					{classes.length === 0 && (
+						<div
+							style={{
+								fontSize: 10,
+								color: "#444",
+								marginTop: 4,
+								fontStyle: "italic",
+							}}
+						>
+							Define classes in the Classes tab first.
+						</div>
+					)}
 				</div>
 				{isStage && (
 					<div>
@@ -1869,7 +2824,7 @@ function DriverDetailPanel({
 						>
 							STAGE TIME
 						</div>
-						<Input
+						<CommitInput
 							value={driver.stageTime ?? ""}
 							onChange={(e) =>
 								onUpdate({ stageTime: e.target.value })
@@ -1906,7 +2861,7 @@ function DriverDetailPanel({
 					>
 						GAP (RACE)
 					</div>
-					<Input
+					<CommitInput
 						value={driver.gap}
 						onChange={(e) => onUpdate({ gap: e.target.value })}
 						placeholder="LEADER"
@@ -1919,7 +2874,7 @@ function DriverDetailPanel({
 					>
 						INTERVAL
 					</div>
-					<Input
+					<CommitInput
 						value={driver.interval}
 						onChange={(e) => onUpdate({ interval: e.target.value })}
 						placeholder="+0.000"
@@ -1927,7 +2882,11 @@ function DriverDetailPanel({
 					/>
 				</div>
 				<div>
-					<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>TYRE</div>
+					<div
+						style={{ fontSize: 10, color: "#555", marginBottom: 3 }}
+					>
+						TYRE
+					</div>
 					<Select
 						value={driver.tyreCompound ?? ""}
 						onChange={(v) => onUpdate({ tyreCompound: v })}
@@ -1942,47 +2901,115 @@ function DriverDetailPanel({
 					/>
 				</div>
 				<div>
-					<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>TYRE LAPS</div>
-					<div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+					<div
+						style={{ fontSize: 10, color: "#555", marginBottom: 3 }}
+					>
+						TYRE LAPS
+					</div>
+					<div
+						style={{
+							display: "flex",
+							gap: 6,
+							alignItems: "center",
+						}}
+					>
 						<input
-							style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: 60 }}
+							style={{
+								background: "#1e1e1e",
+								border: "1px solid #333",
+								borderRadius: 4,
+								color: "#ddd",
+								fontSize: 12,
+								padding: "5px 8px",
+								fontFamily: "Titillium Web, Arial, sans-serif",
+								outline: "none",
+								width: 60,
+							}}
 							type="number"
 							value={driver.tyreLaps ?? 0}
-							onChange={(e) => { const n = parseInt(e.target.value, 10); if (!Number.isNaN(n)) onUpdate({ tyreLaps: n }); }}
+							onChange={(e) => {
+								const n = parseInt(e.target.value, 10);
+								if (!Number.isNaN(n)) onUpdate({ tyreLaps: n });
+							}}
 						/>
 						<Btn
 							label={driver.tyreNew === false ? "USED" : "NEW"}
 							active={driver.tyreNew !== false}
-							onClick={() => onUpdate({ tyreNew: driver.tyreNew === false ? true : false })}
+							onClick={() =>
+								onUpdate({ tyreNew: driver.tyreNew === false })
+							}
 							activeBg="#00C853"
 						/>
 					</div>
 				</div>
 				<div>
-					<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>POS GAINED</div>
+					<div
+						style={{ fontSize: 10, color: "#555", marginBottom: 3 }}
+					>
+						POS GAINED
+					</div>
 					<input
-						style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+						style={{
+							background: "#1e1e1e",
+							border: "1px solid #333",
+							borderRadius: 4,
+							color: "#ddd",
+							fontSize: 12,
+							padding: "5px 8px",
+							fontFamily: "Titillium Web, Arial, sans-serif",
+							outline: "none",
+							width: "100%",
+							boxSizing: "border-box" as const,
+						}}
 						type="number"
 						value={driver.positionsGained ?? 0}
-						onChange={(e) => { const n = parseInt(e.target.value, 10); if (!Number.isNaN(n)) onUpdate({ positionsGained: n }); }}
+						onChange={(e) => {
+							const n = parseInt(e.target.value, 10);
+							if (!Number.isNaN(n))
+								onUpdate({ positionsGained: n });
+						}}
 						placeholder="0"
 					/>
 				</div>
 				<div>
-					<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>PIT STOPS</div>
+					<div
+						style={{ fontSize: 10, color: "#555", marginBottom: 3 }}
+					>
+						PIT STOPS
+					</div>
 					<input
-						style={{ background: "#1e1e1e", border: "1px solid #333", borderRadius: 4, color: "#ddd", fontSize: 12, padding: "5px 8px", fontFamily: "Titillium Web, Arial, sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }}
+						style={{
+							background: "#1e1e1e",
+							border: "1px solid #333",
+							borderRadius: 4,
+							color: "#ddd",
+							fontSize: 12,
+							padding: "5px 8px",
+							fontFamily: "Titillium Web, Arial, sans-serif",
+							outline: "none",
+							width: "100%",
+							boxSizing: "border-box" as const,
+						}}
 						type="number"
 						value={driver.pitStopCount ?? 0}
-						onChange={(e) => { const n = parseInt(e.target.value, 10); if (!Number.isNaN(n)) onUpdate({ pitStopCount: n }); }}
+						onChange={(e) => {
+							const n = parseInt(e.target.value, 10);
+							if (!Number.isNaN(n)) onUpdate({ pitStopCount: n });
+						}}
 						placeholder="0"
 					/>
 				</div>
 				<div>
-					<div style={{ fontSize: 10, color: "#555", marginBottom: 3 }}>PENALTY BADGE</div>
+					<div
+						style={{ fontSize: 10, color: "#555", marginBottom: 3 }}
+					>
+						PENALTY BADGE
+					</div>
 					<Input
 						value={driver.penalty ?? ""}
-						onChange={(e) => onUpdate({ penalty: e.target.value || undefined })}
+						onChange={(e) =>
+							onUpdate({ penalty: e.target.value || undefined })
+						}
 						placeholder="+5s, DT, +10SG..."
 					/>
 				</div>
@@ -2162,6 +3189,7 @@ function GridTab({
 						driver={selected}
 						onUpdate={(patch) => updateDriver(selected.code, patch)}
 						isStage={isStage}
+						classes={state.classes ?? []}
 					/>
 				) : (
 					<div
@@ -2205,7 +3233,11 @@ function parseReplTime(t: string): number {
 	try {
 		const [m, rest] = t.split(":");
 		const [s, cs] = rest.split(".");
-		return parseInt(m) * 60000 + parseInt(s) * 1000 + parseInt(cs) * 10;
+		return (
+			parseInt(m, 10) * 60000 +
+			parseInt(s, 10) * 1000 +
+			parseInt(cs, 10) * 10
+		);
 	} catch {
 		return 0;
 	}
@@ -3072,7 +4104,9 @@ function ControlApp() {
 			{activeTab === "SESSION" && (
 				<SessionTab state={state} send={send} />
 			)}
-			{activeTab === "TOWER" && <TowerTab state={state} send={send} sorted={sorted} />}
+			{activeTab === "TOWER" && (
+				<TowerTab state={state} send={send} sorted={sorted} />
+			)}
 			{activeTab === "OVERLAYS" && (
 				<OverlaysTab state={state} send={send} sorted={sorted} />
 			)}
@@ -3084,6 +4118,9 @@ function ControlApp() {
 					swapPositions={swapPositions}
 					showLowerThird={showLowerThird}
 				/>
+			)}
+			{activeTab === "CLASSES" && (
+				<ClassesTab state={state} send={send} />
 			)}
 			{activeTab === "REPLAY" && <ReplayTab state={state} send={send} />}
 		</div>

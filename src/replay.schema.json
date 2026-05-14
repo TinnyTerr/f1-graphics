@@ -64,6 +64,17 @@
 						"description": "Hex team colour for the timing bar",
 						"examples": ["#3671C6"]
 					},
+					"class": {
+						"type": "string",
+						"description": "Multi-class category name, e.g. LMP2, GT3",
+						"examples": ["LMP2", "GT3"]
+					},
+					"classColor": {
+						"type": "string",
+						"pattern": "^#[0-9A-Fa-f]{6}$",
+						"description": "Hex colour for the class badge stripe",
+						"examples": ["#FF8800"]
+					},
 					"checkpoints": {
 						"type": "array",
 						"description": "Absolute times from race start when this car crosses each timing point",
@@ -227,7 +238,34 @@
 									},
 									"timingMode": {
 										"type": "string",
-										"enum": ["full", "lapOnly", "names", "top 3", "hidden"]
+										"enum": [
+											"gap",
+											"interval",
+											"tyres",
+											"positions",
+											"pitStops",
+											"names",
+											"top3",
+											"hidden"
+										]
+									},
+									"timingTowerLayout": {
+										"type": "string",
+										"enum": ["overall", "split"],
+										"description": "overall = flat list; split = per-class sections"
+									},
+									"classDriverLimit": {
+										"type": "integer",
+										"minimum": 0,
+										"description": "Max drivers shown per class section in split layout (0 = all)"
+									},
+									"classStatsVisible": {
+										"type": "boolean",
+										"description": "Show the per-class standings panel below the timing tower"
+									},
+									"classFilter": {
+										"type": ["string", "null"],
+										"description": "Show only this class in the timing tower (overall layout)"
 									},
 									"lowerThird": {
 										"type": "object",
