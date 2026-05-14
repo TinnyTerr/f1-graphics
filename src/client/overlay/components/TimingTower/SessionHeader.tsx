@@ -8,12 +8,17 @@ const TRANSIENT_STATUSES = new Set(["green", "chequered"]);
 
 export function SessionHeader({ state }: { state: AppState }) {
 	const { session, trackStatus } = state;
-	const isQual = session.type === "qualifying";
+	const isQual = session.type === "qualifying" || session.type === "practice";
 	const isSprint = session.type === "sprint";
-	const _isRace = session.type === "race";
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
-	const _showFlag = !TRANSIENT_STATUSES.has(trackStatus);
 	const [flagVisible, setFlagVisible] = useState(false);
+
+	// Timed race: totalLaps is null but timeRemaining is present
+	const isTimed = !isQual && session.totalLaps === null && session.timeRemaining !== null;
+	// Show lap counter only when we have both values
+	const showLap = !isQual && session.lap !== null && session.totalLaps !== null;
+	// Show time in: qualifying, timed race, or sprint with time
+	const showTime = (isQual || isTimed) && session.timeRemaining !== null;
 
 	useEffect(() => {
 		if (trackStatus === "green") {
@@ -30,6 +35,7 @@ export function SessionHeader({ state }: { state: AppState }) {
 		}
 		if (isQual) return "QUALIFYING";
 		if (isSprint) return "SPRINT";
+		if (isTimed) return "TIME LEFT";
 		return "LAP";
 	})();
 
@@ -68,34 +74,42 @@ export function SessionHeader({ state }: { state: AppState }) {
 					{lapLabel}
 				</span>
 
-				{!isQual &&
-					(session.lap !== null || session.totalLaps !== null) && (
-						<span
-							style={{
-								color: "#fff",
-								fontSize: 19,
-								fontWeight: 800,
-								letterSpacing: "0.04em",
-								lineHeight: 1,
-								fontVariantNumeric: "tabular-nums",
-							}}
-						>
-							{session.lap ?? "—"} / {session.totalLaps ?? "—"}
-						</span>
-					)}
-
-				{isQual && session.timeRemaining && (
+				{/* Timed race: large time display */}
+				{showTime && (
 					<span
 						style={{
-							color: "#FFD700",
-							fontSize: 15,
-							fontWeight: 700,
+							color: isTimed ? "#FFD700" : "#fff",
+							fontSize: 19,
+							fontWeight: 800,
 							letterSpacing: "0.04em",
 							lineHeight: 1,
 							fontVariantNumeric: "tabular-nums",
 						}}
 					>
 						{session.timeRemaining}
+					</span>
+				)}
+
+				{/* Lapped race: lap counter */}
+				{showLap && (
+					<span
+						style={{
+							color: "#fff",
+							fontSize: 19,
+							fontWeight: 800,
+							letterSpacing: "0.04em",
+							lineHeight: 1,
+							fontVariantNumeric: "tabular-nums",
+						}}
+					>
+						{session.lap} / {session.totalLaps}
+					</span>
+				)}
+
+				{/* Neither: show dash */}
+				{!showTime && !showLap && !isQual && (
+					<span style={{ color: "#555", fontSize: 14, fontWeight: 700 }}>
+						—
 					</span>
 				)}
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useWebSocket } from "../overlay/hooks/useWebSocket";
 import type { AppState, DeepPartial, ServerMessage } from "../shared/types";
+import { ClassesPanel } from "./panels/ClassesPanel";
 import { DriversPanel } from "./panels/DriversPanel";
 import { GraphicsPanel } from "./panels/GraphicsPanel";
 import { LmuPanel } from "./panels/LmuPanel";
@@ -9,7 +10,7 @@ import { LogPanel } from "./panels/LogPanel";
 import { ReplayPanel } from "./panels/ReplayPanel";
 import { SessionPanel } from "./panels/SessionPanel";
 
-const TABS = ["DRIVERS", "SESSION", "GRAPHICS", "REPLAY", "LMU", "LOG"] as const;
+const TABS = ["DRIVERS", "SESSION", "GRAPHICS", "CLASSES", "REPLAY", "LMU", "LOG"] as const;
 type Tab = (typeof TABS)[number];
 
 const FALLBACK_STATE: AppState = {
@@ -38,6 +39,12 @@ const FALLBACK_STATE: AppState = {
 		tyreOverlay: false,
 		replayMode: false,
 		livePiP: false,
+		timingTowerLayout: "mixed",
+		timingTowerScroll: false,
+		timingTowerScrollInterval: 8000,
+		timingTowerScrollWindowSize: 10,
+		timingTowerPinnedRows: 3,
+		timingTowerScrollPage: 0,
 	},
 	replay: {
 		active: false,
@@ -47,6 +54,8 @@ const FALLBACK_STATE: AppState = {
 		currentTimeMs: 0,
 	},
 	raceControl: [],
+	classes: [],
+	classFilter: null,
 };
 
 function deepMerge<T>(target: T, patch: Partial<T>): T {
@@ -230,6 +239,9 @@ function App() {
 						send={sendPatch}
 						sorted={sorted}
 					/>
+				)}
+				{tab === "CLASSES" && (
+					<ClassesPanel state={state} send={sendPatch} />
 				)}
 				{tab === "REPLAY" && (
 					<ReplayPanel state={state} send={sendPatch} />

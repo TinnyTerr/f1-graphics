@@ -349,6 +349,12 @@ export const INITIAL_STATE: AppState = {
 		tyreOverlay: false,
 		replayMode: false,
 		livePiP: false,
+		timingTowerLayout: "mixed",
+		timingTowerScroll: false,
+		timingTowerScrollInterval: 8000,
+		timingTowerScrollWindowSize: 10,
+		timingTowerPinnedRows: 3,
+		timingTowerScrollPage: 0,
 	},
 	replay: {
 		active: false,
@@ -358,4 +364,6 @@ export const INITIAL_STATE: AppState = {
 		currentTimeMs: 0,
 	},
 	raceControl: [],
+	classes: [],
+	classFilter: null,
 };

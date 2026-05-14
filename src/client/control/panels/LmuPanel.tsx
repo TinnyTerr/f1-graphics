@@ -102,13 +102,6 @@ const CLASS_COLOURS: Record<string, string> = {
 	GTE: "#ffd700",
 };
 
-function teamColour(teamName: string, carClass: string): string {
-	if (CLASS_COLOURS[carClass]) return CLASS_COLOURS[carClass];
-	let h = 0;
-	for (let i = 0; i < teamName.length; i++)
-		h = (h * 31 + teamName.charCodeAt(i)) | 0;
-	return `hsl(${((h >>> 0) % 360)}, 65%, 52%)`;
-}
 
 function driverCode(fullName: string): string {
 	const parts = fullName.trim().split(/\s+/);
@@ -170,59 +163,109 @@ function sessionInfoToTrackStatus(info: LmuSessionInfo): TrackStatus {
 	return "green";
 }
 
+function classColor(carClass: string, teamName: string): string {
+	if (CLASS_COLOURS[carClass]) return CLASS_COLOURS[carClass];
+	let h = 0;
+	for (let i = 0; i < teamName.length; i++)
+		h = (h * 31 + teamName.charCodeAt(i)) | 0;
+	return `hsl(${((h >>> 0) % 360)}, 65%, 52%)`;
+}
+
 function standingsToDrivers(
 	bodies: LmuStandingsBody[],
 	vehicleMap: Map<string, LmuVehicle>,
-): Driver[] {
-	return bodies
-		.filter((b) => b.driverName?.trim())
-		.sort((a, b) => a.position - b.position)
-		.map((b) => {
-			const vehicle = vehicleMap.get(b.vehicleFilename);
-			const parts = b.driverName.trim().split(/\s+/);
-			const firstName = parts.slice(0, -1).join(" ") || "";
-			const lastName = parts[parts.length - 1] || b.driverName;
-			const code = driverCode(b.driverName);
-			const colour = teamColour(b.fullTeamName, b.carClass);
-			const isLeader = b.lapsBehindLeader === 0 && b.timeBehindLeader < 0.001;
+): { drivers: Driver[]; classNames: string[] } {
+	// Sort reliably: more laps = better; within same laps, smaller timeBehindLeader = better
+	// LMU position field is often unreliable mid-session
+	const valid = bodies.filter((b) => b.driverName?.trim());
+	valid.sort((a, b) => {
+		if (b.lapsCompleted !== a.lapsCompleted) return b.lapsCompleted - a.lapsCompleted;
+		if (a.timeBehindLeader !== b.timeBehindLeader) return a.timeBehindLeader - b.timeBehindLeader;
+		return a.position - b.position;
+	});
 
-			let status: DriverStatus = "racing";
-			if (b.pitting || b.inGarageStall) status = "pit_in";
-			if (b.finishStatus === "FSTAT_DNF") status = "dnf";
-			if (b.finishStatus === "FSTAT_DQ") status = "dsq";
+	// Collect unique class names in order of first appearance
+	const classNames: string[] = [];
+	for (const b of valid) {
+		if (b.carClass && !classNames.includes(b.carClass)) classNames.push(b.carClass);
+	}
 
-			return {
-				position: b.position,
-				code,
-				number: Number(b.carNumber) || 0,
-				firstName,
-				lastName,
-				teamName: vehicle?.fullTeam ?? b.fullTeamName,
-				teamColour: colour,
-				tyre: "medium" as const,
-				tyreAge: 0,
-				tyreIsNew: true,
-				gap: formatGap(b.timeBehindLeader, isLeader),
-				interval:
-					b.position === 1
-						? "---"
-						: formatGap(b.timeBehindNext, false),
-				lastLap: formatLapTime(b.lastLapTime),
-				fastestLap: formatLapTime(b.bestLapTime),
-				isFastestLap: false,
-				sectors: [
-					{ time: null, status: "grey" as const },
-					{ time: null, status: "grey" as const },
-					{ time: null, status: "grey" as const },
-				],
-				drs: "off" as const,
-				status,
-				pitStops: b.pitstops,
-				positionChange: 0,
-				penalties: [],
-				inFight: null,
-			};
-		});
+	// Track per-class state for computing classGap/classInterval
+	const classLeaderTime: Record<string, number> = {};
+	const classPrevTime: Record<string, number> = {};
+	const classPos: Record<string, number> = {};
+
+	const drivers: Driver[] = valid.map((b, overallIdx) => {
+		const vehicle = vehicleMap.get(b.vehicleFilename);
+		const parts = b.driverName.trim().split(/\s+/);
+		const firstName = parts.slice(0, -1).join(" ") || "";
+		const lastName = parts[parts.length - 1] || b.driverName;
+		const code = driverCode(b.driverName);
+		const colour = classColor(b.carClass, b.fullTeamName);
+		const isLeader = overallIdx === 0;
+		const cls = b.carClass || "";
+
+		// Class-relative stats
+		const pos = (classPos[cls] ?? 0) + 1;
+		classPos[cls] = pos;
+		const isClassLeader = pos === 1;
+
+		let cGap: string;
+		let cInterval: string;
+		if (isClassLeader) {
+			classLeaderTime[cls] = b.timeBehindLeader;
+			classPrevTime[cls] = b.timeBehindLeader;
+			cGap = "LEADER";
+			cInterval = "---";
+		} else {
+			const gapToClassLeader = b.timeBehindLeader - (classLeaderTime[cls] ?? 0);
+			const gapToPrev = b.timeBehindLeader - (classPrevTime[cls] ?? 0);
+			classPrevTime[cls] = b.timeBehindLeader;
+			cGap = formatGap(Math.max(0, gapToClassLeader), false);
+			cInterval = formatGap(Math.max(0, gapToPrev), false);
+		}
+
+		let status: DriverStatus = "racing";
+		if (b.pitting || b.inGarageStall) status = "pit_in";
+		if (b.finishStatus === "FSTAT_DNF") status = "dnf";
+		if (b.finishStatus === "FSTAT_DQ") status = "dsq";
+
+		return {
+			position: overallIdx + 1,
+			code,
+			number: Number(b.carNumber) || 0,
+			firstName,
+			lastName,
+			teamName: vehicle?.fullTeam ?? b.fullTeamName,
+			teamColour: colour,
+			tyre: "medium" as const,
+			tyreAge: 0,
+			tyreIsNew: true,
+			gap: formatGap(b.timeBehindLeader, isLeader),
+			interval: isLeader ? "---" : formatGap(b.timeBehindNext, false),
+			lastLap: formatLapTime(b.lastLapTime),
+			fastestLap: formatLapTime(b.bestLapTime),
+			isFastestLap: false,
+			sectors: [
+				{ time: null, status: "grey" as const },
+				{ time: null, status: "grey" as const },
+				{ time: null, status: "grey" as const },
+			],
+			drs: "off" as const,
+			status,
+			pitStops: b.pitstops,
+			positionChange: 0,
+			penalties: [],
+			inFight: null,
+			class: cls || undefined,
+			classColor: cls ? colour : undefined,
+			classPosition: pos,
+			classGap: cGap,
+			classInterval: cInterval,
+		};
+	});
+
+	return { drivers, classNames };
 }
 
 // ── Log ────────────────────────────────────────────────────────────────────────
@@ -317,6 +360,7 @@ async function apiGet(path: string) {
 }
 
 export function LmuPanel({
+	state,
 	send,
 }: {
 	state: AppState;
@@ -460,20 +504,31 @@ export function LmuPanel({
 						break;
 					}
 					setDriverCount(bodies.length);
-					const drivers = standingsToDrivers(bodies, vehicleMap.current);
+					const { drivers, classNames } = standingsToDrivers(bodies, vehicleMap.current);
 					addLog(
 						"debug",
 						"standings",
-						`${drivers.length} drivers, P1 gamePhase=${bodies[0]?.gamePhase ?? "?"}`,
+						`${drivers.length} drivers, ${classNames.length} classes, P1 gamePhase=${bodies[0]?.gamePhase ?? "?"}`,
 					);
 
 					// Derive track status from standings gamePhase string
 					const gp = bodies[0]?.gamePhase ?? "";
 					const trackFromStandings = gpStringToTrackStatus(gp);
 
+					// Build updated classes array, preserving any existing driverLimit overrides
+					const existingClasses = state.classes;
+					const updatedClasses = classNames.map((name) => {
+						const existing = existingClasses.find((c) => c.name === name);
+						return {
+							name,
+							color: CLASS_COLOURS[name] ?? existing?.color ?? "#888",
+							driverLimit: existing?.driverLimit ?? 0,
+						};
+					});
+
 					applyPatch(
-						{ drivers, trackStatus: trackFromStandings },
-						`standings → ${drivers.length} drivers, trackStatus=${trackFromStandings}`,
+						{ drivers, trackStatus: trackFromStandings, classes: updatedClasses },
+						`standings → ${drivers.length} drivers, trackStatus=${trackFromStandings}, classes=[${classNames.join(",")}]`,
 					);
 					break;
 				}
@@ -787,7 +842,7 @@ export function LmuPanel({
 							<span style={{ color: "#444", flexShrink: 0 }}>{fmt(e.ts)}</span>
 							<span
 								style={{
-									color: LEVEL_COLOUR[e.level],
+									color: LEVEL_COLOUR[e.level as LmuLogEntry["level"]],
 									fontWeight: 700,
 									width: 36,
 									flexShrink: 0,

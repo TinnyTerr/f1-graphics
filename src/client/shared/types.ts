@@ -10,6 +10,15 @@ export interface AppState {
 	graphics: GraphicsFlags;
 	replay: ReplayStatus;
 	raceControl: RaceControlMessage[];
+	// Multi-class racing
+	classes: RaceClass[];
+	classFilter: string | null; // null = show all; string = only this class
+}
+
+export interface RaceClass {
+	name: string;
+	color: string;
+	driverLimit: number; // 0 = unlimited
 }
 
 export interface SessionInfo {
@@ -47,6 +56,12 @@ export interface Driver {
 	positionChange: number;
 	penalties: Penalty[];
 	inFight: string | null;
+	// Multi-class fields (optional — only populated when class data is available)
+	class?: string;
+	classColor?: string;
+	classPosition?: number; // rank within class
+	classGap?: string;      // gap to class leader
+	classInterval?: string; // gap to car ahead in same class
 }
 
 export type DriverStatus =
@@ -116,6 +131,14 @@ export interface GraphicsFlags {
 	tyreOverlay: boolean;
 	replayMode: boolean;
 	livePiP: boolean;
+	// Layout / class
+	timingTowerLayout: "mixed" | "per_class";
+	// Scroll
+	timingTowerScroll: boolean;
+	timingTowerScrollInterval: number; // ms between auto-advances
+	timingTowerScrollWindowSize: number; // rows per page (0 = fill visible area)
+	timingTowerPinnedRows: number; // always-visible top rows
+	timingTowerScrollPage: number; // current manual page (used when scroll=false)
 }
 
 export type TowerMode =
