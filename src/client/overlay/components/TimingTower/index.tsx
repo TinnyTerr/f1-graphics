@@ -294,7 +294,7 @@ export function TimingTower({ state }: { state: AppState }) {
 		if (fightId && expandedFight.has(driver.code) && renderedFights.has(fightId)) return null;
 		return (
 			<motion.div
-				key={driver.code}
+				key={driver.number}
 				layout
 				initial={{ opacity: 0 }}
 				animate={{ opacity: 1 }}
@@ -386,7 +386,7 @@ export function TimingTower({ state }: { state: AppState }) {
 								<AnimatePresence initial={false}>
 									{shown.map((d, idx) => (
 										<motion.div
-											key={d.code}
+											key={d.number}
 											layout
 											initial={{ opacity: 0 }}
 											animate={{ opacity: 1 }}

@@ -157,9 +157,9 @@ function sessionInfoToTrackStatus(info: LmuSessionInfo): TrackStatus {
 	const yf = info.yellowFlagState;
 	if (yf === "DOUBLE_YELLOW") return "double_yellow";
 	if (yf === "PENDING" || yf === "RESUME") return "yellow";
-	if (info.sectorFlag?.some((f) => f === "YELLOW")) return "yellow";
 	// gamePhase 6 = FCY
 	if (info.gamePhase === 6) return "yellow";
+	// Sector flags are local (single-post) yellows — not a full-course condition
 	return "green";
 }
 
@@ -233,7 +233,7 @@ function standingsToDrivers(
 		return {
 			position: overallIdx + 1,
 			code,
-			number: Number(b.carNumber) || 0,
+			number: Number(b.carNumber) || b.slotID,
 			firstName,
 			lastName,
 			teamName: vehicle?.fullTeam ?? b.fullTeamName,
@@ -349,6 +349,29 @@ function Panel({
 	);
 }
 
+// ── Track status priority (lower index = higher severity) ────────────────────
+
+const TRACK_STATUS_PRIORITY: TrackStatus[] = [
+	"red",
+	"safety_car",
+	"safety_car_ending",
+	"vsc",
+	"vsc_ending",
+	"double_yellow",
+	"yellow",
+	"chequered",
+	"green",
+];
+
+function mostSevereTrackStatus(...statuses: TrackStatus[]): TrackStatus {
+	let best = TRACK_STATUS_PRIORITY.length - 1;
+	for (const s of statuses) {
+		const idx = TRACK_STATUS_PRIORITY.indexOf(s);
+		if (idx !== -1 && idx < best) best = idx;
+	}
+	return TRACK_STATUS_PRIORITY[best]!;
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 const API_KEY = "f1graphics";
@@ -382,6 +405,12 @@ export function LmuPanel({
 	const vehicleMap = useRef<Map<string, LmuVehicle>>(new Map());
 	const autoApplyRef = useRef(autoApply);
 	const pausedRef = useRef(paused);
+	// Track status per source — combined status is the most severe across all three
+	const trackStatusSources = useRef<{ standings: TrackStatus; sessionInfo: TrackStatus; overlay: TrackStatus }>({
+		standings: "green",
+		sessionInfo: "green",
+		overlay: "green",
+	});
 	autoApplyRef.current = autoApply;
 	pausedRef.current = paused;
 	const bottomRef = useRef<HTMLDivElement>(null);
@@ -449,7 +478,8 @@ export function LmuPanel({
 			const data = (await res.json()) as LmuOverlayState;
 			setOverlayState(data);
 
-			const trackStatus = overlayStateToTrackStatus(data);
+			trackStatusSources.current.overlay = overlayStateToTrackStatus(data);
+			const trackStatus = mostSevereTrackStatus(...Object.values(trackStatusSources.current) as TrackStatus[]);
 			const patch: DeepPartial<AppState> = { trackStatus };
 
 			// Race control message
@@ -513,7 +543,8 @@ export function LmuPanel({
 
 					// Derive track status from standings gamePhase string
 					const gp = bodies[0]?.gamePhase ?? "";
-					const trackFromStandings = gpStringToTrackStatus(gp);
+					trackStatusSources.current.standings = gpStringToTrackStatus(gp);
+					const trackFromStandings = mostSevereTrackStatus(...Object.values(trackStatusSources.current) as TrackStatus[]);
 
 					// Build updated classes array, preserving any existing driverLimit overrides
 					const existingClasses = state.classes;
@@ -528,7 +559,7 @@ export function LmuPanel({
 
 					applyPatch(
 						{ drivers, trackStatus: trackFromStandings, classes: updatedClasses },
-						`standings → ${drivers.length} drivers, trackStatus=${trackFromStandings}, classes=[${classNames.join(",")}]`,
+						`standings → ${drivers.length} drivers, trackStatus=${trackFromStandings} (src: standings=${trackStatusSources.current.standings}), classes=[${classNames.join(",")}]`,
 					);
 					break;
 				}
@@ -547,7 +578,8 @@ export function LmuPanel({
 						info.currentEventTime,
 						info.endEventTime,
 					);
-					const trackStatus = sessionInfoToTrackStatus(info);
+					trackStatusSources.current.sessionInfo = sessionInfoToTrackStatus(info);
+					const trackStatus = mostSevereTrackStatus(...Object.values(trackStatusSources.current) as TrackStatus[]);
 
 					const patch: DeepPartial<AppState> = {
 						session: {

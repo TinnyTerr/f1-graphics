@@ -160,7 +160,7 @@ export function TowerRow({
 		<div style={{ position: "relative" }}>
 			<motion.div
 				layout
-				layoutId={`row-${driver.code}`}
+				layoutId={`row-${driver.number}`}
 				transition={{ layout: SPRING.row }}
 				style={{
 					display: "flex",
