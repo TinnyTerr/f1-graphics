@@ -80,7 +80,7 @@ export function FightGroup({
 						textAlign: "center",
 					}}
 				>
-					FIGHT FOR {label}
+					FIGHT FOR P{d1.position}
 				</div>
 
 				{/* Fight block */}
@@ -125,14 +125,6 @@ export function FightGroup({
 
 					<FullNameRow driver={d2} />
 
-					{/* Filler */}
-					<div
-						style={{
-							height: 34,
-							background: "rgba(0,0,0,0.2)",
-							marginBottom: 1,
-						}}
-					/>
 				</div>
 			</div>
 		);

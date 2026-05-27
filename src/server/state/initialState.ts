@@ -352,7 +352,7 @@ export const INITIAL_STATE: AppState = {
 		timingTowerLayout: "mixed",
 		timingTowerScroll: false,
 		timingTowerScrollInterval: 8000,
-		timingTowerScrollWindowSize: 10,
+		timingTowerScrollWindowSize: 30,
 		timingTowerPinnedRows: 3,
 		timingTowerScrollPage: 0,
 	},

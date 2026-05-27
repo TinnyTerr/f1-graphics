@@ -123,7 +123,6 @@ export interface ChampionshipEntry {
 }
 
 export interface GraphicsFlags {
-	timingTower: boolean;
 	timingTowerMode: TowerMode;
 	lowerThird: LowerThirdConfig | null;
 	popoutsEnabled: boolean;
@@ -144,10 +143,12 @@ export interface GraphicsFlags {
 export type TowerMode =
 	| "gap"
 	| "interval"
-	| "tyre"
+	| "tyres"
 	| "positions"
-	| "pit_stops"
-	| "full_names";
+	| "pitStops"
+	| "names"
+	| "header"
+	| "hidden";
 
 export interface LowerThirdConfig {
 	type: "solo" | "battle" | "podium" | "sector" | "battle_full";

@@ -71,10 +71,12 @@ function Panel({
 const TOWER_MODES: { value: TowerMode; label: string; desc: string }[] = [
 	{ value: "gap", label: "GAP", desc: "Gap to leader" },
 	{ value: "interval", label: "INT", desc: "Gap to car ahead" },
-	{ value: "tyre", label: "TYRE", desc: "Compound + laps" },
+	{ value: "tyres", label: "TYRE", desc: "Compound + laps" },
 	{ value: "positions", label: "POS", desc: "Positions gained/lost" },
-	{ value: "pit_stops", label: "PITS", desc: "Stop count" },
-	{ value: "full_names", label: "NAMES", desc: "Full driver surnames" },
+	{ value: "pitStops", label: "PITS", desc: "Stop count" },
+	{ value: "names", label: "NAMES", desc: "Full driver surnames" },
+	{ value: "header", label: "HEADER", desc: "Only timing tower header" },
+	{ value: "hidden", label: "HIDDEN", desc: "Hides the timing tower" },
 ];
 
 type LTType = LowerThirdConfig["type"];
@@ -141,28 +143,6 @@ export function GraphicsPanel({
 		>
 			{/* Tower mode */}
 			<Panel title="Timing Tower Mode">
-				<div
-					style={{
-						display: "flex",
-						gap: 6,
-						marginBottom: 10,
-						flexWrap: "wrap",
-					}}
-				>
-					<button
-						type="button"
-						style={btn(!graphics.timingTower, "#1a1a1a", "#fff")}
-						onClick={() =>
-							send({
-								graphics: {
-									timingTower: !graphics.timingTower,
-								},
-							})
-						}
-					>
-						{graphics.timingTower ? "VISIBLE" : "HIDDEN"}
-					</button>
-				</div>
 				<div
 					style={{ display: "flex", flexDirection: "column", gap: 5 }}
 				>

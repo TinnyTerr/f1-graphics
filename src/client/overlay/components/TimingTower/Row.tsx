@@ -23,7 +23,7 @@ function getInfoValue(
 		);
 	}
 	if (driver.status === "pit_in" || driver.status === "pit_out") {
-		if (mode !== "tyre") {
+		if (mode !== "tyres") {
 			return (
 				<span
 					style={{ fontWeight: 700, fontSize: 10, color: "#FFD700" }}
@@ -41,7 +41,7 @@ function getInfoValue(
 			return driver.gap;
 		case "interval":
 			return driver.interval;
-		case "tyre": {
+		case "tyres": {
 			if (!driver.tyre)
 				return driver.status === "pit_in" ? (
 					<span
@@ -92,11 +92,11 @@ function getInfoValue(
 				</span>
 			);
 		}
-		case "pit_stops":
+		case "pitStops":
 			return (
 				<span style={{ color: "#bbb" }}>{driver.pitStops ?? 0}</span>
 			);
-		case "full_names":
+		case "names":
 			return null;
 		default:
 			return driver.gap;
@@ -130,7 +130,7 @@ export function TowerRow({
 		driver.status === "dns";
 	const isOut = driver.status === "out";
 	const isFastest = driver.isFastestLap;
-	const isFullName = mode === "full_names";
+	const isFullName = mode === "names";
 
 	const flashBg =
 		flashDir === "up"
@@ -221,11 +221,6 @@ export function TowerRow({
 					{isFullName ? driver.lastName.toUpperCase() : driver.code}
 				</div>
 
-				{/* Sector bars */}
-				{!isFullName && driver.sectors && (
-					<MiniSectorBars sectors={driver.sectors} />
-				)}
-
 				{/* Info value */}
 				{!isFullName && (
 					<div
@@ -244,6 +239,28 @@ export function TowerRow({
 					>
 						{infoValue}
 					</div>
+				)}
+
+				{/* Info value */}
+				{!isFullName && (
+					<span
+						style={{
+							display: "flex",
+							alignItems: "self-end",
+							justifyContent: "flex-end",
+							gap: 3,
+						}}
+					>
+						<span
+							style={{
+								color: TYRE_COLOUR[driver.tyre] ?? "#888",
+								fontWeight: 700,
+								fontSize: 10,
+							}}
+						>
+							{TYRE_LABEL[driver.tyre]}
+						</span>
+					</span>
 				)}
 
 				{/* Fastest lap right strip */}

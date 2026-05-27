@@ -1,7 +1,12 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SPRING, TIMING } from "../../../shared/animations";
-import type { AppState, Driver, RaceClass, TowerMode } from "../../../shared/types";
+import type {
+	AppState,
+	Driver,
+	RaceClass,
+	TowerMode,
+} from "../../../shared/types";
 import { TRACK_STATUS_ACCENT } from "../../../shared/types";
 import { FightGroup } from "./FightGroup";
 import { TowerRow } from "./Row";
@@ -11,14 +16,20 @@ const TOWER_WIDTH = 260;
 const ROW_H = 35; // row height + 1px margin
 
 const MODE_BANNER: Partial<Record<TowerMode, string>> = {
-	tyre: "TYRE",
+	tyres: "TYRE",
 	positions: "POSITIONS",
-	pit_stops: "PIT STOPS",
+	pitStops: "PIT STOPS",
 };
 
 // ── Class header strip ────────────────────────────────────────────────────────
 
-function ClassHeader({ cls, overallLeadPos }: { cls: RaceClass; overallLeadPos: number }) {
+function ClassHeader({
+	cls,
+	overallLeadPos,
+}: {
+	cls: RaceClass;
+	overallLeadPos: number;
+}) {
 	return (
 		<div
 			style={{
@@ -52,7 +63,9 @@ function ClassHeader({ cls, overallLeadPos }: { cls: RaceClass; overallLeadPos: 
 			>
 				{cls.name}
 			</span>
-			<span style={{ fontSize: 9, color: "#444", letterSpacing: "0.06em" }}>
+			<span
+				style={{ fontSize: 9, color: "#444", letterSpacing: "0.06em" }}
+			>
 				P{overallLeadPos}
 			</span>
 		</div>
@@ -61,12 +74,28 @@ function ClassHeader({ cls, overallLeadPos }: { cls: RaceClass; overallLeadPos: 
 
 // ── Column header ─────────────────────────────────────────────────────────────
 
-function ColHeader({ mode, isQual, perClass }: { mode: TowerMode; isQual: boolean; perClass: boolean }) {
+function ColHeader({
+	mode,
+	isQual,
+	perClass,
+}: {
+	mode: TowerMode;
+	isQual: boolean;
+	perClass: boolean;
+}) {
 	const label = isQual
 		? "TIME"
 		: perClass
-			? (mode === "gap" ? "CL GAP" : mode === "interval" ? "CL INT" : (MODE_BANNER[mode] ?? "GAP"))
-			: (MODE_BANNER[mode] ? null : mode === "interval" ? "INT" : "GAP");
+			? mode === "gap"
+				? "CL GAP"
+				: mode === "interval"
+					? "CL INT"
+					: (MODE_BANNER[mode] ?? "GAP")
+			: MODE_BANNER[mode]
+				? null
+				: mode === "interval"
+					? "INT"
+					: "GAP";
 	return (
 		<div
 			style={{
@@ -78,11 +107,26 @@ function ColHeader({ mode, isQual, perClass }: { mode: TowerMode; isQual: boolea
 			}}
 		>
 			<span style={{ width: 22, flexShrink: 0 }} />
-			<span style={{ flex: 1, color: "#555", fontSize: 8, letterSpacing: "0.14em" }}>
+			<span
+				style={{
+					flex: 1,
+					color: "#555",
+					fontSize: 8,
+					letterSpacing: "0.14em",
+				}}
+			>
 				DRIVER
 			</span>
-			{mode !== "full_names" && label && (
-				<span style={{ color: "#555", fontSize: 8, letterSpacing: "0.14em", textAlign: "right", minWidth: 58 }}>
+			{mode !== "names" && label && (
+				<span
+					style={{
+						color: "#555",
+						fontSize: 8,
+						letterSpacing: "0.14em",
+						textAlign: "right",
+						minWidth: 58,
+					}}
+				>
 					{label}
 				</span>
 			)}
@@ -123,7 +167,8 @@ function ScrollDots({ total, current }: { total: number; current: number }) {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function TimingTower({ state }: { state: AppState }) {
-	const { graphics, drivers, session, trackStatus, classes, classFilter } = state;
+	const { graphics, drivers, session, trackStatus, classes, classFilter } =
+		state;
 	const {
 		timingTowerMode: mode,
 		timingTowerLayout: layout,
@@ -199,7 +244,14 @@ export function TimingTower({ state }: { state: AppState }) {
 		return () => {
 			if (timerRef.current) clearInterval(timerRef.current);
 		};
-	}, [scrollEnabled, isPerClass, totalDriversForScroll, pinnedRows, windowSize, scrollInterval]);
+	}, [
+		scrollEnabled,
+		isPerClass,
+		totalDriversForScroll,
+		pinnedRows,
+		windowSize,
+		scrollInterval,
+	]);
 
 	// Sync local page when manual page changes externally
 	useEffect(() => {
@@ -207,7 +259,9 @@ export function TimingTower({ state }: { state: AppState }) {
 	}, [forcePage, scrollEnabled]);
 
 	// Reset to page 0 on layout change
-	useEffect(() => { setLocalPage(0); }, [layout]);
+	useEffect(() => {
+		setLocalPage(0);
+	}, []);
 
 	// ── Per-class layout ───────────────────────────────────────────────────────
 
@@ -216,8 +270,13 @@ export function TimingTower({ state }: { state: AppState }) {
 
 		// Build ordered list of classes (from state.classes, then any extras from drivers)
 		const knownOrder = classes.map((c) => c.name);
-		const extraClasses = [...new Set(sorted.map((d) => d.class).filter(Boolean))] as string[];
-		const order = [...knownOrder, ...extraClasses.filter((n) => !knownOrder.includes(n))];
+		const extraClasses = [
+			...new Set(sorted.map((d) => d.class).filter(Boolean)),
+		] as string[];
+		const order = [
+			...knownOrder,
+			...extraClasses.filter((n) => !knownOrder.includes(n)),
+		];
 
 		// Group drivers by class
 		const byClass = new Map<string, Driver[]>();
@@ -242,7 +301,10 @@ export function TimingTower({ state }: { state: AppState }) {
 		}
 		const unknown = byClass.get("Unknown");
 		if (unknown && unknown.length > 0) {
-			result.push({ cls: { name: "Unknown", color: "#666", driverLimit: 0 }, drivers: unknown });
+			result.push({
+				cls: { name: "Unknown", color: "#666", driverLimit: 0 },
+				drivers: unknown,
+			});
 		}
 		return result;
 	}, [isPerClass, sorted, classes]);
@@ -253,9 +315,10 @@ export function TimingTower({ state }: { state: AppState }) {
 	const pinnedDrivers = filtered.slice(0, pinnedRows);
 	const restDrivers = filtered.slice(pinnedRows);
 	const windowStart = activePage * ws;
-	const windowedRest = scrollEnabled || forcePage > 0
-		? restDrivers.slice(windowStart, windowStart + ws)
-		: restDrivers;
+	const windowedRest =
+		scrollEnabled || forcePage > 0
+			? restDrivers.slice(windowStart, windowStart + ws)
+			: restDrivers;
 	const totalPages = Math.max(1, Math.ceil(restDrivers.length / ws));
 
 	// ── Render ────────────────────────────────────────────────────────────────
@@ -274,7 +337,11 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	function renderMixedRow(driver: Driver) {
 		const fightId = driver.inFight;
-		if (fightId && fightGroups.has(fightId) && !renderedFights.has(fightId)) {
+		if (
+			fightId &&
+			fightGroups.has(fightId) &&
+			!renderedFights.has(fightId)
+		) {
 			renderedFights.add(fightId);
 			const grp = fightGroups.get(fightId) ?? [];
 			const label = grp[grp.length - 1]?.position?.toString() ?? "?";
@@ -285,13 +352,21 @@ export function TimingTower({ state }: { state: AppState }) {
 					initial={{ opacity: 0 }}
 					animate={{ opacity: 1 }}
 					exit={{ opacity: 0 }}
-					transition={{ layout: SPRING.row, opacity: { duration: 0.22 } }}
+					transition={{
+						layout: SPRING.row,
+						opacity: { duration: 0.22 },
+					}}
 				>
 					<FightGroup label={label} drivers={grp} />
 				</motion.div>
 			);
 		}
-		if (fightId && expandedFight.has(driver.code) && renderedFights.has(fightId)) return null;
+		if (
+			fightId &&
+			expandedFight.has(driver.code) &&
+			renderedFights.has(fightId)
+		)
+			return null;
 		return (
 			<motion.div
 				key={driver.number}
@@ -310,7 +385,8 @@ export function TimingTower({ state }: { state: AppState }) {
 		<motion.div
 			style={{
 				width: TOWER_WIDTH,
-				fontFamily: "'Titillium Web', 'DIN', 'Arial Narrow', Arial, sans-serif",
+				fontFamily:
+					"'Titillium Web', 'DIN', 'Arial Narrow', Arial, sans-serif",
 				borderRadius: 2,
 				boxShadow: "0 12px 40px rgba(0,0,0,0.8)",
 				background: "#141414",
@@ -319,91 +395,142 @@ export function TimingTower({ state }: { state: AppState }) {
 			}}
 		>
 			<SessionHeader state={state} />
-			<ColHeader mode={mode} isQual={isQual} perClass={isPerClass} />
+			{mode !== "header" && (
+				<div>
+					<ColHeader
+						mode={mode}
+						isQual={isQual}
+						perClass={isPerClass}
+					/>
 
-			{/* Mode banner (mixed only) */}
-			{!isPerClass && (
-				<AnimatePresence>
-					{MODE_BANNER[mode] && (
-						<motion.div
-							key={mode}
-							initial={{ opacity: 0, height: 0 }}
-							animate={{ opacity: 1, height: 18 }}
-							exit={{ opacity: 0, height: 0 }}
-							transition={TIMING.fade}
-							style={{
-								display: "flex",
-								alignItems: "center",
-								justifyContent: "flex-end",
-								paddingRight: 8,
-								background: "rgba(255,255,255,0.04)",
-								borderBottom: "1px solid rgba(255,255,255,0.06)",
-								overflow: "hidden",
-							}}
-						>
-							<span style={{ fontSize: 9, fontWeight: 700, color: accent, letterSpacing: "0.18em" }}>
-								{MODE_BANNER[mode]}
-							</span>
-						</motion.div>
-					)}
-				</AnimatePresence>
-			)}
-
-			{/* ── MIXED layout ── */}
-			{!isPerClass && (
-				<>
-					{/* Pinned rows */}
-					<div style={{ flexShrink: 0 }}>
-						<AnimatePresence initial={false}>
-							{pinnedDrivers.map((d) => renderMixedRow(d))}
+					{/* Mode banner (mixed only) */}
+					{!isPerClass && (
+						<AnimatePresence>
+							{MODE_BANNER[mode] && (
+								<motion.div
+									key={mode}
+									initial={{ opacity: 0, height: 0 }}
+									animate={{ opacity: 1, height: 18 }}
+									exit={{ opacity: 0, height: 0 }}
+									transition={TIMING.fade}
+									style={{
+										display: "flex",
+										alignItems: "center",
+										justifyContent: "flex-end",
+										paddingRight: 8,
+										background: "rgba(255,255,255,0.04)",
+										borderBottom:
+											"1px solid rgba(255,255,255,0.06)",
+										overflow: "hidden",
+									}}
+								>
+									<span
+										style={{
+											fontSize: 9,
+											fontWeight: 700,
+											color: accent,
+											letterSpacing: "0.18em",
+										}}
+									>
+										{MODE_BANNER[mode]}
+									</span>
+								</motion.div>
+							)}
 						</AnimatePresence>
-					</div>
-
-					{/* Scrolling window */}
-					<div style={{ maxHeight: ROW_H * ws + 4, overflow: "hidden" }}>
-						<AnimatePresence initial={false}>
-							{windowedRest.map((d) => renderMixedRow(d))}
-						</AnimatePresence>
-					</div>
-
-					{/* Scroll dots */}
-					{(scrollEnabled || forcePage > 0) && (
-						<ScrollDots total={totalPages} current={activePage} />
 					)}
-				</>
-			)}
 
-			{/* ── PER-CLASS layout ── */}
-			{isPerClass && (
-				<div style={{ maxHeight: 760, overflowY: "auto", scrollbarWidth: "none" }}>
-					{(classGroups as { cls: RaceClass; drivers: Driver[] }[]).map(({ cls, drivers: clsDrivers }) => {
-						const limit = cls.driverLimit > 0 ? cls.driverLimit : clsDrivers.length;
-						const shown = clsDrivers.slice(0, limit);
-						const leadPos = clsDrivers[0]?.position ?? 0;
-						return (
-							<div key={cls.name}>
-								<ClassHeader cls={cls} overallLeadPos={leadPos} />
+					{/* ── MIXED layout ── */}
+					{!isPerClass && (
+						<>
+							{/* Pinned rows */}
+							<div style={{ flexShrink: 0 }}>
 								<AnimatePresence initial={false}>
-									{shown.map((d, idx) => (
-										<motion.div
-											key={d.number}
-											layout
-											initial={{ opacity: 0 }}
-											animate={{ opacity: 1 }}
-											exit={{ opacity: 0 }}
-											transition={{ layout: SPRING.row, opacity: { duration: 0.22 } }}
-										>
-											<TowerRow
-												driver={classDisplayDriver(d, idx + 1)}
-												mode={mode}
-												isQual={isQual}
-											/>
-										</motion.div>
-									))}
+									{pinnedDrivers.map((d) =>
+										renderMixedRow(d),
+									)}
 								</AnimatePresence>
 							</div>
-						);
-					})}
+
+							{/* Scrolling window */}
+							<div
+								style={{
+									maxHeight: ROW_H * ws + 4,
+									overflow: "hidden",
+								}}
+							>
+								<AnimatePresence initial={false}>
+									{windowedRest.map((d) => renderMixedRow(d))}
+								</AnimatePresence>
+							</div>
+
+							{/* Scroll dots */}
+							{(scrollEnabled || forcePage > 0) && (
+								<ScrollDots
+									total={totalPages}
+									current={activePage}
+								/>
+							)}
+						</>
+					)}
+
+					{/* ── PER-CLASS layout ── */}
+					{isPerClass && (
+						<div
+							style={{
+								maxHeight: 760,
+								overflowY: "auto",
+								scrollbarWidth: "none",
+							}}
+						>
+							{(
+								classGroups as {
+									cls: RaceClass;
+									drivers: Driver[];
+								}[]
+							).map(({ cls, drivers: clsDrivers }) => {
+								const limit =
+									cls.driverLimit > 0
+										? cls.driverLimit
+										: clsDrivers.length;
+								const shown = clsDrivers.slice(0, limit);
+								const leadPos = clsDrivers[0]?.position ?? 0;
+								return (
+									<div key={cls.name}>
+										<ClassHeader
+											cls={cls}
+											overallLeadPos={leadPos}
+										/>
+										<AnimatePresence initial={false}>
+											{shown.map((d, idx) => (
+												<motion.div
+													key={d.number}
+													layout
+													initial={{ opacity: 0 }}
+													animate={{ opacity: 1 }}
+													exit={{ opacity: 0 }}
+													transition={{
+														layout: SPRING.row,
+														opacity: {
+															duration: 0.22,
+														},
+													}}
+												>
+													<TowerRow
+														driver={classDisplayDriver(
+															d,
+															idx + 1,
+														)}
+														mode={mode}
+														isQual={isQual}
+													/>
+												</motion.div>
+											))}
+										</AnimatePresence>
+									</div>
+								);
+							})}
+						</div>
+					)}
 				</div>
 			)}
 		</motion.div>
