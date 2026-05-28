@@ -23,3 +23,29 @@ export const SLIDE = {
 	toBottom: { y: ["0%", "100%"] },
 	toRight: { x: ["0%", "100%"] },
 } as const;
+
+export const TOWER_VARIANTS = {
+	container: { hidden: {}, visible: {}, exit: {} },
+	header: {
+		hidden: { opacity: 0, y: -6 },
+		visible: {
+			opacity: 1,
+			y: 0,
+			transition: { duration: 0.28, ease: "easeOut" as const },
+		},
+		exit: { opacity: 0, y: -6, transition: { duration: 0.14 } },
+	},
+	row: {
+		hidden: { opacity: 0, x: -10 },
+		visible: (i: number | null) => ({
+			opacity: 1,
+			x: 0,
+			transition: {
+				delay: i != null ? Math.min(0.3 + i * 0.05, 0.8) : 0,
+				duration: 0.22,
+				ease: "easeOut" as const,
+			},
+		}),
+		exit: { opacity: 0, x: -10, transition: { duration: 0.12 } },
+	},
+};

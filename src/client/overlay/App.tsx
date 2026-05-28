@@ -147,17 +147,9 @@ function App() {
 
 			{/* ── Timing Tower — top-left ── */}
 			<div style={{ position: "absolute", top: 80, left: 20 }}>
-				<motion.div
-					animate={{ opacity: showTower ? 1 : 0 }}
-					transition={TIMING.fade}
-					style={{ pointerEvents: showTower ? "auto" : "none" }}
-					onAnimationStart={(def) => dbg("TimingTower animationStart", { def })}
-					onAnimationComplete={(def) =>
-						dbg("TimingTower animationComplete", { visible: showTower, def })
-					}
-				>
-					<TimingTower state={state} />
-				</motion.div>
+				<AnimatePresence onExitComplete={() => dbg("TimingTower exit complete")}>
+					{showTower && <TimingTower key="tower" state={state} />}
+				</AnimatePresence>
 			</div>
 
 			{/* ── Race control notification — top-centre ── */}
