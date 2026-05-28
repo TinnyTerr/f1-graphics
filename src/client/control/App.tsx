@@ -31,7 +31,6 @@ const FALLBACK_STATE: AppState = {
 	pitLane: {},
 	championship: { visible: false, wdc: [], wcc: [] },
 	graphics: {
-		timingTower: true,
 		timingTowerMode: "gap",
 		lowerThird: null,
 		popoutsEnabled: true,

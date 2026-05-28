@@ -341,7 +341,6 @@ export const INITIAL_STATE: AppState = {
 		wcc: [],
 	},
 	graphics: {
-		timingTower: true,
 		timingTowerMode: "gap",
 		lowerThird: null,
 		popoutsEnabled: true,

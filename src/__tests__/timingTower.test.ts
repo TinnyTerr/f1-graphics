@@ -149,7 +149,7 @@ describe("Deep-merge state patch performance", () => {
 
 	const baseState = {
 		session: { lap: 23, totalLaps: 58, name: "BAHRAIN GP" },
-		graphics: { timingTower: true, timingTowerMode: "gap" },
+		graphics: { timingTowerMode: "gap" },
 		trackStatus: "green",
 		drivers: makeDrivers(20),
 	};

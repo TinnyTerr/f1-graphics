@@ -36,7 +36,6 @@ const FALLBACK_STATE: AppState = {
 	pitLane: {},
 	championship: { visible: false, wdc: [], wcc: [] },
 	graphics: {
-		timingTower: false,
 		timingTowerMode: "gap",
 		lowerThird: null,
 		popoutsEnabled: true,
@@ -116,7 +115,7 @@ function App() {
 		return null;
 	}
 
-	const showTower = !suppress && state.graphics.timingTower;
+	const showTower = !suppress && state.graphics.timingTowerMode !== "hidden";
 	const showLower = !suppress && !!state.graphics.lowerThird;
 	const showRC = !suppress && state.raceControl.length > 0;
 	const showPiP = replayPhase === "active" && state.graphics.livePiP;

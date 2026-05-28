@@ -387,6 +387,7 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	return (
 		<motion.div
+			layout
 			variants={TOWER_VARIANTS.container}
 			initial="hidden"
 			animate="visible"
@@ -405,8 +406,15 @@ export function TimingTower({ state }: { state: AppState }) {
 			<motion.div variants={TOWER_VARIANTS.header}>
 				<SessionHeader state={state} />
 			</motion.div>
+			<AnimatePresence>
 			{mode !== "header" && (
-				<div>
+				<motion.div
+					key="rows"
+					initial={{ opacity: 0 }}
+					animate={{ opacity: 1 }}
+					exit={{ opacity: 0 }}
+					transition={{ duration: 0.18 }}
+				>
 					<ColHeader
 						mode={mode}
 						isQual={isQual}
@@ -544,8 +552,9 @@ export function TimingTower({ state }: { state: AppState }) {
 							</div>
 						);
 					})()}
-				</div>
+				</motion.div>
 			)}
+			</AnimatePresence>
 		</motion.div>
 	);
 }
