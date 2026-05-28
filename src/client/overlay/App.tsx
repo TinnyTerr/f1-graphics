@@ -115,12 +115,12 @@ function App() {
 		return null;
 	}
 
-	const showTower = !suppress && state.graphics.timingTowerMode !== "hidden";
+	const towerVisible = !suppress && state.graphics.timingTowerMode !== "hidden";
 	const showLower = !suppress && !!state.graphics.lowerThird;
 	const showRC = !suppress && state.raceControl.length > 0;
 	const showPiP = replayPhase === "active" && state.graphics.livePiP;
 
-	dbg("render", { showTower, showLower, showRC, showPiP, replayPhase });
+	dbg("render", { towerVisible, showLower, showRC, showPiP, replayPhase });
 
 	return (
 		<div
@@ -144,12 +144,14 @@ function App() {
 			{/* ── Live PiP — top-right during replay ── */}
 			<LivePiP visible={showPiP} />
 
-			{/* ── Timing Tower — top-left ── */}
-			<div style={{ position: "absolute", top: 80, left: 20 }}>
-				<AnimatePresence onExitComplete={() => dbg("TimingTower exit complete")}>
-					{showTower && <TimingTower key="tower" state={state} />}
-				</AnimatePresence>
-			</div>
+			{/* ── Timing Tower — top-left — always mounted to avoid re-entrance animations ── */}
+			<motion.div
+				animate={{ opacity: towerVisible ? 1 : 0 }}
+				transition={{ duration: 0.3, ease: "easeInOut" }}
+				style={{ position: "absolute", top: 80, left: 20, pointerEvents: towerVisible ? "auto" : "none" }}
+			>
+				<TimingTower state={state} />
+			</motion.div>
 
 			{/* ── Race control notification — top-centre ── */}
 			<div
