@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { SPRING } from "../../../shared/animations";
 import { PURPLE, TYRE_COLOUR, TYRE_LABEL } from "../../../shared/colours";
@@ -131,6 +131,7 @@ export function TowerRow({
 	const isOut = driver.status === "out";
 	const isFastest = driver.isFastestLap;
 	const isFullName = mode === "names";
+	const showTyreBadge = !isFullName && mode !== "tyres" && !!driver.tyre;
 
 	const flashBg =
 		flashDir === "up"
@@ -221,41 +222,56 @@ export function TowerRow({
 					{isFullName ? driver.lastName.toUpperCase() : driver.code}
 				</div>
 
-				{/* Info value */}
+				{/* Info value — crossfades on mode change */}
 				{!isFullName && (
-					<div
-						style={{
-							flex: 1,
-							color: valueColour,
-							fontSize: 11,
-							fontWeight:
-								driver.gap === "LEADER" || isQual ? 600 : 400,
-							textAlign: "right",
-							paddingRight: isFastest ? 4 : 8,
-							whiteSpace: "nowrap",
-							overflow: "hidden",
-							fontVariantNumeric: "tabular-nums",
-						}}
-					>
-						{infoValue}
-					</div>
+					<AnimatePresence mode="wait" initial={false}>
+						<motion.div
+							key={mode}
+							initial={{ opacity: 0 }}
+							animate={{ opacity: 1 }}
+							exit={{ opacity: 0 }}
+							transition={{ duration: 0.1 }}
+							style={{
+								flex: 1,
+								color: valueColour,
+								fontSize: 11,
+								fontWeight:
+									driver.gap === "LEADER" || isQual
+										? 600
+										: 400,
+								textAlign: "right",
+								paddingRight: showTyreBadge
+									? 2
+									: isFastest
+										? 4
+										: 8,
+								whiteSpace: "nowrap",
+								overflow: "hidden",
+								fontVariantNumeric: "tabular-nums",
+							}}
+						>
+							{infoValue}
+						</motion.div>
+					</AnimatePresence>
 				)}
 
-				{/* Info value */}
-				{!isFullName && (
+				{/* Permanent tyre compound badge */}
+				{showTyreBadge && (
 					<span
 						style={{
 							display: "flex",
-							alignItems: "self-end",
-							justifyContent: "flex-end",
-							gap: 3,
+							alignItems: "center",
+							justifyContent: "center",
+							flexShrink: 0,
+							width: 18,
+							paddingRight: isFastest ? 0 : 4,
 						}}
 					>
 						<span
 							style={{
-								color: TYRE_COLOUR[driver.tyre] ?? "#888",
-								fontWeight: 700,
-								fontSize: 10,
+								color: TYRE_COLOUR[driver.tyre],
+								fontWeight: 800,
+								fontSize: 9,
 							}}
 						>
 							{TYRE_LABEL[driver.tyre]}

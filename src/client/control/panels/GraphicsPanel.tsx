@@ -95,10 +95,12 @@ export function GraphicsPanel({
 	const [ltType, setLtType] = useState<LTType>("solo");
 	const [ltDrivers, setLtDrivers] = useState<string[]>([]);
 
-	// Fight group state (stored on drivers via inFight field)
-	const [fightId, setFightId] = useState<string | null>(null);
-	const fightDrivers = sorted
-		.filter((d) => fightId && d.inFight === fightId)
+	// Fight group state — staged locally, sent on commit
+	const [committedFightId, setCommittedFightId] = useState<string | null>(null);
+	const [stagedDrivers, setStagedDrivers] = useState<string[]>([]);
+
+	const activeFightDrivers = sorted
+		.filter((d) => committedFightId && d.inFight === committedFightId)
 		.map((d) => d.code);
 
 	function applyLowerThird() {
@@ -113,20 +115,30 @@ export function GraphicsPanel({
 	}
 
 	function toggleFightDriver(code: string) {
-		const id = fightId ?? `fight-${Date.now()}`;
-		if (!fightId) setFightId(id);
-		const isIn = sorted.find((d) => d.code === code)?.inFight === id;
-		const drivers = state.drivers.map((d) => {
-			if (d.code === code) return { ...d, inFight: isIn ? null : id };
-			return d;
-		});
+		setStagedDrivers((prev) =>
+			prev.includes(code)
+				? prev.filter((c) => c !== code)
+				: [...prev, code],
+		);
+	}
+
+	function commitFight() {
+		if (stagedDrivers.length < 2) return;
+		const id = `fight-${Date.now()}`;
+		setCommittedFightId(id);
+		const drivers = state.drivers.map((d) => ({
+			...d,
+			inFight: stagedDrivers.includes(d.code) ? id : null,
+		}));
 		send({ drivers });
+		setStagedDrivers([]);
 	}
 
 	function clearFight() {
 		const drivers = state.drivers.map((d) => ({ ...d, inFight: null }));
 		send({ drivers });
-		setFightId(null);
+		setCommittedFightId(null);
+		setStagedDrivers([]);
 	}
 
 	function toggleDriver(code: string) {
@@ -317,9 +329,26 @@ export function GraphicsPanel({
 					<div
 						style={{ fontSize: 10, color: "#555", marginBottom: 8 }}
 					>
-						Highlight a battle in the timing tower. Select 2–4
-						drivers.
+						Stage 2–4 drivers, then commit to show in overlay.
 					</div>
+
+					{/* Active fight indicator */}
+					{activeFightDrivers.length > 0 && (
+						<div
+							style={{
+								marginBottom: 8,
+								padding: "4px 8px",
+								background: "#1a1500",
+								borderRadius: 4,
+								border: "1px solid rgba(255,200,0,0.2)",
+								fontSize: 10,
+								color: "#FFD700",
+							}}
+						>
+							LIVE: {activeFightDrivers.join(" vs ")}
+						</div>
+					)}
+
 					<div
 						style={{
 							display: "flex",
@@ -329,9 +358,8 @@ export function GraphicsPanel({
 						}}
 					>
 						{sorted.map((d) => {
-							const active = fightId
-								? d.inFight === fightId
-								: false;
+							const staged = stagedDrivers.includes(d.code);
+							const committed = activeFightDrivers.includes(d.code);
 							return (
 								<button
 									type="button"
@@ -339,14 +367,21 @@ export function GraphicsPanel({
 									style={
 										{
 											padding: "4px 9px",
-											border: active
-												? `1px solid ${d.teamColour}`
-												: "1px solid #2a2a2a",
+											border: staged
+												? `1px dashed ${d.teamColour}`
+												: committed
+													? `1px solid ${d.teamColour}`
+													: "1px solid #2a2a2a",
 											borderRadius: 4,
-											background: active
-												? `${d.teamColour}22`
-												: "#1a1a1a",
-											color: active ? "#fff" : "#888",
+											background: staged
+												? `${d.teamColour}11`
+												: committed
+													? `${d.teamColour}22`
+													: "#1a1a1a",
+											color:
+												staged || committed
+													? "#fff"
+													: "#888",
 											fontFamily:
 												"Titillium Web, Arial, sans-serif",
 											fontSize: 11,
@@ -364,18 +399,25 @@ export function GraphicsPanel({
 					<div style={{ display: "flex", gap: 6 }}>
 						<button
 							type="button"
-							style={btn(
-								fightDrivers.length > 0,
-								"#1e1e00",
-								"#FFD700",
-							)}
-							onClick={clearFight}
+							style={{
+								...btn(
+									stagedDrivers.length >= 2,
+									"#1a1500",
+									"#FFD700",
+								),
+								opacity: stagedDrivers.length >= 2 ? 1 : 0.4,
+								cursor:
+									stagedDrivers.length >= 2
+										? "pointer"
+										: "not-allowed",
+							}}
+							onClick={commitFight}
+							disabled={stagedDrivers.length < 2}
 						>
-							{fightDrivers.length > 0
-								? `FIGHT ACTIVE (${fightDrivers.length})`
-								: "NO FIGHT"}
+							COMMIT ({stagedDrivers.length})
 						</button>
-						{fightDrivers.length > 0 && (
+						{(activeFightDrivers.length > 0 ||
+							stagedDrivers.length > 0) && (
 							<button
 								type="button"
 								style={{ ...btn(false), color: "#ff6666" }}
