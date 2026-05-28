@@ -97,6 +97,8 @@ function getInfoValue(
 				<span style={{ color: "#bbb" }}>{driver.pitStops ?? 0}</span>
 			);
 		case "names":
+		case "hidden":
+		case "header":
 			return null;
 		default:
 			return driver.gap;

@@ -11,7 +11,9 @@ import { ClientManager } from "./ws/ClientManager";
 export { log };
 
 // Tags burned into ws.data so handlers can distinguish connection types
-type WsTag = { mode: "control" } | { mode: "lmu" };
+type WsTag =
+	| { mode: "control" }
+	| { mode: "lmu"; lmuUrl: string; lmuOrigin: string };
 
 // Outgoing LMU WebSocket connections keyed by the browser-side server socket
 const lmuBridges = new Map<ServerWebSocket<WsTag>, WebSocket>();
@@ -63,7 +65,10 @@ export async function createServer(
 			// LMU proxy WebSocket — browser connects here, we forward to LMU
 			if (pathname === "/lmu-ws") {
 				log.debug("WS upgrade requested (LMU bridge)");
-				if (srv.upgrade(req, { data: { mode: "lmu" } as WsTag }))
+				const sp = new URL(req.url).searchParams;
+				const lmuUrl = sp.get("url") ?? LMU_WS_URL;
+				const lmuOrigin = sp.get("origin") ?? LMU_ORIGIN;
+				if (srv.upgrade(req, { data: { mode: "lmu", lmuUrl, lmuOrigin } as WsTag }))
 					return;
 				return new Response("WebSocket upgrade failed", { status: 400 });
 			}
@@ -79,15 +84,16 @@ export async function createServer(
 				}
 
 				// LMU bridge — open an outgoing WS to LMU with the required Origin
+				const { lmuUrl, lmuOrigin } = ws.data as { mode: "lmu"; lmuUrl: string; lmuOrigin: string };
 				log.info("WS LMU bridge opened — connecting to LMU", {
-					url: LMU_WS_URL,
-					origin: LMU_ORIGIN,
+					url: lmuUrl,
+					origin: lmuOrigin,
 				});
 
 				// Bun extension: second argument to WebSocket can be an options
 				// object with a `headers` field (not in the WHATWG typedefs).
 				// @ts-expect-error Bun WebSocket extension for custom request headers
-				const lmuWs = new WebSocket(LMU_WS_URL, { headers: { Origin: LMU_ORIGIN } });
+				const lmuWs = new WebSocket(lmuUrl, { headers: { Origin: lmuOrigin } });
 				lmuBridges.set(ws, lmuWs);
 
 				lmuWs.onopen = () => {

@@ -268,6 +268,34 @@ function standingsToDrivers(
 	return { drivers, classNames };
 }
 
+// ── Recording helpers ──────────────────────────────────────────────────────────
+
+function formatCheckpointTime(totalSeconds: number): string {
+	const m = Math.floor(totalSeconds / 60);
+	const s = Math.floor(totalSeconds % 60);
+	const cs = Math.floor((totalSeconds % 1) * 100);
+	return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}.${cs.toString().padStart(2, "0")}`;
+}
+
+interface RecordingDriverInfo {
+	code: string;
+	number: number;
+	firstName: string;
+	lastName: string;
+	teamName: string;
+	teamColour: string;
+	class?: string;
+	classColor?: string;
+}
+
+interface RecordingState {
+	sessionName: string;
+	driverInfo: Map<number, RecordingDriverInfo>;
+	lastLaps: Map<number, number>;
+	cumulativeTimes: Map<number, number>;
+	driverCheckpoints: Map<number, string[]>;
+}
+
 // ── Log ────────────────────────────────────────────────────────────────────────
 
 interface LmuLogEntry {
@@ -375,9 +403,15 @@ function mostSevereTrackStatus(...statuses: TrackStatus[]): TrackStatus {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 const API_KEY = "f1graphics";
+const DEFAULT_LMU_WS = "ws://localhost:6398/websocket/controlpanel";
+const DEFAULT_LMU_HTTP = "http://localhost:6397";
 
-async function apiGet(path: string) {
-	return fetch(`/api${path}`, {
+async function apiGet(path: string, lmuBase?: string) {
+	const suffix =
+		lmuBase && lmuBase !== DEFAULT_LMU_HTTP
+			? `?base=${encodeURIComponent(lmuBase)}`
+			: "";
+	return fetch(`/api${path}${suffix}`, {
 		headers: { "X-API-Key": API_KEY },
 	});
 }
@@ -389,9 +423,6 @@ export function LmuPanel({
 	state: AppState;
 	send: (p: DeepPartial<AppState>) => void;
 }) {
-	// The browser connects to our own server's proxy, which forwards to LMU
-	// with the correct Origin header (ws://localhost:6398/websocket/controlpanel)
-	const proxyUrl = `ws://${location.host}/lmu-ws`;
 	const [connected, setConnected] = useState(false);
 	const [autoApply, setAutoApply] = useState(true);
 	const [logs, setLogs] = useState<LmuLogEntry[]>([]);
@@ -400,8 +431,32 @@ export function LmuPanel({
 	const [sessionInfo, setSessionInfo] = useState<LmuSessionInfo | null>(null);
 	const [driverCount, setDriverCount] = useState(0);
 
+	// Proxy options
+	const [lmuWsUrl, setLmuWsUrl] = useState(DEFAULT_LMU_WS);
+	const [lmuHttpBase, setLmuHttpBase] = useState(DEFAULT_LMU_HTTP);
+	const [pollIntervalMs, setPollIntervalMs] = useState(3000);
+	const lmuWsUrlRef = useRef(lmuWsUrl);
+	const lmuHttpBaseRef = useRef(lmuHttpBase);
+	lmuWsUrlRef.current = lmuWsUrl;
+	lmuHttpBaseRef.current = lmuHttpBase;
+
+	// Rate limiting
+	const [standingsMinIntervalMs, setStandingsMinIntervalMs] = useState(0);
+	const [perDriverMinIntervalMs, setPerDriverMinIntervalMs] = useState(0);
+	const standingsMinIntervalRef = useRef(0);
+	const perDriverMinIntervalRef = useRef(0);
+	const lastStandingsApply = useRef(0);
+	const lastDriverApply = useRef<Map<number, number>>(new Map());
+	standingsMinIntervalRef.current = standingsMinIntervalMs;
+	perDriverMinIntervalRef.current = perDriverMinIntervalMs;
+
+	// Recording
+	const [isRecording, setIsRecording] = useState(false);
+	const [recordingStats, setRecordingStats] = useState({ drivers: 0, checkpoints: 0 });
+	const isRecordingRef = useRef(false);
+	const recordingRef = useRef<RecordingState | null>(null);
+
 	const wsRef = useRef<WebSocket | null>(null);
-	const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 	const vehicleMap = useRef<Map<string, LmuVehicle>>(new Map());
 	const autoApplyRef = useRef(autoApply);
 	const pausedRef = useRef(paused);
@@ -453,7 +508,7 @@ export function LmuPanel({
 	// Fetch vehicle map for enriching standings data
 	const fetchVehicles = useCallback(async () => {
 		try {
-			const res = await apiGet("/lmu/vehicles");
+			const res = await apiGet("/lmu/vehicles", lmuHttpBaseRef.current);
 			if (!res.ok) {
 				addLog("warn", "http", `getAllVehicles returned ${res.status}`);
 				return;
@@ -470,7 +525,7 @@ export function LmuPanel({
 	// Poll overlay state for flags and session info
 	const pollOverlayState = useCallback(async () => {
 		try {
-			const res = await apiGet("/lmu/overlay-state");
+			const res = await apiGet("/lmu/overlay-state", lmuHttpBaseRef.current);
 			if (!res.ok) {
 				addLog("warn", "poll", `overlay-state returned ${res.status}`);
 				return;
@@ -533,8 +588,71 @@ export function LmuPanel({
 						addLog("warn", "standings", "body is not an array");
 						break;
 					}
+
+					// ── Recording: track lap completions (runs before rate limits) ──
+					if (isRecordingRef.current && recordingRef.current) {
+						const rec = recordingRef.current;
+						for (const b of bodies) {
+							if (!b.driverName?.trim()) continue;
+							if (!rec.driverInfo.has(b.slotID)) {
+								const vehicle = vehicleMap.current.get(b.vehicleFilename);
+								const parts = b.driverName.trim().split(/\s+/);
+								const firstName = parts.slice(0, -1).join(" ") || "";
+								const lastName = parts[parts.length - 1] || b.driverName;
+								rec.driverInfo.set(b.slotID, {
+									code: driverCode(b.driverName),
+									number: Number(b.carNumber) || b.slotID,
+									firstName,
+									lastName,
+									teamName: vehicle?.fullTeam ?? b.fullTeamName,
+									teamColour: classColor(b.carClass, b.fullTeamName),
+									class: b.carClass || undefined,
+									classColor: b.carClass ? classColor(b.carClass, b.fullTeamName) : undefined,
+								});
+								rec.lastLaps.set(b.slotID, -1);
+								rec.cumulativeTimes.set(b.slotID, 0);
+								rec.driverCheckpoints.set(b.slotID, []);
+							}
+							const lastLaps = rec.lastLaps.get(b.slotID) ?? -1;
+							if (b.lapsCompleted > lastLaps && lastLaps >= 0 && b.lastLapTime > 0) {
+								const prev = rec.cumulativeTimes.get(b.slotID) ?? 0;
+								const cumulative = prev + b.lastLapTime;
+								rec.cumulativeTimes.set(b.slotID, cumulative);
+								rec.driverCheckpoints.get(b.slotID)?.push(formatCheckpointTime(cumulative));
+							}
+							rec.lastLaps.set(b.slotID, b.lapsCompleted);
+						}
+						const totalCps = Array.from(rec.driverCheckpoints.values()).reduce((n, cps) => n + cps.length, 0);
+						setRecordingStats({ drivers: rec.driverInfo.size, checkpoints: totalCps });
+					}
+
+					// ── Global rate limit ──
+					const now = Date.now();
+					if (standingsMinIntervalRef.current > 0 && now - lastStandingsApply.current < standingsMinIntervalRef.current) {
+						addLog("debug", "ratelimit", `standings apply skipped (global ${standingsMinIntervalRef.current}ms)`);
+						break;
+					}
+					lastStandingsApply.current = now;
+
+					// ── Per-driver rate limit ──
+					let applyBodies = bodies;
+					if (perDriverMinIntervalRef.current > 0) {
+						applyBodies = bodies.filter((b) => {
+							const last = lastDriverApply.current.get(b.slotID) ?? 0;
+							if (now - last < perDriverMinIntervalRef.current) return false;
+							lastDriverApply.current.set(b.slotID, now);
+							return true;
+						});
+						const skipped = bodies.length - applyBodies.length;
+						if (skipped > 0) {
+							addLog("debug", "ratelimit", `${skipped}/${bodies.length} driver(s) throttled (per-driver ${perDriverMinIntervalRef.current}ms)`);
+						}
+					}
+
+					if (applyBodies.length === 0) break;
+
 					setDriverCount(bodies.length);
-					const { drivers, classNames } = standingsToDrivers(bodies, vehicleMap.current);
+					const { drivers, classNames } = standingsToDrivers(applyBodies, vehicleMap.current);
 					addLog(
 						"debug",
 						"standings",
@@ -586,6 +704,10 @@ export function LmuPanel({
 							name: info.trackName ?? "",
 							type,
 							timeRemaining,
+							// LMU doesn't provide lap/totalLaps — null them so timed races
+							// don't inherit stale values from the initial state.
+							lap: null,
+							totalLaps: null,
 						},
 						trackStatus,
 					};
@@ -640,9 +762,10 @@ export function LmuPanel({
 			wsRef.current.close();
 			wsRef.current = null;
 		}
-		addLog("info", "ws", `Connecting via proxy → LMU WebSocket…`);
+		const wsUrl = `ws://${location.host}/lmu-ws?url=${encodeURIComponent(lmuWsUrlRef.current)}&origin=${encodeURIComponent(lmuHttpBaseRef.current)}`;
+		addLog("info", "ws", `Connecting via proxy → ${lmuWsUrlRef.current}`);
 
-		const ws = new WebSocket(proxyUrl);
+		const ws = new WebSocket(wsUrl);
 		wsRef.current = ws;
 
 		ws.onopen = () => {
@@ -662,44 +785,83 @@ export function LmuPanel({
 
 		ws.onclose = (ev) => {
 			setConnected(false);
-			addLog(
-				"warn",
-				"ws",
-				`Disconnected (code=${ev.code})`,
-			);
+			addLog("warn", "ws", `Disconnected (code=${ev.code})`);
 		};
 
 		ws.onerror = () => {
 			addLog("error", "ws", "WebSocket error");
 		};
-	}, [proxyUrl, addLog, fetchVehicles, handlePacket]);
+	}, [addLog, fetchVehicles, handlePacket]);
 
 	const disconnect = useCallback(() => {
 		wsRef.current?.close();
 		wsRef.current = null;
-		if (pollRef.current) {
-			clearInterval(pollRef.current);
-			pollRef.current = null;
-		}
 		setConnected(false);
 		addLog("info", "ws", "Disconnected by user");
 	}, [addLog]);
 
-	// Start/stop HTTP polling when connected state changes
-	useEffect(() => {
-		if (connected) {
-			pollOverlayState();
-			pollRef.current = setInterval(pollOverlayState, 3000);
-		} else {
-			if (pollRef.current) {
-				clearInterval(pollRef.current);
-				pollRef.current = null;
-			}
-		}
-		return () => {
-			if (pollRef.current) clearInterval(pollRef.current);
+	const startRecording = useCallback(() => {
+		recordingRef.current = {
+			sessionName: sessionInfo?.trackName ?? "LMU Session",
+			driverInfo: new Map(),
+			lastLaps: new Map(),
+			cumulativeTimes: new Map(),
+			driverCheckpoints: new Map(),
 		};
-	}, [connected, pollOverlayState]);
+		isRecordingRef.current = true;
+		setIsRecording(true);
+		setRecordingStats({ drivers: 0, checkpoints: 0 });
+		addLog("info", "record", `Recording started (session: ${sessionInfo?.trackName ?? "unknown"})`);
+	}, [addLog, sessionInfo]);
+
+	const stopRecording = useCallback(() => {
+		isRecordingRef.current = false;
+		setIsRecording(false);
+		addLog("info", "record", "Recording stopped");
+	}, [addLog]);
+
+	const exportReplay = useCallback(() => {
+		const rec = recordingRef.current;
+		if (!rec || rec.driverInfo.size === 0) {
+			addLog("warn", "record", "Nothing to export");
+			return;
+		}
+		const cars = Array.from(rec.driverInfo.entries())
+			.sort(([aId], [bId]) => {
+				const aCps = rec.driverCheckpoints.get(aId)?.length ?? 0;
+				const bCps = rec.driverCheckpoints.get(bId)?.length ?? 0;
+				if (bCps !== aCps) return bCps - aCps;
+				return (rec.cumulativeTimes.get(aId) ?? 0) - (rec.cumulativeTimes.get(bId) ?? 0);
+			})
+			.map(([slotID, info]) => ({
+				number: info.number,
+				code: info.code,
+				firstName: info.firstName,
+				lastName: info.lastName,
+				teamName: info.teamName,
+				teamColour: info.teamColour,
+				...(info.class ? { class: info.class, classColor: info.classColor } : {}),
+				checkpoints: rec.driverCheckpoints.get(slotID) ?? [],
+			}));
+		const schema = { sessionName: rec.sessionName, cars };
+		const blob = new Blob([JSON.stringify(schema, null, 2)], { type: "application/json" });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = `lmu-replay-${rec.sessionName.replace(/\s+/g, "-").toLowerCase()}-${new Date().toISOString().slice(0, 10)}.json`;
+		a.click();
+		URL.revokeObjectURL(url);
+		const totalCps = cars.reduce((n, c) => n + c.checkpoints.length, 0);
+		addLog("info", "record", `Exported: ${cars.length} cars, ${totalCps} checkpoints`);
+	}, [addLog]);
+
+	// Restart polling when connected state or interval changes
+	useEffect(() => {
+		if (!connected) return;
+		pollOverlayState();
+		const id = setInterval(pollOverlayState, pollIntervalMs);
+		return () => clearInterval(id);
+	}, [connected, pollIntervalMs, pollOverlayState]);
 
 	// Auto-scroll log
 	useEffect(() => {
@@ -710,7 +872,6 @@ export function LmuPanel({
 	useEffect(() => {
 		return () => {
 			wsRef.current?.close();
-			if (pollRef.current) clearInterval(pollRef.current);
 		};
 	}, []);
 
@@ -720,36 +881,68 @@ export function LmuPanel({
 	}
 
 	return (
-		<div style={{ display: "flex", flexDirection: "column", gap: 12, height: "calc(100vh - 120px)" }}>
-			{/* Connection + settings row */}
+		<div style={{ display: "flex", flexDirection: "column", gap: 12, height: "calc(100vh - 120px)", overflowY: "auto" }}>
+			{/* Row 1: Connection + State */}
 			<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
 				<Panel title="LMU Connection">
-					<div style={{ fontSize: 10, color: "#444", marginBottom: 8, fontFamily: "monospace" }}>
-						<div>proxy → ws://localhost:6398/websocket/controlpanel</div>
-						<div style={{ color: "#333" }}>Origin: http://localhost:6397</div>
-					</div>
-					<div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-						{!connected ? (
-							<button type="button" style={btn(false, "#1e2a4a", "#4477ff")} onClick={connect}>
-								CONNECT
-							</button>
-						) : (
-							<button type="button" style={btn(false, "#2a1a1a", "#CC0000")} onClick={disconnect}>
-								DISCONNECT
-							</button>
-						)}
-						<div
-							style={{
-								width: 7,
-								height: 7,
-								borderRadius: "50%",
-								background: connected ? "#00C853" : "#444",
-								flexShrink: 0,
-							}}
-						/>
-						<span style={{ fontSize: 11, color: connected ? "#00C853" : "#555" }}>
-							{connected ? "LIVE" : "OFFLINE"}
-						</span>
+					<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+						<div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+							{!connected ? (
+								<button type="button" style={btn(false, "#1e2a4a", "#4477ff")} onClick={connect}>
+									CONNECT
+								</button>
+							) : (
+								<button type="button" style={btn(false, "#2a1a1a", "#CC0000")} onClick={disconnect}>
+									DISCONNECT
+								</button>
+							)}
+							<div
+								style={{
+									width: 7,
+									height: 7,
+									borderRadius: "50%",
+									background: connected ? "#00C853" : "#444",
+									flexShrink: 0,
+								}}
+							/>
+							<span style={{ fontSize: 11, color: connected ? "#00C853" : "#555" }}>
+								{connected ? "LIVE" : "OFFLINE"}
+							</span>
+						</div>
+						<div style={{ borderTop: "1px solid #1e1e1e", paddingTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+							<label style={{ fontSize: 10, color: "#555" }}>
+								WS URL
+								<input
+									style={{ ...inp, width: "100%", marginTop: 3 }}
+									value={lmuWsUrl}
+									onChange={(e) => setLmuWsUrl(e.target.value)}
+									disabled={connected}
+									spellCheck={false}
+								/>
+							</label>
+							<label style={{ fontSize: 10, color: "#555" }}>
+								HTTP BASE
+								<input
+									style={{ ...inp, width: "100%", marginTop: 3 }}
+									value={lmuHttpBase}
+									onChange={(e) => setLmuHttpBase(e.target.value)}
+									disabled={connected}
+									spellCheck={false}
+								/>
+							</label>
+							<label style={{ fontSize: 10, color: "#555" }}>
+								POLL INTERVAL (ms)
+								<input
+									style={{ ...inp, width: "100%", marginTop: 3 }}
+									type="number"
+									min={500}
+									max={30000}
+									step={500}
+									value={pollIntervalMs}
+									onChange={(e) => setPollIntervalMs(Math.max(500, Number(e.target.value)))}
+								/>
+							</label>
+						</div>
 					</div>
 				</Panel>
 
@@ -789,6 +982,101 @@ export function LmuPanel({
 								</div>
 							)}
 						</div>
+					</div>
+				</Panel>
+			</div>
+
+			{/* Row 2: Rate Limits + Recording */}
+			<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+				<Panel title="Rate Limits">
+					<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+						<div style={{ fontSize: 10, color: "#444", marginBottom: 2 }}>
+							0 = disabled (pass through all updates)
+						</div>
+						<label style={{ fontSize: 10, color: "#555" }}>
+							GLOBAL MIN INTERVAL (ms)
+							<div style={{ fontSize: 9, color: "#333", marginBottom: 3 }}>Min ms between full standings applies</div>
+							<input
+								style={{ ...inp, width: "100%", marginTop: 3 }}
+								type="number"
+								min={0}
+								max={5000}
+								step={50}
+								value={standingsMinIntervalMs}
+								onChange={(e) => setStandingsMinIntervalMs(Math.max(0, Number(e.target.value)))}
+							/>
+						</label>
+						<label style={{ fontSize: 10, color: "#555" }}>
+							PER-DRIVER MIN INTERVAL (ms)
+							<div style={{ fontSize: 9, color: "#333", marginBottom: 3 }}>Min ms before re-applying an individual driver's data</div>
+							<input
+								style={{ ...inp, width: "100%", marginTop: 3 }}
+								type="number"
+								min={0}
+								max={10000}
+								step={100}
+								value={perDriverMinIntervalMs}
+								onChange={(e) => setPerDriverMinIntervalMs(Math.max(0, Number(e.target.value)))}
+							/>
+						</label>
+					</div>
+				</Panel>
+
+				<Panel title="Recording">
+					<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+						<div style={{ fontSize: 10, color: "#444" }}>
+							Records lap completions from live LMU data and exports a replay JSON file.
+						</div>
+						<div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+							{!isRecording ? (
+								<button
+									type="button"
+									style={btn(false, "#1a2a1a", "#00C853")}
+									onClick={startRecording}
+									disabled={!connected}
+								>
+									● REC
+								</button>
+							) : (
+								<button
+									type="button"
+									style={btn(false, "#2a1a1a", "#CC0000")}
+									onClick={stopRecording}
+								>
+									■ STOP
+								</button>
+							)}
+							<div
+								style={{
+									width: 7,
+									height: 7,
+									borderRadius: "50%",
+									background: isRecording ? "#CC0000" : "#444",
+									flexShrink: 0,
+								}}
+							/>
+							<span style={{ fontSize: 11, color: isRecording ? "#CC0000" : "#555" }}>
+								{isRecording ? "RECORDING" : "IDLE"}
+							</span>
+						</div>
+						{recordingRef.current && (
+							<div style={{ fontSize: 11, color: "#444", borderTop: "1px solid #1e1e1e", paddingTop: 6 }}>
+								<div>Session: <span style={{ color: "#aaa" }}>{recordingRef.current.sessionName}</span></div>
+								<div>Drivers seen: <span style={{ color: "#aaa" }}>{recordingStats.drivers}</span></div>
+								<div>Checkpoints: <span style={{ color: "#aaa" }}>{recordingStats.checkpoints}</span></div>
+							</div>
+						)}
+						<button
+							type="button"
+							style={{
+								...btn(false, "#1e2a3a", "#4477ff"),
+								opacity: recordingStats.checkpoints === 0 ? 0.4 : 1,
+							}}
+							onClick={exportReplay}
+							disabled={recordingStats.checkpoints === 0}
+						>
+							↓ EXPORT REPLAY JSON
+						</button>
 					</div>
 				</Panel>
 			</div>
@@ -851,7 +1139,8 @@ export function LmuPanel({
 				</div>
 				<div
 					style={{
-						height: "calc(100vh - 380px)",
+						height: "calc(100vh - 560px)",
+						minHeight: 120,
 						overflowY: "auto",
 						background: "#0f0f0f",
 						borderRadius: 6,

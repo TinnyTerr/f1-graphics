@@ -407,7 +407,7 @@ export function TimingTower({ state }: { state: AppState }) {
 				<SessionHeader state={state} />
 			</motion.div>
 			<AnimatePresence>
-			{mode !== "header" && (
+			{mode !== "header" && mode !== "hidden" && (
 				<motion.div
 					key="rows"
 					initial={{ opacity: 0 }}

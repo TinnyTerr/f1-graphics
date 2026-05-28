@@ -197,12 +197,15 @@ export class ApiRouter {
 		// ── LMU proxy endpoints ──────────────────────────────────────────────
 		// These proxy requests to the LMU telemetry server to avoid CORS issues
 		// from the browser. LMU_BASE defaults to http://localhost:6397.
+		// Pass ?base=<url> to override the target base for this request.
 
-		// GET /api/lmu/overlay-state → http://localhost:6397/webdata/overlays/state
+		const lmuBase = new URL(req.url).searchParams.get("base") ?? LMU_BASE;
+
+		// GET /api/lmu/overlay-state → {base}/webdata/overlays/state
 		if (path === "/lmu/overlay-state" && method === "GET") {
-			log.silly("API GET /lmu/overlay-state — proxying to LMU");
+			log.silly("API GET /lmu/overlay-state — proxying to LMU", { base: lmuBase });
 			try {
-				const res = await fetch(`${LMU_BASE}/webdata/overlays/state`);
+				const res = await fetch(`${lmuBase}/webdata/overlays/state`);
 				const data = await res.json();
 				return jsonRes(data);
 			} catch (err) {
@@ -211,11 +214,11 @@ export class ApiRouter {
 			}
 		}
 
-		// GET /api/lmu/vehicles → http://localhost:6397/rest/sessions/getAllVehicles
+		// GET /api/lmu/vehicles → {base}/rest/sessions/getAllVehicles
 		if (path === "/lmu/vehicles" && method === "GET") {
-			log.silly("API GET /lmu/vehicles — proxying to LMU");
+			log.silly("API GET /lmu/vehicles — proxying to LMU", { base: lmuBase });
 			try {
-				const res = await fetch(`${LMU_BASE}/rest/sessions/getAllVehicles`);
+				const res = await fetch(`${lmuBase}/rest/sessions/getAllVehicles`);
 				const data = await res.json();
 				return jsonRes(data);
 			} catch (err) {
@@ -224,15 +227,41 @@ export class ApiRouter {
 			}
 		}
 
-		// GET /api/lmu/nav-state → http://localhost:6397/navigation/state
+		// GET /api/lmu/nav-state → {base}/navigation/state
 		if (path === "/lmu/nav-state" && method === "GET") {
-			log.silly("API GET /lmu/nav-state — proxying to LMU");
+			log.silly("API GET /lmu/nav-state — proxying to LMU", { base: lmuBase });
 			try {
-				const res = await fetch(`${LMU_BASE}/navigation/state`);
+				const res = await fetch(`${lmuBase}/navigation/state`);
 				const data = await res.json();
 				return jsonRes(data);
 			} catch (err) {
 				log.warn("LMU proxy /nav-state failed", { err: String(err) });
+				return jsonRes({ error: `LMU unreachable: ${err}` }, 502);
+			}
+		}
+
+		// GET /api/lmu/standings → {base}/rest/watch/standings
+		if (path === "/lmu/standings" && method === "GET") {
+			log.silly("API GET /lmu/standings — proxying to LMU", { base: lmuBase });
+			try {
+				const res = await fetch(`${lmuBase}/rest/watch/standings`);
+				const data = await res.json();
+				return jsonRes(data);
+			} catch (err) {
+				log.warn("LMU proxy /standings failed", { err: String(err) });
+				return jsonRes({ error: `LMU unreachable: ${err}` }, 502);
+			}
+		}
+
+		// GET /api/lmu/session → {base}/rest/sessions/session
+		if (path === "/lmu/session" && method === "GET") {
+			log.silly("API GET /lmu/session — proxying to LMU", { base: lmuBase });
+			try {
+				const res = await fetch(`${lmuBase}/rest/sessions/session`);
+				const data = await res.json();
+				return jsonRes(data);
+			} catch (err) {
+				log.warn("LMU proxy /session failed", { err: String(err) });
 				return jsonRes({ error: `LMU unreachable: ${err}` }, 502);
 			}
 		}
