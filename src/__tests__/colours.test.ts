@@ -44,19 +44,19 @@ describe("SERIES_LABEL covers all three championships", () => {
 
 describe("Sector colours match spec §2", () => {
 	test("purple is session best", () => {
-		const c = SECTOR_COLOUR["purple"];
+		const c = SECTOR_COLOUR.purple;
 		expect(c).toBeDefined();
 		expect(c?.toUpperCase()).toMatch(/^#(AA00FF|BF00FF)$/);
 	});
 
 	test("green is personal best", () => {
-		const c = SECTOR_COLOUR["green"];
+		const c = SECTOR_COLOUR.green;
 		expect(c).toBeDefined();
 		expect(c?.toUpperCase()).toBe("#00C853");
 	});
 
 	test("yellow is slower than pb", () => {
-		const c = SECTOR_COLOUR["yellow"];
+		const c = SECTOR_COLOUR.yellow;
 		expect(c).toBeDefined();
 		expect(c?.toUpperCase()).toMatch(/^#F(FD700|5C518)$/);
 	});

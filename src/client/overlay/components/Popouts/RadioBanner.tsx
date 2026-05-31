@@ -39,7 +39,13 @@ export function RadioBanner({
 								borderRadius: 1,
 							}}
 						/>
-						<span style={{ fontWeight: 700, color: "#fff", fontSize: 12 }}>
+						<span
+							style={{
+								fontWeight: 700,
+								color: "#fff",
+								fontSize: 12,
+							}}
+						>
 							{driver.code}
 						</span>
 					</>

@@ -39,7 +39,9 @@ function FullNameRow({ driver }: { driver: Driver }) {
 				}}
 			>
 				{driver.firstName}{" "}
-				<span style={{ fontWeight: 900 }}>{driver.lastName.toUpperCase()}</span>
+				<span style={{ fontWeight: 900 }}>
+					{driver.lastName.toUpperCase()}
+				</span>
 			</div>
 			{driver.isFastestLap && (
 				<div
@@ -108,7 +110,11 @@ export function FightGroup({
 					>
 						<motion.span
 							animate={{ opacity: [1, 0.5, 1] }}
-							transition={{ duration: 0.5, repeat: Infinity, ease: "easeInOut" }}
+							transition={{
+								duration: 0.5,
+								repeat: Infinity,
+								ease: "easeInOut",
+							}}
 							style={{
 								fontSize: 36,
 								fontWeight: 800,

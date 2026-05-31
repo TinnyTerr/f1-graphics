@@ -96,7 +96,9 @@ export function GraphicsPanel({
 	const [ltDrivers, setLtDrivers] = useState<string[]>([]);
 
 	// Fight group state — staged locally, sent on commit
-	const [committedFightId, setCommittedFightId] = useState<string | null>(null);
+	const [committedFightId, setCommittedFightId] = useState<string | null>(
+		null,
+	);
 	const [stagedDrivers, setStagedDrivers] = useState<string[]>([]);
 
 	const activeFightDrivers = sorted
@@ -359,7 +361,9 @@ export function GraphicsPanel({
 					>
 						{sorted.map((d) => {
 							const staged = stagedDrivers.includes(d.code);
-							const committed = activeFightDrivers.includes(d.code);
+							const committed = activeFightDrivers.includes(
+								d.code,
+							);
 							return (
 								<button
 									type="button"

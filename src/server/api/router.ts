@@ -30,7 +30,9 @@ export class ApiRouter {
 
 	async handle(req: Request): Promise<Response> {
 		if (req.headers.get("X-API-Key") !== API_KEY) {
-			log.warn("API request rejected — invalid key", { path: new URL(req.url).pathname });
+			log.warn("API request rejected — invalid key", {
+				path: new URL(req.url).pathname,
+			});
 			return jsonRes({ error: "Unauthorized" }, 401);
 		}
 		const path = new URL(req.url).pathname.slice("/api".length);
@@ -90,7 +92,9 @@ export class ApiRouter {
 
 		// GET /api/drivers
 		if (path === "/drivers" && method === "GET") {
-			log.silly("API GET /drivers", { count: this.sm.state.drivers.length });
+			log.silly("API GET /drivers", {
+				count: this.sm.state.drivers.length,
+			});
 			return jsonRes(this.sm.state.drivers);
 		}
 
@@ -101,10 +105,15 @@ export class ApiRouter {
 			const patch = (await req.json()) as Partial<Driver>;
 			const found = this.sm.state.drivers.some((d) => d.code === code);
 			if (!found) {
-				log.warn("API PATCH /drivers/:code — driver not found", { code });
+				log.warn("API PATCH /drivers/:code — driver not found", {
+					code,
+				});
 				return jsonRes({ error: "Driver not found" }, 404);
 			}
-			log.debug("API PATCH /drivers/:code", { code, keys: Object.keys(patch) });
+			log.debug("API PATCH /drivers/:code", {
+				code,
+				keys: Object.keys(patch),
+			});
 			const drivers = this.sm.state.drivers.map((d) =>
 				d.code === code ? { ...d, ...patch } : d,
 			);
@@ -203,22 +212,30 @@ export class ApiRouter {
 
 		// GET /api/lmu/overlay-state → {base}/webdata/overlays/state
 		if (path === "/lmu/overlay-state" && method === "GET") {
-			log.silly("API GET /lmu/overlay-state — proxying to LMU", { base: lmuBase });
+			log.silly("API GET /lmu/overlay-state — proxying to LMU", {
+				base: lmuBase,
+			});
 			try {
 				const res = await fetch(`${lmuBase}/webdata/overlays/state`);
 				const data = await res.json();
 				return jsonRes(data);
 			} catch (err) {
-				log.warn("LMU proxy /overlay-state failed", { err: String(err) });
+				log.warn("LMU proxy /overlay-state failed", {
+					err: String(err),
+				});
 				return jsonRes({ error: `LMU unreachable: ${err}` }, 502);
 			}
 		}
 
 		// GET /api/lmu/vehicles → {base}/rest/sessions/getAllVehicles
 		if (path === "/lmu/vehicles" && method === "GET") {
-			log.silly("API GET /lmu/vehicles — proxying to LMU", { base: lmuBase });
+			log.silly("API GET /lmu/vehicles — proxying to LMU", {
+				base: lmuBase,
+			});
 			try {
-				const res = await fetch(`${lmuBase}/rest/sessions/getAllVehicles`);
+				const res = await fetch(
+					`${lmuBase}/rest/sessions/getAllVehicles`,
+				);
 				const data = await res.json();
 				return jsonRes(data);
 			} catch (err) {
@@ -229,7 +246,9 @@ export class ApiRouter {
 
 		// GET /api/lmu/nav-state → {base}/navigation/state
 		if (path === "/lmu/nav-state" && method === "GET") {
-			log.silly("API GET /lmu/nav-state — proxying to LMU", { base: lmuBase });
+			log.silly("API GET /lmu/nav-state — proxying to LMU", {
+				base: lmuBase,
+			});
 			try {
 				const res = await fetch(`${lmuBase}/navigation/state`);
 				const data = await res.json();
@@ -242,7 +261,9 @@ export class ApiRouter {
 
 		// GET /api/lmu/standings → {base}/rest/watch/standings
 		if (path === "/lmu/standings" && method === "GET") {
-			log.silly("API GET /lmu/standings — proxying to LMU", { base: lmuBase });
+			log.silly("API GET /lmu/standings — proxying to LMU", {
+				base: lmuBase,
+			});
 			try {
 				const res = await fetch(`${lmuBase}/rest/watch/standings`);
 				const data = await res.json();
@@ -255,7 +276,9 @@ export class ApiRouter {
 
 		// GET /api/lmu/session → {base}/rest/sessions/session
 		if (path === "/lmu/session" && method === "GET") {
-			log.silly("API GET /lmu/session — proxying to LMU", { base: lmuBase });
+			log.silly("API GET /lmu/session — proxying to LMU", {
+				base: lmuBase,
+			});
 			try {
 				const res = await fetch(`${lmuBase}/rest/sessions/session`);
 				const data = await res.json();

@@ -26,7 +26,12 @@ function getInfoValue(
 		driver.status === "dns"
 	) {
 		return (
-			<span style={{ color: "rgba(255,255,255,0.3)", letterSpacing: "0.04em" }}>
+			<span
+				style={{
+					color: "rgba(255,255,255,0.3)",
+					letterSpacing: "0.04em",
+				}}
+			>
 				{driver.status.toUpperCase()}
 			</span>
 		);
@@ -34,7 +39,14 @@ function getInfoValue(
 	if (driver.status === "pit_in" || driver.status === "pit_out") {
 		if (mode !== "tyres") {
 			return (
-				<span style={{ fontWeight: 800, fontSize: 10, color: "#FFD700", letterSpacing: "0.06em" }}>
+				<span
+					style={{
+						fontWeight: 800,
+						fontSize: 10,
+						color: "#FFD700",
+						letterSpacing: "0.06em",
+					}}
+				>
 					PIT
 				</span>
 			);
@@ -51,20 +63,44 @@ function getInfoValue(
 		case "tyres": {
 			if (!driver.tyre)
 				return driver.status === "pit_in" ? (
-					<span style={{ color: "#FFD700", fontWeight: 800, fontSize: 10 }}>PIT</span>
+					<span
+						style={{
+							color: "#FFD700",
+							fontWeight: 800,
+							fontSize: 10,
+						}}
+					>
+						PIT
+					</span>
 				) : (
 					"—"
 				);
 			const col = TYRE_COLOUR[driver.tyre] ?? "#888";
 			return (
-				<span style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4 }}>
+				<span
+					style={{
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "flex-end",
+						gap: 4,
+					}}
+				>
 					<span style={{ color: col, fontWeight: 800, fontSize: 10 }}>
 						{TYRE_LABEL[driver.tyre]}
 					</span>
 					{!driver.tyreIsNew && (
-						<span style={{ color: "rgba(255,255,255,0.28)", fontSize: 9 }}>U</span>
+						<span
+							style={{
+								color: "rgba(255,255,255,0.28)",
+								fontSize: 9,
+							}}
+						>
+							U
+						</span>
 					)}
-					<span style={{ color: "rgba(255,255,255,0.45)", fontSize: 9 }}>
+					<span
+						style={{ color: "rgba(255,255,255,0.45)", fontSize: 9 }}
+					>
 						+{driver.tyreAge}L
 					</span>
 				</span>
@@ -72,15 +108,27 @@ function getInfoValue(
 		}
 		case "positions": {
 			const pg = driver.positionChange ?? 0;
-			if (pg === 0) return <span style={{ color: "rgba(255,255,255,0.28)" }}>—</span>;
+			if (pg === 0)
+				return (
+					<span style={{ color: "rgba(255,255,255,0.28)" }}>—</span>
+				);
 			return (
-				<span style={{ color: pg > 0 ? "#00C853" : "#FF3B30", fontWeight: 800 }}>
+				<span
+					style={{
+						color: pg > 0 ? "#00C853" : "#FF3B30",
+						fontWeight: 800,
+					}}
+				>
 					{pg > 0 ? `+${pg}` : `${pg}`}
 				</span>
 			);
 		}
 		case "pitStops":
-			return <span style={{ color: "rgba(255,255,255,0.6)" }}>{driver.pitStops ?? 0}</span>;
+			return (
+				<span style={{ color: "rgba(255,255,255,0.6)" }}>
+					{driver.pitStops ?? 0}
+				</span>
+			);
 		case "names":
 		case "hidden":
 		case "header":
@@ -212,7 +260,11 @@ export function TowerRow({
 				<div
 					style={{
 						width: isFullName ? 106 : 52,
-						color: faded ? "rgba(255,255,255,0.4)" : isFastest ? PURPLE : "#fff",
+						color: faded
+							? "rgba(255,255,255,0.4)"
+							: isFastest
+								? PURPLE
+								: "#fff",
 						fontSize: isFullName ? 11 : 13,
 						fontWeight: 700,
 						letterSpacing: isFullName ? "0.01em" : "0.05em",
@@ -244,9 +296,15 @@ export function TowerRow({
 								color: valueColour,
 								fontSize: 11,
 								fontWeight:
-									driver.gap === "LEADER" || isQual ? 700 : 400,
+									driver.gap === "LEADER" || isQual
+										? 700
+										: 400,
 								textAlign: "right",
-								paddingRight: showTyreBadge ? 2 : isFastest ? 5 : 9,
+								paddingRight: showTyreBadge
+									? 2
+									: isFastest
+										? 5
+										: 9,
 								whiteSpace: "nowrap",
 								overflow: "hidden",
 								fontVariantNumeric: "tabular-nums",

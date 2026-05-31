@@ -9,8 +9,10 @@ const F1R = "'F1Regular', 'Arial Narrow', Arial, sans-serif";
 export function LapCounter({ session }: { session: SessionInfo }) {
 	const isQual = session.type === "qualifying" || session.type === "practice";
 	const isSprint = session.type === "sprint";
-	const isTimed = !isQual && session.totalLaps === null && session.timeRemaining !== null;
-	const showLap = !isQual && session.lap !== null && session.totalLaps !== null;
+	const isTimed =
+		!isQual && session.totalLaps === null && session.timeRemaining !== null;
+	const showLap =
+		!isQual && session.lap !== null && session.totalLaps !== null;
 	const showTime = (isQual || isTimed) && session.timeRemaining !== null;
 
 	if (!showLap && !showTime) return null;
@@ -93,7 +95,9 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 							paddingTop: 4,
 						}}
 					>
-						{isQual ? (session.qualifyingSegment ?? "QUAL") : "TIME"}
+						{isQual
+							? (session.qualifyingSegment ?? "QUAL")
+							: "TIME"}
 					</span>
 					<span
 						style={{

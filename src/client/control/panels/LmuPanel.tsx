@@ -102,7 +102,6 @@ const CLASS_COLOURS: Record<string, string> = {
 	GTE: "#ffd700",
 };
 
-
 function driverCode(fullName: string): string {
 	const parts = fullName.trim().split(/\s+/);
 	const last = parts[parts.length - 1] ?? fullName;
@@ -133,9 +132,7 @@ function formatTimeRemaining(current: number, end: number): string | null {
 	return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-function sessionType(
-	lmuSession: string,
-): AppState["session"]["type"] {
+function sessionType(lmuSession: string): AppState["session"]["type"] {
 	const s = lmuSession.toLowerCase();
 	if (s.includes("practice")) return "practice";
 	if (s.includes("quali")) return "qualifying";
@@ -168,7 +165,7 @@ function classColor(carClass: string, teamName: string): string {
 	let h = 0;
 	for (let i = 0; i < teamName.length; i++)
 		h = (h * 31 + teamName.charCodeAt(i)) | 0;
-	return `hsl(${((h >>> 0) % 360)}, 65%, 52%)`;
+	return `hsl(${(h >>> 0) % 360}, 65%, 52%)`;
 }
 
 function standingsToDrivers(
@@ -179,15 +176,18 @@ function standingsToDrivers(
 	// LMU position field is often unreliable mid-session
 	const valid = bodies.filter((b) => b.driverName?.trim());
 	valid.sort((a, b) => {
-		if (b.lapsCompleted !== a.lapsCompleted) return b.lapsCompleted - a.lapsCompleted;
-		if (a.timeBehindLeader !== b.timeBehindLeader) return a.timeBehindLeader - b.timeBehindLeader;
+		if (b.lapsCompleted !== a.lapsCompleted)
+			return b.lapsCompleted - a.lapsCompleted;
+		if (a.timeBehindLeader !== b.timeBehindLeader)
+			return a.timeBehindLeader - b.timeBehindLeader;
 		return a.position - b.position;
 	});
 
 	// Collect unique class names in order of first appearance
 	const classNames: string[] = [];
 	for (const b of valid) {
-		if (b.carClass && !classNames.includes(b.carClass)) classNames.push(b.carClass);
+		if (b.carClass && !classNames.includes(b.carClass))
+			classNames.push(b.carClass);
 	}
 
 	// Track per-class state for computing classGap/classInterval
@@ -218,7 +218,8 @@ function standingsToDrivers(
 			cGap = "LEADER";
 			cInterval = "---";
 		} else {
-			const gapToClassLeader = b.timeBehindLeader - (classLeaderTime[cls] ?? 0);
+			const gapToClassLeader =
+				b.timeBehindLeader - (classLeaderTime[cls] ?? 0);
 			const gapToPrev = b.timeBehindLeader - (classPrevTime[cls] ?? 0);
 			classPrevTime[cls] = b.timeBehindLeader;
 			cGap = formatGap(Math.max(0, gapToClassLeader), false);
@@ -350,7 +351,10 @@ const LEVEL_COLOUR: Record<LmuLogEntry["level"], string> = {
 function Panel({
 	title,
 	children,
-}: { title: string; children: React.ReactNode }) {
+}: {
+	title: string;
+	children: React.ReactNode;
+}) {
 	return (
 		<div
 			style={{
@@ -397,7 +401,7 @@ function mostSevereTrackStatus(...statuses: TrackStatus[]): TrackStatus {
 		const idx = TRACK_STATUS_PRIORITY.indexOf(s);
 		if (idx !== -1 && idx < best) best = idx;
 	}
-	return TRACK_STATUS_PRIORITY[best]!;
+	return TRACK_STATUS_PRIORITY[best] ?? "green";
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -427,7 +431,9 @@ export function LmuPanel({
 	const [autoApply, setAutoApply] = useState(true);
 	const [logs, setLogs] = useState<LmuLogEntry[]>([]);
 	const [paused, setPaused] = useState(false);
-	const [overlayState, setOverlayState] = useState<LmuOverlayState | null>(null);
+	const [overlayState, setOverlayState] = useState<LmuOverlayState | null>(
+		null,
+	);
 	const [sessionInfo, setSessionInfo] = useState<LmuSessionInfo | null>(null);
 	const [driverCount, setDriverCount] = useState(0);
 
@@ -452,7 +458,10 @@ export function LmuPanel({
 
 	// Recording
 	const [isRecording, setIsRecording] = useState(false);
-	const [recordingStats, setRecordingStats] = useState({ drivers: 0, checkpoints: 0 });
+	const [recordingStats, setRecordingStats] = useState({
+		drivers: 0,
+		checkpoints: 0,
+	});
 	const isRecordingRef = useRef(false);
 	const recordingRef = useRef<RecordingState | null>(null);
 
@@ -461,7 +470,11 @@ export function LmuPanel({
 	const autoApplyRef = useRef(autoApply);
 	const pausedRef = useRef(paused);
 	// Track status per source — combined status is the most severe across all three
-	const trackStatusSources = useRef<{ standings: TrackStatus; sessionInfo: TrackStatus; overlay: TrackStatus }>({
+	const trackStatusSources = useRef<{
+		standings: TrackStatus;
+		sessionInfo: TrackStatus;
+		overlay: TrackStatus;
+	}>({
 		standings: "green",
 		sessionInfo: "green",
 		overlay: "green",
@@ -516,7 +529,12 @@ export function LmuPanel({
 			const vehicles = (await res.json()) as LmuVehicle[];
 			vehicleMap.current.clear();
 			for (const v of vehicles) vehicleMap.current.set(v.id, v);
-			addLog("info", "http", `Vehicle map loaded`, `${vehicles.length} vehicles`);
+			addLog(
+				"info",
+				"http",
+				`Vehicle map loaded`,
+				`${vehicles.length} vehicles`,
+			);
 		} catch (err) {
 			addLog("warn", "http", `getAllVehicles fetch failed: ${err}`);
 		}
@@ -525,7 +543,10 @@ export function LmuPanel({
 	// Poll overlay state for flags and session info
 	const pollOverlayState = useCallback(async () => {
 		try {
-			const res = await apiGet("/lmu/overlay-state", lmuHttpBaseRef.current);
+			const res = await apiGet(
+				"/lmu/overlay-state",
+				lmuHttpBaseRef.current,
+			);
 			if (!res.ok) {
 				addLog("warn", "poll", `overlay-state returned ${res.status}`);
 				return;
@@ -533,8 +554,11 @@ export function LmuPanel({
 			const data = (await res.json()) as LmuOverlayState;
 			setOverlayState(data);
 
-			trackStatusSources.current.overlay = overlayStateToTrackStatus(data);
-			const trackStatus = mostSevereTrackStatus(...Object.values(trackStatusSources.current) as TrackStatus[]);
+			trackStatusSources.current.overlay =
+				overlayStateToTrackStatus(data);
+			const trackStatus = mostSevereTrackStatus(
+				...(Object.values(trackStatusSources.current) as TrackStatus[]),
+			);
 			const patch: DeepPartial<AppState> = { trackStatus };
 
 			// Race control message
@@ -565,11 +589,7 @@ export function LmuPanel({
 	// Handle incoming LMU WebSocket packets
 	const handlePacket = useCallback(
 		(msg: unknown) => {
-			if (
-				typeof msg !== "object" ||
-				msg === null ||
-				!("type" in msg)
-			) {
+			if (typeof msg !== "object" || msg === null || !("type" in msg)) {
 				addLog(
 					"warn",
 					"ws",
@@ -595,41 +615,71 @@ export function LmuPanel({
 						for (const b of bodies) {
 							if (!b.driverName?.trim()) continue;
 							if (!rec.driverInfo.has(b.slotID)) {
-								const vehicle = vehicleMap.current.get(b.vehicleFilename);
+								const vehicle = vehicleMap.current.get(
+									b.vehicleFilename,
+								);
 								const parts = b.driverName.trim().split(/\s+/);
-								const firstName = parts.slice(0, -1).join(" ") || "";
-								const lastName = parts[parts.length - 1] || b.driverName;
+								const firstName =
+									parts.slice(0, -1).join(" ") || "";
+								const lastName =
+									parts[parts.length - 1] || b.driverName;
 								rec.driverInfo.set(b.slotID, {
 									code: driverCode(b.driverName),
 									number: Number(b.carNumber) || b.slotID,
 									firstName,
 									lastName,
-									teamName: vehicle?.fullTeam ?? b.fullTeamName,
-									teamColour: classColor(b.carClass, b.fullTeamName),
+									teamName:
+										vehicle?.fullTeam ?? b.fullTeamName,
+									teamColour: classColor(
+										b.carClass,
+										b.fullTeamName,
+									),
 									class: b.carClass || undefined,
-									classColor: b.carClass ? classColor(b.carClass, b.fullTeamName) : undefined,
+									classColor: b.carClass
+										? classColor(b.carClass, b.fullTeamName)
+										: undefined,
 								});
 								rec.lastLaps.set(b.slotID, -1);
 								rec.cumulativeTimes.set(b.slotID, 0);
 								rec.driverCheckpoints.set(b.slotID, []);
 							}
 							const lastLaps = rec.lastLaps.get(b.slotID) ?? -1;
-							if (b.lapsCompleted > lastLaps && lastLaps >= 0 && b.lastLapTime > 0) {
-								const prev = rec.cumulativeTimes.get(b.slotID) ?? 0;
+							if (
+								b.lapsCompleted > lastLaps &&
+								lastLaps >= 0 &&
+								b.lastLapTime > 0
+							) {
+								const prev =
+									rec.cumulativeTimes.get(b.slotID) ?? 0;
 								const cumulative = prev + b.lastLapTime;
 								rec.cumulativeTimes.set(b.slotID, cumulative);
-								rec.driverCheckpoints.get(b.slotID)?.push(formatCheckpointTime(cumulative));
+								rec.driverCheckpoints
+									.get(b.slotID)
+									?.push(formatCheckpointTime(cumulative));
 							}
 							rec.lastLaps.set(b.slotID, b.lapsCompleted);
 						}
-						const totalCps = Array.from(rec.driverCheckpoints.values()).reduce((n, cps) => n + cps.length, 0);
-						setRecordingStats({ drivers: rec.driverInfo.size, checkpoints: totalCps });
+						const totalCps = Array.from(
+							rec.driverCheckpoints.values(),
+						).reduce((n, cps) => n + cps.length, 0);
+						setRecordingStats({
+							drivers: rec.driverInfo.size,
+							checkpoints: totalCps,
+						});
 					}
 
 					// ── Global rate limit ──
 					const now = Date.now();
-					if (standingsMinIntervalRef.current > 0 && now - lastStandingsApply.current < standingsMinIntervalRef.current) {
-						addLog("debug", "ratelimit", `standings apply skipped (global ${standingsMinIntervalRef.current}ms)`);
+					if (
+						standingsMinIntervalRef.current > 0 &&
+						now - lastStandingsApply.current <
+							standingsMinIntervalRef.current
+					) {
+						addLog(
+							"debug",
+							"ratelimit",
+							`standings apply skipped (global ${standingsMinIntervalRef.current}ms)`,
+						);
 						break;
 					}
 					lastStandingsApply.current = now;
@@ -638,21 +688,30 @@ export function LmuPanel({
 					let applyBodies = bodies;
 					if (perDriverMinIntervalRef.current > 0) {
 						applyBodies = bodies.filter((b) => {
-							const last = lastDriverApply.current.get(b.slotID) ?? 0;
-							if (now - last < perDriverMinIntervalRef.current) return false;
+							const last =
+								lastDriverApply.current.get(b.slotID) ?? 0;
+							if (now - last < perDriverMinIntervalRef.current)
+								return false;
 							lastDriverApply.current.set(b.slotID, now);
 							return true;
 						});
 						const skipped = bodies.length - applyBodies.length;
 						if (skipped > 0) {
-							addLog("debug", "ratelimit", `${skipped}/${bodies.length} driver(s) throttled (per-driver ${perDriverMinIntervalRef.current}ms)`);
+							addLog(
+								"debug",
+								"ratelimit",
+								`${skipped}/${bodies.length} driver(s) throttled (per-driver ${perDriverMinIntervalRef.current}ms)`,
+							);
 						}
 					}
 
 					if (applyBodies.length === 0) break;
 
 					setDriverCount(bodies.length);
-					const { drivers, classNames } = standingsToDrivers(applyBodies, vehicleMap.current);
+					const { drivers, classNames } = standingsToDrivers(
+						applyBodies,
+						vehicleMap.current,
+					);
 					addLog(
 						"debug",
 						"standings",
@@ -661,29 +720,47 @@ export function LmuPanel({
 
 					// Derive track status from standings gamePhase string
 					const gp = bodies[0]?.gamePhase ?? "";
-					trackStatusSources.current.standings = gpStringToTrackStatus(gp);
-					const trackFromStandings = mostSevereTrackStatus(...Object.values(trackStatusSources.current) as TrackStatus[]);
+					trackStatusSources.current.standings =
+						gpStringToTrackStatus(gp);
+					const trackFromStandings = mostSevereTrackStatus(
+						...(Object.values(
+							trackStatusSources.current,
+						) as TrackStatus[]),
+					);
 
 					// Build updated classes array, preserving any existing driverLimit overrides
 					const existingClasses = state.classes;
 					const updatedClasses = classNames.map((name) => {
-						const existing = existingClasses.find((c) => c.name === name);
+						const existing = existingClasses.find(
+							(c) => c.name === name,
+						);
 						return {
 							name,
-							color: CLASS_COLOURS[name] ?? existing?.color ?? "#888",
+							color:
+								CLASS_COLOURS[name] ??
+								existing?.color ??
+								"#888",
 							driverLimit: existing?.driverLimit ?? 0,
 						};
 					});
 
 					applyPatch(
-						{ drivers, trackStatus: trackFromStandings, classes: updatedClasses },
+						{
+							drivers,
+							trackStatus: trackFromStandings,
+							classes: updatedClasses,
+						},
 						`standings → ${drivers.length} drivers, trackStatus=${trackFromStandings} (src: standings=${trackStatusSources.current.standings}), classes=[${classNames.join(",")}]`,
 					);
 					break;
 				}
 
 				case "standingsHistory": {
-					addLog("debug", "standingsHistory", "Received — not applied to state");
+					addLog(
+						"debug",
+						"standingsHistory",
+						"Received — not applied to state",
+					);
 					break;
 				}
 
@@ -696,8 +773,13 @@ export function LmuPanel({
 						info.currentEventTime,
 						info.endEventTime,
 					);
-					trackStatusSources.current.sessionInfo = sessionInfoToTrackStatus(info);
-					const trackStatus = mostSevereTrackStatus(...Object.values(trackStatusSources.current) as TrackStatus[]);
+					trackStatusSources.current.sessionInfo =
+						sessionInfoToTrackStatus(info);
+					const trackStatus = mostSevereTrackStatus(
+						...(Object.values(
+							trackStatusSources.current,
+						) as TrackStatus[]),
+					);
 
 					const patch: DeepPartial<AppState> = {
 						session: {
@@ -754,7 +836,7 @@ export function LmuPanel({
 				}
 			}
 		},
-		[addLog, applyPatch],
+		[addLog, applyPatch, state.classes],
 	);
 
 	const connect = useCallback(() => {
@@ -811,7 +893,11 @@ export function LmuPanel({
 		isRecordingRef.current = true;
 		setIsRecording(true);
 		setRecordingStats({ drivers: 0, checkpoints: 0 });
-		addLog("info", "record", `Recording started (session: ${sessionInfo?.trackName ?? "unknown"})`);
+		addLog(
+			"info",
+			"record",
+			`Recording started (session: ${sessionInfo?.trackName ?? "unknown"})`,
+		);
 	}, [addLog, sessionInfo]);
 
 	const stopRecording = useCallback(() => {
@@ -831,7 +917,10 @@ export function LmuPanel({
 				const aCps = rec.driverCheckpoints.get(aId)?.length ?? 0;
 				const bCps = rec.driverCheckpoints.get(bId)?.length ?? 0;
 				if (bCps !== aCps) return bCps - aCps;
-				return (rec.cumulativeTimes.get(aId) ?? 0) - (rec.cumulativeTimes.get(bId) ?? 0);
+				return (
+					(rec.cumulativeTimes.get(aId) ?? 0) -
+					(rec.cumulativeTimes.get(bId) ?? 0)
+				);
 			})
 			.map(([slotID, info]) => ({
 				number: info.number,
@@ -840,11 +929,15 @@ export function LmuPanel({
 				lastName: info.lastName,
 				teamName: info.teamName,
 				teamColour: info.teamColour,
-				...(info.class ? { class: info.class, classColor: info.classColor } : {}),
+				...(info.class
+					? { class: info.class, classColor: info.classColor }
+					: {}),
 				checkpoints: rec.driverCheckpoints.get(slotID) ?? [],
 			}));
 		const schema = { sessionName: rec.sessionName, cars };
-		const blob = new Blob([JSON.stringify(schema, null, 2)], { type: "application/json" });
+		const blob = new Blob([JSON.stringify(schema, null, 2)], {
+			type: "application/json",
+		});
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement("a");
 		a.href = url;
@@ -852,7 +945,11 @@ export function LmuPanel({
 		a.click();
 		URL.revokeObjectURL(url);
 		const totalCps = cars.reduce((n, c) => n + c.checkpoints.length, 0);
-		addLog("info", "record", `Exported: ${cars.length} cars, ${totalCps} checkpoints`);
+		addLog(
+			"info",
+			"record",
+			`Exported: ${cars.length} cars, ${totalCps} checkpoints`,
+		);
 	}, [addLog]);
 
 	// Restart polling when connected state or interval changes
@@ -866,7 +963,7 @@ export function LmuPanel({
 	// Auto-scroll log
 	useEffect(() => {
 		if (!paused) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-	}, [logs, paused]);
+	}, [paused]);
 
 	// Cleanup on unmount
 	useEffect(() => {
@@ -881,18 +978,52 @@ export function LmuPanel({
 	}
 
 	return (
-		<div style={{ display: "flex", flexDirection: "column", gap: 12, height: "calc(100vh - 120px)", overflowY: "auto" }}>
+		<div
+			style={{
+				display: "flex",
+				flexDirection: "column",
+				gap: 12,
+				height: "calc(100vh - 120px)",
+				overflowY: "auto",
+			}}
+		>
 			{/* Row 1: Connection + State */}
-			<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+			<div
+				style={{
+					display: "grid",
+					gridTemplateColumns: "1fr 1fr",
+					gap: 12,
+				}}
+			>
 				<Panel title="LMU Connection">
-					<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-						<div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							gap: 8,
+						}}
+					>
+						<div
+							style={{
+								display: "flex",
+								gap: 6,
+								alignItems: "center",
+							}}
+						>
 							{!connected ? (
-								<button type="button" style={btn(false, "#1e2a4a", "#4477ff")} onClick={connect}>
+								<button
+									type="button"
+									style={btn(false, "#1e2a4a", "#4477ff")}
+									onClick={connect}
+								>
 									CONNECT
 								</button>
 							) : (
-								<button type="button" style={btn(false, "#2a1a1a", "#CC0000")} onClick={disconnect}>
+								<button
+									type="button"
+									style={btn(false, "#2a1a1a", "#CC0000")}
+									onClick={disconnect}
+								>
 									DISCONNECT
 								</button>
 							)}
@@ -905,17 +1036,36 @@ export function LmuPanel({
 									flexShrink: 0,
 								}}
 							/>
-							<span style={{ fontSize: 11, color: connected ? "#00C853" : "#555" }}>
+							<span
+								style={{
+									fontSize: 11,
+									color: connected ? "#00C853" : "#555",
+								}}
+							>
 								{connected ? "LIVE" : "OFFLINE"}
 							</span>
 						</div>
-						<div style={{ borderTop: "1px solid #1e1e1e", paddingTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+						<div
+							style={{
+								borderTop: "1px solid #1e1e1e",
+								paddingTop: 8,
+								display: "flex",
+								flexDirection: "column",
+								gap: 6,
+							}}
+						>
 							<label style={{ fontSize: 10, color: "#555" }}>
 								WS URL
 								<input
-									style={{ ...inp, width: "100%", marginTop: 3 }}
+									style={{
+										...inp,
+										width: "100%",
+										marginTop: 3,
+									}}
 									value={lmuWsUrl}
-									onChange={(e) => setLmuWsUrl(e.target.value)}
+									onChange={(e) =>
+										setLmuWsUrl(e.target.value)
+									}
 									disabled={connected}
 									spellCheck={false}
 								/>
@@ -923,9 +1073,15 @@ export function LmuPanel({
 							<label style={{ fontSize: 10, color: "#555" }}>
 								HTTP BASE
 								<input
-									style={{ ...inp, width: "100%", marginTop: 3 }}
+									style={{
+										...inp,
+										width: "100%",
+										marginTop: 3,
+									}}
 									value={lmuHttpBase}
-									onChange={(e) => setLmuHttpBase(e.target.value)}
+									onChange={(e) =>
+										setLmuHttpBase(e.target.value)
+									}
 									disabled={connected}
 									spellCheck={false}
 								/>
@@ -933,13 +1089,24 @@ export function LmuPanel({
 							<label style={{ fontSize: 10, color: "#555" }}>
 								POLL INTERVAL (ms)
 								<input
-									style={{ ...inp, width: "100%", marginTop: 3 }}
+									style={{
+										...inp,
+										width: "100%",
+										marginTop: 3,
+									}}
 									type="number"
 									min={500}
 									max={30000}
 									step={500}
 									value={pollIntervalMs}
-									onChange={(e) => setPollIntervalMs(Math.max(500, Number(e.target.value)))}
+									onChange={(e) =>
+										setPollIntervalMs(
+											Math.max(
+												500,
+												Number(e.target.value),
+											),
+										)
+									}
 								/>
 							</label>
 						</div>
@@ -947,9 +1114,23 @@ export function LmuPanel({
 				</Panel>
 
 				<Panel title="LMU State">
-					<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-						<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-							<span style={{ fontSize: 11, color: "#555" }}>AUTO-APPLY TO STATE</span>
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							gap: 6,
+						}}
+					>
+						<div
+							style={{
+								display: "flex",
+								justifyContent: "space-between",
+								alignItems: "center",
+							}}
+						>
+							<span style={{ fontSize: 11, color: "#555" }}>
+								AUTO-APPLY TO STATE
+							</span>
 							<button
 								type="button"
 								style={btn(autoApply, "#1a1a1a", "#00C853")}
@@ -958,27 +1139,71 @@ export function LmuPanel({
 								{autoApply ? "ON" : "OFF"}
 							</button>
 						</div>
-						<div style={{ fontSize: 11, color: "#444", borderTop: "1px solid #1e1e1e", paddingTop: 6 }}>
-							<div>Track: <span style={{ color: "#aaa" }}>{overlayState ? overlayStateToTrackStatus(overlayState) : "—"}</span></div>
-							<div>Session: <span style={{ color: "#aaa" }}>{sessionInfo?.session ?? "—"}</span></div>
-							<div>Track name: <span style={{ color: "#aaa" }}>{sessionInfo?.trackName ?? "—"}</span></div>
-							<div>Drivers: <span style={{ color: "#aaa" }}>{driverCount || "—"}</span></div>
-							<div>Yellow state: <span style={{ color: "#FF8800" }}>{sessionInfo?.yellowFlagState ?? "—"}</span></div>
+						<div
+							style={{
+								fontSize: 11,
+								color: "#444",
+								borderTop: "1px solid #1e1e1e",
+								paddingTop: 6,
+							}}
+						>
+							<div>
+								Track:{" "}
+								<span style={{ color: "#aaa" }}>
+									{overlayState
+										? overlayStateToTrackStatus(
+												overlayState,
+											)
+										: "—"}
+								</span>
+							</div>
+							<div>
+								Session:{" "}
+								<span style={{ color: "#aaa" }}>
+									{sessionInfo?.session ?? "—"}
+								</span>
+							</div>
+							<div>
+								Track name:{" "}
+								<span style={{ color: "#aaa" }}>
+									{sessionInfo?.trackName ?? "—"}
+								</span>
+							</div>
+							<div>
+								Drivers:{" "}
+								<span style={{ color: "#aaa" }}>
+									{driverCount || "—"}
+								</span>
+							</div>
+							<div>
+								Yellow state:{" "}
+								<span style={{ color: "#FF8800" }}>
+									{sessionInfo?.yellowFlagState ?? "—"}
+								</span>
+							</div>
 							{sessionInfo?.sectorFlag && (
 								<div>
 									Sector flags:{" "}
-									{sessionInfo.sectorFlag.map((f, i) => (
-										<span
-											key={i}
-											style={{
-												color: f === "YELLOW" ? "#FFD700" : f === "DOUBLE_YELLOW" ? "#FF8800" : "#444",
-												marginRight: 4,
-												fontSize: 10,
-											}}
-										>
-											S{i + 1}:{f}
-										</span>
-									))}
+									{sessionInfo.sectorFlag
+										.map((f, i) => ({ f, i }))
+										.map(({ f, i }) => (
+											<span
+												key={`sector-${i}`}
+												style={{
+													color:
+														f === "YELLOW"
+															? "#FFD700"
+															: f ===
+																	"DOUBLE_YELLOW"
+																? "#FF8800"
+																: "#444",
+													marginRight: 4,
+													fontSize: 10,
+												}}
+											>
+												S{i + 1}:{f}
+											</span>
+										))}
 								</div>
 							)}
 						</div>
@@ -987,15 +1212,41 @@ export function LmuPanel({
 			</div>
 
 			{/* Row 2: Rate Limits + Recording */}
-			<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+			<div
+				style={{
+					display: "grid",
+					gridTemplateColumns: "1fr 1fr",
+					gap: 12,
+				}}
+			>
 				<Panel title="Rate Limits">
-					<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-						<div style={{ fontSize: 10, color: "#444", marginBottom: 2 }}>
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							gap: 8,
+						}}
+					>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#444",
+								marginBottom: 2,
+							}}
+						>
 							0 = disabled (pass through all updates)
 						</div>
 						<label style={{ fontSize: 10, color: "#555" }}>
 							GLOBAL MIN INTERVAL (ms)
-							<div style={{ fontSize: 9, color: "#333", marginBottom: 3 }}>Min ms between full standings applies</div>
+							<div
+								style={{
+									fontSize: 9,
+									color: "#333",
+									marginBottom: 3,
+								}}
+							>
+								Min ms between full standings applies
+							</div>
 							<input
 								style={{ ...inp, width: "100%", marginTop: 3 }}
 								type="number"
@@ -1003,12 +1254,25 @@ export function LmuPanel({
 								max={5000}
 								step={50}
 								value={standingsMinIntervalMs}
-								onChange={(e) => setStandingsMinIntervalMs(Math.max(0, Number(e.target.value)))}
+								onChange={(e) =>
+									setStandingsMinIntervalMs(
+										Math.max(0, Number(e.target.value)),
+									)
+								}
 							/>
 						</label>
 						<label style={{ fontSize: 10, color: "#555" }}>
 							PER-DRIVER MIN INTERVAL (ms)
-							<div style={{ fontSize: 9, color: "#333", marginBottom: 3 }}>Min ms before re-applying an individual driver's data</div>
+							<div
+								style={{
+									fontSize: 9,
+									color: "#333",
+									marginBottom: 3,
+								}}
+							>
+								Min ms before re-applying an individual driver's
+								data
+							</div>
 							<input
 								style={{ ...inp, width: "100%", marginTop: 3 }}
 								type="number"
@@ -1016,18 +1280,35 @@ export function LmuPanel({
 								max={10000}
 								step={100}
 								value={perDriverMinIntervalMs}
-								onChange={(e) => setPerDriverMinIntervalMs(Math.max(0, Number(e.target.value)))}
+								onChange={(e) =>
+									setPerDriverMinIntervalMs(
+										Math.max(0, Number(e.target.value)),
+									)
+								}
 							/>
 						</label>
 					</div>
 				</Panel>
 
 				<Panel title="Recording">
-					<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							gap: 8,
+						}}
+					>
 						<div style={{ fontSize: 10, color: "#444" }}>
-							Records lap completions from live LMU data and exports a replay JSON file.
+							Records lap completions from live LMU data and
+							exports a replay JSON file.
 						</div>
-						<div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+						<div
+							style={{
+								display: "flex",
+								gap: 6,
+								alignItems: "center",
+							}}
+						>
 							{!isRecording ? (
 								<button
 									type="button"
@@ -1051,26 +1332,56 @@ export function LmuPanel({
 									width: 7,
 									height: 7,
 									borderRadius: "50%",
-									background: isRecording ? "#CC0000" : "#444",
+									background: isRecording
+										? "#CC0000"
+										: "#444",
 									flexShrink: 0,
 								}}
 							/>
-							<span style={{ fontSize: 11, color: isRecording ? "#CC0000" : "#555" }}>
+							<span
+								style={{
+									fontSize: 11,
+									color: isRecording ? "#CC0000" : "#555",
+								}}
+							>
 								{isRecording ? "RECORDING" : "IDLE"}
 							</span>
 						</div>
 						{recordingRef.current && (
-							<div style={{ fontSize: 11, color: "#444", borderTop: "1px solid #1e1e1e", paddingTop: 6 }}>
-								<div>Session: <span style={{ color: "#aaa" }}>{recordingRef.current.sessionName}</span></div>
-								<div>Drivers seen: <span style={{ color: "#aaa" }}>{recordingStats.drivers}</span></div>
-								<div>Checkpoints: <span style={{ color: "#aaa" }}>{recordingStats.checkpoints}</span></div>
+							<div
+								style={{
+									fontSize: 11,
+									color: "#444",
+									borderTop: "1px solid #1e1e1e",
+									paddingTop: 6,
+								}}
+							>
+								<div>
+									Session:{" "}
+									<span style={{ color: "#aaa" }}>
+										{recordingRef.current.sessionName}
+									</span>
+								</div>
+								<div>
+									Drivers seen:{" "}
+									<span style={{ color: "#aaa" }}>
+										{recordingStats.drivers}
+									</span>
+								</div>
+								<div>
+									Checkpoints:{" "}
+									<span style={{ color: "#aaa" }}>
+										{recordingStats.checkpoints}
+									</span>
+								</div>
 							</div>
 						)}
 						<button
 							type="button"
 							style={{
 								...btn(false, "#1e2a3a", "#4477ff"),
-								opacity: recordingStats.checkpoints === 0 ? 0.4 : 1,
+								opacity:
+									recordingStats.checkpoints === 0 ? 0.4 : 1,
 							}}
 							onClick={exportReplay}
 							disabled={recordingStats.checkpoints === 0}
@@ -1083,7 +1394,14 @@ export function LmuPanel({
 
 			{/* Log */}
 			<Panel title={`LMU Log (${logs.length})`}>
-				<div style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center" }}>
+				<div
+					style={{
+						display: "flex",
+						gap: 8,
+						marginBottom: 8,
+						alignItems: "center",
+					}}
+				>
 					<button
 						type="button"
 						style={{
@@ -1160,10 +1478,14 @@ export function LmuPanel({
 								fontSize: 10,
 							}}
 						>
-							<span style={{ color: "#444", flexShrink: 0 }}>{fmt(e.ts)}</span>
+							<span style={{ color: "#444", flexShrink: 0 }}>
+								{fmt(e.ts)}
+							</span>
 							<span
 								style={{
-									color: LEVEL_COLOUR[e.level as LmuLogEntry["level"]],
+									color: LEVEL_COLOUR[
+										e.level as LmuLogEntry["level"]
+									],
 									fontWeight: 700,
 									width: 36,
 									flexShrink: 0,
@@ -1171,14 +1493,34 @@ export function LmuPanel({
 							>
 								{e.level.toUpperCase()}
 							</span>
-							<span style={{ color: "#4477ff", width: 90, flexShrink: 0 }}>
+							<span
+								style={{
+									color: "#4477ff",
+									width: 90,
+									flexShrink: 0,
+								}}
+							>
 								{e.source}
 							</span>
-							<span style={{ color: "#bbb", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+							<span
+								style={{
+									color: "#bbb",
+									overflow: "hidden",
+									whiteSpace: "nowrap",
+									textOverflow: "ellipsis",
+								}}
+							>
 								{e.summary}
 							</span>
 							{e.detail && (
-								<span style={{ color: "#555", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+								<span
+									style={{
+										color: "#555",
+										overflow: "hidden",
+										whiteSpace: "nowrap",
+										textOverflow: "ellipsis",
+									}}
+								>
 									· {e.detail}
 								</span>
 							)}

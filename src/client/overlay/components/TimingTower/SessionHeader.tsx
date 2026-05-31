@@ -1,7 +1,12 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { SPRING } from "../../../shared/animations";
-import { BORDER_DIM, SURFACE_DEEP, TEXT_DIM, TEXT_MID } from "../../../shared/colours";
+import {
+	BORDER_DIM,
+	SURFACE_DEEP,
+	TEXT_DIM,
+	TEXT_MID,
+} from "../../../shared/colours";
 import type { AppState } from "../../../shared/types";
 import { TRACK_STATUS_ACCENT, TRACK_STATUS_LABEL } from "../../../shared/types";
 
@@ -14,8 +19,10 @@ export function SessionHeader({ state }: { state: AppState }) {
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
 	const [flagVisible, setFlagVisible] = useState(false);
 
-	const isTimed = !isQual && session.totalLaps === null && session.timeRemaining !== null;
-	const showLap = !isQual && session.lap !== null && session.totalLaps !== null;
+	const isTimed =
+		!isQual && session.totalLaps === null && session.timeRemaining !== null;
+	const showLap =
+		!isQual && session.lap !== null && session.totalLaps !== null;
 	const showTime = (isQual || isTimed) && session.timeRemaining !== null;
 
 	useEffect(() => {
@@ -28,7 +35,8 @@ export function SessionHeader({ state }: { state: AppState }) {
 	}, [trackStatus]);
 
 	const lapLabel = (() => {
-		if (session.type === "qualifying" && session.qualifyingSegment) return session.qualifyingSegment;
+		if (session.type === "qualifying" && session.qualifyingSegment)
+			return session.qualifyingSegment;
 		if (isQual) return "QUALIFYING";
 		if (isSprint) return "SPRINT";
 		if (isTimed) return "TIME LEFT";
@@ -57,7 +65,15 @@ export function SessionHeader({ state }: { state: AppState }) {
 				}}
 			>
 				{/* Left: label + session name */}
-				<div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
+				<div
+					style={{
+						display: "flex",
+						flexDirection: "column",
+						gap: 2,
+						minWidth: 0,
+						flex: 1,
+					}}
+				>
 					<span
 						style={{
 							color: TEXT_DIM,
@@ -103,7 +119,13 @@ export function SessionHeader({ state }: { state: AppState }) {
 						</span>
 					)}
 					{showLap && (
-						<div style={{ display: "flex", alignItems: "baseline", gap: 3 }}>
+						<div
+							style={{
+								display: "flex",
+								alignItems: "baseline",
+								gap: 3,
+							}}
+						>
 							<span
 								style={{
 									color: "#fff",
@@ -130,7 +152,15 @@ export function SessionHeader({ state }: { state: AppState }) {
 						</div>
 					)}
 					{!showTime && !showLap && !isQual && (
-						<span style={{ color: "rgba(255,255,255,0.2)", fontSize: 16, fontWeight: 700 }}>—</span>
+						<span
+							style={{
+								color: "rgba(255,255,255,0.2)",
+								fontSize: 16,
+								fontWeight: 700,
+							}}
+						>
+							—
+						</span>
 					)}
 					{session.isFinalLap && (
 						<div

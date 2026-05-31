@@ -42,7 +42,10 @@ export class StateManager {
 
 	patch(update: DeepPartial<AppState>): void {
 		const keys = Object.keys(update);
-		log.debug("StateManager.patch", { keys, listenerCount: this._listeners.size });
+		log.debug("StateManager.patch", {
+			keys,
+			listenerCount: this._listeners.size,
+		});
 		this._state = deepMerge(this._state, update);
 		log.silly("StateManager.patch merged — notifying listeners");
 		for (const fn of this._listeners) fn(update);
@@ -59,10 +62,14 @@ export class StateManager {
 
 	onChange(fn: (patch: DeepPartial<AppState>) => void): () => void {
 		this._listeners.add(fn);
-		log.silly("StateManager.onChange registered", { total: this._listeners.size });
+		log.silly("StateManager.onChange registered", {
+			total: this._listeners.size,
+		});
 		return () => {
 			this._listeners.delete(fn);
-			log.silly("StateManager.onChange removed", { total: this._listeners.size });
+			log.silly("StateManager.onChange removed", {
+				total: this._listeners.size,
+			});
 		};
 	}
 }

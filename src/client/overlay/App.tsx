@@ -78,7 +78,9 @@ function App() {
 				setState(msg.data);
 			} else if (msg.type === "patch") {
 				dbg("patch received", { keys: Object.keys(msg.data) });
-				setState((prev) => deepMerge(prev, msg.data as Partial<AppState>));
+				setState((prev) =>
+					deepMerge(prev, msg.data as Partial<AppState>),
+				);
 			} else if (msg.type === "event") {
 				dbg("graphic event received", { kind: msg.data.kind });
 				pushEvent(msg.data);
@@ -115,7 +117,8 @@ function App() {
 		return null;
 	}
 
-	const towerVisible = !suppress && state.graphics.timingTowerMode !== "hidden";
+	const towerVisible =
+		!suppress && state.graphics.timingTowerMode !== "hidden";
 	const showLower = !suppress && !!state.graphics.lowerThird;
 	const showRC = !suppress && state.raceControl.length > 0;
 	const showPiP = replayPhase === "active" && state.graphics.livePiP;
@@ -148,7 +151,12 @@ function App() {
 			<motion.div
 				animate={{ opacity: towerVisible ? 1 : 0 }}
 				transition={{ duration: 0.3, ease: "easeInOut" }}
-				style={{ position: "absolute", top: 80, left: 20, pointerEvents: towerVisible ? "auto" : "none" }}
+				style={{
+					position: "absolute",
+					top: 80,
+					left: 20,
+					pointerEvents: towerVisible ? "auto" : "none",
+				}}
 			>
 				<TimingTower state={state} />
 			</motion.div>
@@ -182,9 +190,14 @@ function App() {
 					animate={{ opacity: showLower ? 1 : 0 }}
 					transition={TIMING.fade}
 					style={{ pointerEvents: "none" }}
-					onAnimationStart={(def) => dbg("LowerThird animationStart", { def })}
+					onAnimationStart={(def) =>
+						dbg("LowerThird animationStart", { def })
+					}
 					onAnimationComplete={(def) =>
-						dbg("LowerThird animationComplete", { visible: showLower, def })
+						dbg("LowerThird animationComplete", {
+							visible: showLower,
+							def,
+						})
 					}
 				>
 					{showLower && <LowerThird state={state} />}

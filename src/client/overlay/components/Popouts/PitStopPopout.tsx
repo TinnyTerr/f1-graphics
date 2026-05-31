@@ -1,4 +1,9 @@
-import { BORDER_DIM, SURFACE_DEEP, TYRE_COLOUR, TYRE_FULL } from "../../../shared/colours";
+import {
+	BORDER_DIM,
+	SURFACE_DEEP,
+	TYRE_COLOUR,
+	TYRE_FULL,
+} from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
 
 type PitOutEvent = Extract<GraphicEvent, { kind: "pit_out" }>;
@@ -112,7 +117,14 @@ export function PitOutPopout({
 			>
 				<DriverLine driver={driver} />
 				<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-					<span style={{ fontWeight: 800, color: tyreCol, fontSize: 12, letterSpacing: "0.04em" }}>
+					<span
+						style={{
+							fontWeight: 800,
+							color: tyreCol,
+							fontSize: 12,
+							letterSpacing: "0.04em",
+						}}
+					>
 						{tyreName}
 					</span>
 					<span

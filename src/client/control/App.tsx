@@ -10,7 +10,15 @@ import { LogPanel } from "./panels/LogPanel";
 import { ReplayPanel } from "./panels/ReplayPanel";
 import { SessionPanel } from "./panels/SessionPanel";
 
-const TABS = ["DRIVERS", "SESSION", "GRAPHICS", "CLASSES", "REPLAY", "LMU", "LOG"] as const;
+const TABS = [
+	"DRIVERS",
+	"SESSION",
+	"GRAPHICS",
+	"CLASSES",
+	"REPLAY",
+	"LMU",
+	"LOG",
+] as const;
 type Tab = (typeof TABS)[number];
 
 const FALLBACK_STATE: AppState = {
@@ -245,9 +253,7 @@ function App() {
 				{tab === "REPLAY" && (
 					<ReplayPanel state={state} send={sendPatch} />
 				)}
-				{tab === "LMU" && (
-					<LmuPanel state={state} send={sendPatch} />
-				)}
+				{tab === "LMU" && <LmuPanel state={state} send={sendPatch} />}
 				{tab === "LOG" && <LogPanel subscribe={subscribe} />}
 			</div>
 		</div>

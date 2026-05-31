@@ -12,7 +12,9 @@ export class PersistenceManager {
 		try {
 			const file = Bun.file(this.filePath);
 			if (!(await file.exists())) {
-				log.debug("PersistenceManager.load — no cache file found", { filePath: this.filePath });
+				log.debug("PersistenceManager.load — no cache file found", {
+					filePath: this.filePath,
+				});
 				return null;
 			}
 			const state = (await file.json()) as AppState;
@@ -34,9 +36,13 @@ export class PersistenceManager {
 		this._timer = setTimeout(async () => {
 			try {
 				await Bun.write(this.filePath, JSON.stringify(state, null, 2));
-				log.silly("PersistenceManager — state written to disk", { filePath: this.filePath });
+				log.silly("PersistenceManager — state written to disk", {
+					filePath: this.filePath,
+				});
 			} catch (err) {
-				log.warn("PersistenceManager write failed", { err: String(err) });
+				log.warn("PersistenceManager write failed", {
+					err: String(err),
+				});
 			}
 		}, 500);
 	}

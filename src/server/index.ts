@@ -1,7 +1,7 @@
 import type { ServerWebSocket } from "bun";
 import type { ClientMessage } from "../client/shared/types";
-import { log } from "./logger";
 import { ApiRouter } from "./api/router";
+import { log } from "./logger";
 import { ReplayManager } from "./replay/ReplayManager";
 import { INITIAL_STATE } from "./state/initialState";
 import { PersistenceManager } from "./state/PersistenceManager";
@@ -59,7 +59,9 @@ export async function createServer(
 				log.debug("WS upgrade requested (control)");
 				if (srv.upgrade(req, { data: { mode: "control" } as WsTag }))
 					return;
-				return new Response("WebSocket upgrade failed", { status: 400 });
+				return new Response("WebSocket upgrade failed", {
+					status: 400,
+				});
 			}
 
 			// LMU proxy WebSocket — browser connects here, we forward to LMU
@@ -68,9 +70,15 @@ export async function createServer(
 				const sp = new URL(req.url).searchParams;
 				const lmuUrl = sp.get("url") ?? LMU_WS_URL;
 				const lmuOrigin = sp.get("origin") ?? LMU_ORIGIN;
-				if (srv.upgrade(req, { data: { mode: "lmu", lmuUrl, lmuOrigin } as WsTag }))
+				if (
+					srv.upgrade(req, {
+						data: { mode: "lmu", lmuUrl, lmuOrigin } as WsTag,
+					})
+				)
 					return;
-				return new Response("WebSocket upgrade failed", { status: 400 });
+				return new Response("WebSocket upgrade failed", {
+					status: 400,
+				});
 			}
 
 			if (pathname.startsWith("/api/")) return router.handle(req);
@@ -78,13 +86,22 @@ export async function createServer(
 		websocket: {
 			open(ws: ServerWebSocket<WsTag>) {
 				if (ws.data.mode === "control") {
-					log.info("WS control client connected", { total: cm.size + 1 });
-					cm.connect(ws as unknown as ServerWebSocket<unknown>, sm.state);
+					log.info("WS control client connected", {
+						total: cm.size + 1,
+					});
+					cm.connect(
+						ws as unknown as ServerWebSocket<unknown>,
+						sm.state,
+					);
 					return;
 				}
 
 				// LMU bridge — open an outgoing WS to LMU with the required Origin
-				const { lmuUrl, lmuOrigin } = ws.data as { mode: "lmu"; lmuUrl: string; lmuOrigin: string };
+				const { lmuUrl, lmuOrigin } = ws.data as {
+					mode: "lmu";
+					lmuUrl: string;
+					lmuOrigin: string;
+				};
 				log.info("WS LMU bridge opened — connecting to LMU", {
 					url: lmuUrl,
 					origin: lmuOrigin,
@@ -92,8 +109,9 @@ export async function createServer(
 
 				// Bun extension: second argument to WebSocket can be an options
 				// object with a `headers` field (not in the WHATWG typedefs).
-				// @ts-expect-error Bun WebSocket extension for custom request headers
-				const lmuWs = new WebSocket(lmuUrl, { headers: { Origin: lmuOrigin } });
+				const lmuWs = new WebSocket(lmuUrl, {
+					headers: { Origin: lmuOrigin },
+				} as unknown as string[]);
 				lmuBridges.set(ws, lmuWs);
 
 				lmuWs.onopen = () => {
@@ -106,7 +124,10 @@ export async function createServer(
 				};
 
 				lmuWs.onclose = (e: CloseEvent) => {
-					log.info("LMU bridge: LMU WS closed", { code: e.code, reason: e.reason });
+					log.info("LMU bridge: LMU WS closed", {
+						code: e.code,
+						reason: e.reason,
+					});
 					lmuBridges.delete(ws);
 					ws.close();
 				};
@@ -143,7 +164,9 @@ export async function createServer(
 				if (ws.data.mode === "lmu") {
 					const lmuWs = lmuBridges.get(ws);
 					if (lmuWs) {
-						log.info("LMU bridge: browser disconnected — closing LMU WS");
+						log.info(
+							"LMU bridge: browser disconnected — closing LMU WS",
+						);
 						lmuWs.close();
 						lmuBridges.delete(ws);
 					}

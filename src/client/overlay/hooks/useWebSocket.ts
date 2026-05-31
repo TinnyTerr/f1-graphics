@@ -15,7 +15,10 @@ export function useWebSocket(url: string) {
 			dbg("send", { type: msg.type });
 			ws.current.send(JSON.stringify(msg));
 		} else {
-			dbg("send queued (not open)", { type: msg.type, queueLen: queue.current.length + 1 });
+			dbg("send queued (not open)", {
+				type: msg.type,
+				queueLen: queue.current.length + 1,
+			});
 			queue.current.push(msg);
 		}
 	}, []);
@@ -40,7 +43,9 @@ export function useWebSocket(url: string) {
 			socket.onopen = () => {
 				retryCount = 0;
 				setConnected(true);
-				dbg("connected — flushing queue", { queued: queue.current.length });
+				dbg("connected — flushing queue", {
+					queued: queue.current.length,
+				});
 				for (const m of queue.current) socket.send(JSON.stringify(m));
 				queue.current = [];
 			};
@@ -50,9 +55,15 @@ export function useWebSocket(url: string) {
 					const msg = JSON.parse(e.data as string) as ServerMessage;
 					dbg("message received", {
 						type: msg.type,
-						...(msg.type === "patch" ? { keys: Object.keys(msg.data) } : {}),
-						...(msg.type === "state" ? { drivers: msg.data.drivers.length } : {}),
-						...(msg.type === "event" ? { kind: msg.data.kind } : {}),
+						...(msg.type === "patch"
+							? { keys: Object.keys(msg.data) }
+							: {}),
+						...(msg.type === "state"
+							? { drivers: msg.data.drivers.length }
+							: {}),
+						...(msg.type === "event"
+							? { kind: msg.data.kind }
+							: {}),
 					});
 					for (const fn of listeners.current) fn(msg);
 				} catch (err) {
@@ -64,7 +75,11 @@ export function useWebSocket(url: string) {
 				setConnected(false);
 				retryCount++;
 				const delay = Math.min(2000 * retryCount, 10_000);
-				dbg("disconnected — retrying", { code: ev.code, attempt: retryCount, delayMs: delay });
+				dbg("disconnected — retrying", {
+					code: ev.code,
+					attempt: retryCount,
+					delayMs: delay,
+				});
 				setTimeout(connect, delay);
 			};
 

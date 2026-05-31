@@ -17,7 +17,10 @@ export function useReplayPhase(active: boolean): ReplayPhase {
 		if (timerRef.current) clearTimeout(timerRef.current);
 		if (active) {
 			if (phaseRef.current === "idle" || phaseRef.current === "exiting") {
-				dbg("phase transition", { from: phaseRef.current, to: "entering" });
+				dbg("phase transition", {
+					from: phaseRef.current,
+					to: "entering",
+				});
 				setPhase("entering");
 				timerRef.current = setTimeout(() => {
 					dbg("phase transition", { from: "entering", to: "active" });
@@ -29,7 +32,10 @@ export function useReplayPhase(active: boolean): ReplayPhase {
 				phaseRef.current === "active" ||
 				phaseRef.current === "entering"
 			) {
-				dbg("phase transition", { from: phaseRef.current, to: "exiting" });
+				dbg("phase transition", {
+					from: phaseRef.current,
+					to: "exiting",
+				});
 				setPhase("exiting");
 				timerRef.current = setTimeout(() => {
 					dbg("phase transition", { from: "exiting", to: "idle" });
@@ -63,8 +69,12 @@ export function ReplayTransitionCard() {
 			animate={{ opacity: 1 }}
 			exit={{ opacity: 0 }}
 			transition={{ duration: 0.2 }}
-			onAnimationStart={(def) => dbg("ReplayTransitionCard animationStart", { def })}
-			onAnimationComplete={(def) => dbg("ReplayTransitionCard animationComplete", { def })}
+			onAnimationStart={(def) =>
+				dbg("ReplayTransitionCard animationStart", { def })
+			}
+			onAnimationComplete={(def) =>
+				dbg("ReplayTransitionCard animationComplete", { def })
+			}
 		>
 			<motion.div
 				style={{
@@ -80,7 +90,9 @@ export function ReplayTransitionCard() {
 				animate={{ scaleX: 1 }}
 				exit={{ scaleX: 0, transformOrigin: "right center" as const }}
 				transition={{ duration: 0.4, ease: [0.25, 0, 0.4, 1] }}
-				onAnimationComplete={(def) => dbg("top bar animationComplete", { def })}
+				onAnimationComplete={(def) =>
+					dbg("top bar animationComplete", { def })
+				}
 			/>
 			<motion.div
 				style={{
@@ -96,7 +108,9 @@ export function ReplayTransitionCard() {
 				animate={{ scaleX: 1 }}
 				exit={{ scaleX: 0, transformOrigin: "left center" as const }}
 				transition={{ duration: 0.4, ease: [0.25, 0, 0.4, 1] }}
-				onAnimationComplete={(def) => dbg("bottom bar animationComplete", { def })}
+				onAnimationComplete={(def) =>
+					dbg("bottom bar animationComplete", { def })
+				}
 			/>
 			<motion.div
 				style={{
@@ -110,7 +124,9 @@ export function ReplayTransitionCard() {
 				animate={{ opacity: 1, y: 0 }}
 				exit={{ opacity: 0, y: -16 }}
 				transition={{ duration: 0.35, delay: 0.12, ease: "easeOut" }}
-				onAnimationComplete={(def) => dbg("REPLAY text animationComplete", { def })}
+				onAnimationComplete={(def) =>
+					dbg("REPLAY text animationComplete", { def })
+				}
 			/>
 		</motion.div>
 	);
@@ -144,7 +160,9 @@ export function ReplayBug({
 			initial={{ opacity: 0, y: -10 }}
 			animate={visible ? { opacity: 1, y: 0 } : { opacity: 0, y: -10 }}
 			transition={SPRING.snappy}
-			onAnimationComplete={(def) => dbg("ReplayBug animationComplete", { visible, def })}
+			onAnimationComplete={(def) =>
+				dbg("ReplayBug animationComplete", { visible, def })
+			}
 		>
 			<motion.span
 				style={{
@@ -208,7 +226,9 @@ export function LivePiP({ visible }: { visible: boolean }) {
 				visible ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.88 }
 			}
 			transition={SPRING.snappy}
-			onAnimationComplete={(def) => dbg("LivePiP animationComplete", { visible, def })}
+			onAnimationComplete={(def) =>
+				dbg("LivePiP animationComplete", { visible, def })
+			}
 		>
 			<div
 				style={{

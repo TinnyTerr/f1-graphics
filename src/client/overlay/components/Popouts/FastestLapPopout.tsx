@@ -37,7 +37,13 @@ export function FastestLapPopout({
 				}}
 			>
 				{driver && (
-					<div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+					<div
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 7,
+						}}
+					>
 						<div
 							style={{
 								width: 4,
@@ -47,12 +53,20 @@ export function FastestLapPopout({
 								borderRadius: 1,
 							}}
 						/>
-						<span style={{ fontWeight: 700, color: "#fff", fontSize: 13 }}>
+						<span
+							style={{
+								fontWeight: 700,
+								color: "#fff",
+								fontSize: 13,
+							}}
+						>
 							P{driver.position} {driver.code}
 						</span>
 					</div>
 				)}
-				<div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+				<div
+					style={{ display: "flex", alignItems: "baseline", gap: 8 }}
+				>
 					<span
 						style={{
 							fontWeight: 800,
@@ -65,7 +79,13 @@ export function FastestLapPopout({
 						{event.time}
 					</span>
 					{event.prev && (
-						<span style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", letterSpacing: "0.04em" }}>
+						<span
+							style={{
+								fontSize: 10,
+								color: "rgba(255,255,255,0.3)",
+								letterSpacing: "0.04em",
+							}}
+						>
 							prev {event.prev}
 						</span>
 					)}

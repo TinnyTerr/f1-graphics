@@ -60,7 +60,7 @@ export interface Driver {
 	class?: string;
 	classColor?: string;
 	classPosition?: number; // rank within class
-	classGap?: string;      // gap to class leader
+	classGap?: string; // gap to class leader
 	classInterval?: string; // gap to car ahead in same class
 }
 
@@ -210,6 +210,22 @@ export type GraphicAction = { type: "dismiss_notification"; id: string };
 export type DeepPartial<T> = T extends object
 	? { [K in keyof T]?: DeepPartial<T[K]> }
 	: T;
+
+// ── Series branding ──────────────────────────────────────────────────────────
+
+export type Series = "F1" | "F2" | "F3";
+
+export const SERIES_ACCENT: Record<Series, string> = {
+	F1: "#E8002D",
+	F2: "#0067FF",
+	F3: "#C0C0C0",
+};
+
+export const SERIES_LABEL: Record<Series, string> = {
+	F1: "FORMULA 1",
+	F2: "FORMULA 2",
+	F3: "FORMULA 3",
+};
 
 // ── Tower accent colour by track status ──────────────────────────────────────
 

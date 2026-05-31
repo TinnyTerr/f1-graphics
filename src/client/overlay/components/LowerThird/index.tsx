@@ -43,7 +43,7 @@ export function LowerThird({ state }: { state: AppState }) {
 
 	const cards: Driver[] =
 		config.type === "solo" || config.type === "sector"
-			? ([find(config.drivers[0])].filter(Boolean) as Driver[])
+			? ([find(config.drivers[0] ?? "")].filter(Boolean) as Driver[])
 			: config.drivers
 					.map(find)
 					.filter((d): d is Driver => !!d)

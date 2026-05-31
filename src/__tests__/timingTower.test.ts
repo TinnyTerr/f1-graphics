@@ -90,7 +90,10 @@ describe("Sort/filter performance (mid-broadcast budget)", () => {
 	});
 
 	test("filter by class (string match) on 20 drivers is under 2ms", () => {
-		const withClass = drivers20.map((d, i) => ({ ...d, class: i % 2 === 0 ? "GT3" : "GT4" }));
+		const withClass = drivers20.map((d, i) => ({
+			...d,
+			class: i % 2 === 0 ? "GT3" : "GT4",
+		}));
 		const start = performance.now();
 		for (let i = 0; i < 1000; i++) {
 			withClass.filter((d) => d.class === "GT3");
@@ -155,7 +158,9 @@ describe("Deep-merge state patch performance", () => {
 	};
 
 	test("lap counter patch on full state is under 1ms avg", () => {
-		const patch = { session: { lap: 24, totalLaps: 58, name: "BAHRAIN GP" } };
+		const patch = {
+			session: { lap: 24, totalLaps: 58, name: "BAHRAIN GP" },
+		};
 		const start = performance.now();
 		for (let i = 0; i < 1000; i++) {
 			deepMerge(baseState, patch);

@@ -6,7 +6,6 @@ import {
 	SURFACE_DEEP,
 	SURFACE_PANEL,
 	TEXT_DIM,
-	TEXT_MID,
 } from "../../../shared/colours";
 import type {
 	AppState,
@@ -69,7 +68,13 @@ function ClassHeader({
 			>
 				{cls.name}
 			</span>
-			<span style={{ fontSize: 9, color: TEXT_DIM, letterSpacing: "0.06em" }}>
+			<span
+				style={{
+					fontSize: 9,
+					color: TEXT_DIM,
+					letterSpacing: "0.06em",
+				}}
+			>
 				P{overallLeadPos}
 			</span>
 		</div>
@@ -155,14 +160,15 @@ function ScrollDots({ total, current }: { total: number; current: number }) {
 				borderTop: `1px solid ${BORDER_DIM}`,
 			}}
 		>
-			{Array.from({ length: total }).map((_, i) => (
+			{Array.from({ length: total }, (_, i) => i).map((i) => (
 				<div
-					key={i}
+					key={`dot-${i}`}
 					style={{
 						width: i === current ? 14 : 4,
 						height: 3,
 						borderRadius: 2,
-						background: i === current ? "#fff" : "rgba(255,255,255,0.2)",
+						background:
+							i === current ? "#fff" : "rgba(255,255,255,0.2)",
 						transition: "width 0.25s, background 0.25s",
 					}}
 				/>
@@ -246,7 +252,14 @@ export function TimingTower({ state }: { state: AppState }) {
 		return () => {
 			if (timerRef.current) clearInterval(timerRef.current);
 		};
-	}, [scrollEnabled, isPerClass, totalDriversForScroll, pinnedRows, windowSize, scrollInterval]);
+	}, [
+		scrollEnabled,
+		isPerClass,
+		totalDriversForScroll,
+		pinnedRows,
+		windowSize,
+		scrollInterval,
+	]);
 
 	useEffect(() => {
 		if (!scrollEnabled) setLocalPage(forcePage);
@@ -382,9 +395,11 @@ export function TimingTower({ state }: { state: AppState }) {
 			exit="exit"
 			style={{
 				width: TOWER_WIDTH,
-				fontFamily: "'Titillium Web', 'DIN', 'Arial Narrow', Arial, sans-serif",
+				fontFamily:
+					"'Titillium Web', 'DIN', 'Arial Narrow', Arial, sans-serif",
 				borderRadius: 2,
-				boxShadow: "0 16px 48px rgba(0,0,0,0.9), 0 2px 8px rgba(0,0,0,0.6)",
+				boxShadow:
+					"0 16px 48px rgba(0,0,0,0.9), 0 2px 8px rgba(0,0,0,0.6)",
 				background: SURFACE_DEEP,
 				border: `1px solid ${BORDER_DIM}`,
 				overflow: "hidden",
@@ -398,12 +413,17 @@ export function TimingTower({ state }: { state: AppState }) {
 				{mode !== "header" && mode !== "hidden" && (
 					<motion.div
 						key="rows"
-						initial={{ opacity: 0 }}
-						animate={{ opacity: 1 }}
-						exit={{ opacity: 0 }}
-						transition={{ duration: 0.18 }}
+						initial={{ opacity: 0, height: 0 }}
+						animate={{ opacity: 1, height: "auto" }}
+						exit={{ opacity: 0, height: 0 }}
+						transition={{ duration: 0.22, ease: "easeOut" }}
+						style={{ overflow: "hidden" }}
 					>
-						<ColHeader mode={mode} isQual={isQual} perClass={isPerClass} />
+						<ColHeader
+							mode={mode}
+							isQual={isQual}
+							perClass={isPerClass}
+						/>
 
 						{/* Mode banner (mixed only) */}
 						{!isPerClass && (
@@ -420,7 +440,8 @@ export function TimingTower({ state }: { state: AppState }) {
 											alignItems: "center",
 											justifyContent: "flex-end",
 											paddingRight: 9,
-											background: "rgba(255,255,255,0.03)",
+											background:
+												"rgba(255,255,255,0.03)",
 											borderBottom: `1px solid ${BORDER_DIM}`,
 											overflow: "hidden",
 										}}
@@ -460,7 +481,10 @@ export function TimingTower({ state }: { state: AppState }) {
 								>
 									<AnimatePresence>
 										{windowedRest.map((d, i) =>
-											renderMixedRow(d, pinnedDrivers.length + i),
+											renderMixedRow(
+												d,
+												pinnedDrivers.length + i,
+											),
 										)}
 									</AnimatePresence>
 								</div>
@@ -491,46 +515,73 @@ export function TimingTower({ state }: { state: AppState }) {
 												cls: RaceClass;
 												drivers: Driver[];
 											}[]
-										).map(({ cls, drivers: clsDrivers }) => {
-											const limit =
-												cls.driverLimit > 0
-													? cls.driverLimit
-													: clsDrivers.length;
-											const shown = clsDrivers.slice(0, limit);
-											const leadPos = clsDrivers[0]?.position ?? 0;
-											return (
-												<div key={cls.name}>
-													<ClassHeader
-														cls={cls}
-														overallLeadPos={leadPos}
-													/>
-													<AnimatePresence>
-														{shown.map((d, idx) => {
-															const ri = globalRowIdx++;
-															return (
-																<motion.div
-																	key={d.number}
-																	layout
-																	variants={TOWER_VARIANTS.row}
-																	custom={entered ? null : ri}
-																	exit="exit"
-																	transition={{ layout: SPRING.row }}
-																>
-																	<TowerRow
-																		driver={classDisplayDriver(
-																			d,
-																			idx + 1,
-																		)}
-																		mode={mode}
-																		isQual={isQual}
-																	/>
-																</motion.div>
-															);
-														})}
-													</AnimatePresence>
-												</div>
-											);
-										})}
+										).map(
+											({ cls, drivers: clsDrivers }) => {
+												const limit =
+													cls.driverLimit > 0
+														? cls.driverLimit
+														: clsDrivers.length;
+												const shown = clsDrivers.slice(
+													0,
+													limit,
+												);
+												const leadPos =
+													clsDrivers[0]?.position ??
+													0;
+												return (
+													<div key={cls.name}>
+														<ClassHeader
+															cls={cls}
+															overallLeadPos={
+																leadPos
+															}
+														/>
+														<AnimatePresence>
+															{shown.map(
+																(d, idx) => {
+																	const ri =
+																		globalRowIdx++;
+																	return (
+																		<motion.div
+																			key={
+																				d.number
+																			}
+																			layout
+																			variants={
+																				TOWER_VARIANTS.row
+																			}
+																			custom={
+																				entered
+																					? null
+																					: ri
+																			}
+																			exit="exit"
+																			transition={{
+																				layout: SPRING.row,
+																			}}
+																		>
+																			<TowerRow
+																				driver={classDisplayDriver(
+																					d,
+																					idx +
+																						1,
+																				)}
+																				mode={
+																					mode
+																				}
+																				isQual={
+																					isQual
+																				}
+																			/>
+																		</motion.div>
+																	);
+																},
+															)}
+														</AnimatePresence>
+													</div>
+												);
+											},
+										)}
 									</div>
 								);
 							})()}

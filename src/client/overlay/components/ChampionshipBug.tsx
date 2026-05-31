@@ -1,6 +1,12 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
-import { BORDER_DIM, F1_RED, SURFACE_DEEP, TEXT_DIM, TEXT_MID } from "../../shared/colours";
+import {
+	BORDER_DIM,
+	F1_RED,
+	SURFACE_DEEP,
+	TEXT_DIM,
+	TEXT_MID,
+} from "../../shared/colours";
 import type { ChampionshipEntry, ChampionshipState } from "../../shared/types";
 
 const FONT = "'Titillium Web', 'Arial Narrow', Arial, sans-serif";

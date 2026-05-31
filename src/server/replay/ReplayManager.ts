@@ -167,13 +167,15 @@ export class ReplayManager {
 			const aheadCp = schema.cars[aheadIdx]?.checkpoints[common];
 			const behindCp = schema.cars[behindIdx]?.checkpoints[common];
 			if (!aheadCp || !behindCp) return "---";
-			return formatGap(parseReplayTime(behindCp) - parseReplayTime(aheadCp));
+			return formatGap(
+				parseReplayTime(behindCp) - parseReplayTime(aheadCp),
+			);
 		}
 
 		function buildDrivers(): Driver[] {
 			const activeIdxs = schema.cars
 				.map((_, i) => i)
-				.filter((i) => !(statusOverrides[i]?.retired))
+				.filter((i) => !statusOverrides[i]?.retired)
 				.sort((a, b) => {
 					const pa = progress[a];
 					const pb = progress[b];
@@ -186,42 +188,46 @@ export class ReplayManager {
 				.filter((i) => statusOverrides[i]?.retired);
 			const leaderIdx = activeIdxs[0] ?? 0;
 
-			const active = activeIdxs.map((ci, pos) => {
-				const cpIdx = progress[ci]?.cpIdx ?? -1;
-				const gap =
-					ci === leaderIdx
-						? "LEADER"
-						: cpIdx >= 0
-							? gapBetween(ci, leaderIdx)
+			const active = activeIdxs
+				.map((ci, pos) => {
+					const cpIdx = progress[ci]?.cpIdx ?? -1;
+					const gap =
+						ci === leaderIdx
+							? "LEADER"
+							: cpIdx >= 0
+								? gapBetween(ci, leaderIdx)
+								: "---";
+					const interval =
+						pos > 0 && cpIdx >= 0
+							? gapBetween(ci, activeIdxs[pos - 1] ?? 0)
 							: "---";
-				const interval =
-					pos > 0 && cpIdx >= 0
-						? gapBetween(ci, activeIdxs[pos - 1] ?? 0)
-						: "---";
-				const base = initialDrivers[ci];
-				if (!base) return null;
-				return {
-					...base,
-					status: statusOverrides[ci]?.inPit
-						? ("pit_in" as const)
-						: ("racing" as const),
-					position: pos + 1,
-					gap,
-					interval,
-				};
-			}).filter((d): d is NonNullable<typeof d> => d !== null);
+					const base = initialDrivers[ci];
+					if (!base) return null;
+					return {
+						...base,
+						status: statusOverrides[ci]?.inPit
+							? ("pit_in" as const)
+							: ("racing" as const),
+						position: pos + 1,
+						gap,
+						interval,
+					};
+				})
+				.filter((d): d is NonNullable<typeof d> => d !== null);
 
-			const retired = retiredIdxs.map((ci, i) => {
-				const base = initialDrivers[ci];
-				if (!base) return null;
-				return {
-					...base,
-					status: "dnf" as const,
-					position: active.length + i + 1,
-					gap: "DNF",
-					interval: "---",
-				};
-			}).filter((d): d is NonNullable<typeof d> => d !== null);
+			const retired = retiredIdxs
+				.map((ci, i) => {
+					const base = initialDrivers[ci];
+					if (!base) return null;
+					return {
+						...base,
+						status: "dnf" as const,
+						position: active.length + i + 1,
+						gap: "DNF",
+						interval: "---",
+					};
+				})
+				.filter((d): d is NonNullable<typeof d> => d !== null);
 
 			return [...active, ...retired];
 		}
@@ -277,7 +283,12 @@ export class ReplayManager {
 					id: `overlay-${timeMs}`,
 					timeMs,
 					fire: () => {
-						log.debug("Replay event: overlay", { visible, label, subLabel, timeMs });
+						log.debug("Replay event: overlay", {
+							visible,
+							label,
+							subLabel,
+							timeMs,
+						});
 						sm.patch({
 							replay: { active: visible, label, subLabel },
 						});
@@ -289,7 +300,10 @@ export class ReplayManager {
 					id: `state-${timeMs}`,
 					timeMs,
 					fire: () => {
-						log.debug("Replay event: state patch", { keys: Object.keys(patch), timeMs });
+						log.debug("Replay event: state patch", {
+							keys: Object.keys(patch),
+							timeMs,
+						});
 						sm.patch(patch);
 					},
 				});
@@ -298,7 +312,9 @@ export class ReplayManager {
 					(c) => c.code === (ev as { car: string }).car,
 				);
 				if (ci === -1) {
-					log.warn("Replay event: car not found", { car: (ev as { car: string }).car });
+					log.warn("Replay event: car not found", {
+						car: (ev as { car: string }).car,
+					});
 					continue;
 				}
 				if ("retired" in ev) {
@@ -307,7 +323,11 @@ export class ReplayManager {
 						id: `ret-${ci}-${timeMs}`,
 						timeMs,
 						fire: () => {
-							log.debug("Replay event: retired", { car: schema.cars[ci]?.code, retired: r, timeMs });
+							log.debug("Replay event: retired", {
+								car: schema.cars[ci]?.code,
+								retired: r,
+								timeMs,
+							});
 							const so = statusOverrides[ci];
 							if (so) so.retired = r;
 							sm.patch({ drivers: buildDrivers() });
@@ -320,7 +340,11 @@ export class ReplayManager {
 						id: `pit-${ci}-${timeMs}`,
 						timeMs,
 						fire: () => {
-							log.debug("Replay event: pit", { car: schema.cars[ci]?.code, inPit: p, timeMs });
+							log.debug("Replay event: pit", {
+								car: schema.cars[ci]?.code,
+								inPit: p,
+								timeMs,
+							});
 							const so = statusOverrides[ci];
 							if (so) so.inPit = p;
 							sm.patch({ drivers: buildDrivers() });
