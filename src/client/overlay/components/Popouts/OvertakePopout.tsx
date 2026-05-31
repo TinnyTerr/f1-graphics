@@ -1,3 +1,4 @@
+import { BORDER_DIM, F1_RED, SURFACE_DEEP } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
 
 type OvertakeEvent = Extract<GraphicEvent, { kind: "overtake" }>;
@@ -5,13 +6,14 @@ type OvertakeEvent = Extract<GraphicEvent, { kind: "overtake" }>;
 function DriverLine({ driver }: { driver: Driver | undefined }) {
 	if (!driver) return null;
 	return (
-		<div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+		<div style={{ display: "flex", alignItems: "center", gap: 7 }}>
 			<div
 				style={{
-					width: 3,
-					height: 14,
+					width: 4,
+					height: 16,
 					background: driver.teamColour,
 					flexShrink: 0,
+					borderRadius: 1,
 				}}
 			/>
 			<span style={{ fontWeight: 700, color: "#fff", fontSize: 13 }}>
@@ -37,29 +39,38 @@ export function OvertakePopout({
 		<>
 			<div
 				style={{
-					padding: "5px 12px",
-					background: "#E8002D",
-					fontSize: 10,
+					padding: "6px 12px",
+					background: F1_RED,
+					fontSize: 9,
 					fontWeight: 800,
 					color: "#fff",
-					letterSpacing: "0.14em",
+					letterSpacing: "0.22em",
+					textTransform: "uppercase",
 				}}
 			>
 				OVERTAKE
 			</div>
 			<div
 				style={{
-					padding: "8px 12px",
-					background: "rgba(12,12,12,0.97)",
+					padding: "9px 12px",
+					background: SURFACE_DEEP,
 					display: "flex",
 					flexDirection: "column",
-					gap: 4,
+					gap: 5,
+					borderTop: `1px solid ${BORDER_DIM}`,
 				}}
 			>
 				<DriverLine driver={gainer} />
 				{overtaken && <DriverLine driver={overtaken} />}
 				{event.turn && (
-					<div style={{ fontSize: 10, color: "#555", marginTop: 2 }}>
+					<div
+						style={{
+							fontSize: 9,
+							color: "rgba(255,255,255,0.35)",
+							marginTop: 2,
+							letterSpacing: "0.06em",
+						}}
+					>
 						{event.turn}
 					</div>
 				)}

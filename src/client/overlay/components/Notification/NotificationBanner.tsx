@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { SPRING } from "../../../shared/animations";
+import { BORDER_DIM } from "../../../shared/colours";
 import type { RaceControlMessage } from "../../../shared/types";
 import { RC_SOURCE_STYLES } from "../../../shared/types";
 
@@ -8,7 +9,6 @@ export function NotificationBanner({
 }: {
 	messages: RaceControlMessage[];
 }) {
-	// Show most recent high-priority message, or any message
 	const active = [...messages].sort((a, b) => {
 		const pri = { critical: 2, warning: 1, info: 0 };
 		return pri[b.priority] - pri[a.priority] || b.timestamp - a.timestamp;
@@ -19,9 +19,9 @@ export function NotificationBanner({
 			{active && (
 				<motion.div
 					key={active.id}
-					initial={{ opacity: 0, y: -28 }}
+					initial={{ opacity: 0, y: -24 }}
 					animate={{ opacity: 1, y: 0 }}
-					exit={{ opacity: 0, y: -28 }}
+					exit={{ opacity: 0, y: -24 }}
 					transition={SPRING.snappy}
 				>
 					<RCBanner message={active} />
@@ -37,25 +37,27 @@ function RCBanner({ message }: { message: RaceControlMessage }) {
 		<div
 			style={{
 				background: style.bg,
-				border: `1px solid ${style.border}`,
-				borderRadius: 3,
-				padding: "10px 24px",
+				border: `1px solid ${BORDER_DIM}`,
+				borderLeft: `4px solid ${style.border}`,
+				borderRadius: 2,
+				padding: "10px 20px",
 				display: "flex",
 				alignItems: "center",
-				gap: 16,
+				gap: 14,
 				fontFamily: "Titillium Web, Arial, sans-serif",
 				whiteSpace: "nowrap",
-				boxShadow: "0 4px 24px rgba(0,0,60,0.65)",
+				boxShadow: "0 6px 28px rgba(0,0,0,0.75)",
 			}}
 		>
 			<span
 				style={{
-					fontSize: 11,
-					fontWeight: 700,
+					fontSize: 9,
+					fontWeight: 800,
 					color: style.colour,
-					letterSpacing: "0.14em",
-					borderRight: `1px solid ${style.border}`,
-					paddingRight: 16,
+					letterSpacing: "0.22em",
+					textTransform: "uppercase",
+					borderRight: `1px solid rgba(255,255,255,0.1)`,
+					paddingRight: 14,
 					lineHeight: 1,
 				}}
 			>
@@ -63,10 +65,10 @@ function RCBanner({ message }: { message: RaceControlMessage }) {
 			</span>
 			<span
 				style={{
-					fontSize: 15,
+					fontSize: 14,
 					fontWeight: 600,
 					color: "#fff",
-					letterSpacing: "0.05em",
+					letterSpacing: "0.04em",
 				}}
 			>
 				{message.message}

@@ -1,7 +1,10 @@
 import { motion } from "framer-motion";
+import { BORDER_DIM, SURFACE_DEEP } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
 
 type RadioEvent = Extract<GraphicEvent, { kind: "radio" }>;
+
+const RADIO_ORANGE = "#FF8800";
 
 export function RadioBanner({
 	event,
@@ -17,27 +20,37 @@ export function RadioBanner({
 		<>
 			<div
 				style={{
-					padding: "5px 12px",
-					background: "rgba(12,12,12,0.97)",
-					borderBottom: "1px solid rgba(255,165,0,0.25)",
+					padding: "6px 12px",
+					background: SURFACE_DEEP,
+					borderBottom: `1px solid rgba(255,136,0,0.20)`,
 					display: "flex",
 					alignItems: "center",
-					gap: 12,
+					gap: 10,
 				}}
 			>
 				{driver && (
-					<span
-						style={{ fontWeight: 700, color: "#fff", fontSize: 12 }}
-					>
-						{driver.code}
-					</span>
+					<>
+						<div
+							style={{
+								width: 4,
+								height: 16,
+								background: driver.teamColour,
+								flexShrink: 0,
+								borderRadius: 1,
+							}}
+						/>
+						<span style={{ fontWeight: 700, color: "#fff", fontSize: 12 }}>
+							{driver.code}
+						</span>
+					</>
 				)}
 				<span
 					style={{
-						fontWeight: 700,
-						color: "#FF8800",
-						fontSize: 10,
-						letterSpacing: "0.12em",
+						fontWeight: 800,
+						color: RADIO_ORANGE,
+						fontSize: 9,
+						letterSpacing: "0.22em",
+						textTransform: "uppercase",
 						flex: 1,
 						textAlign: "center",
 					}}
@@ -55,7 +68,7 @@ export function RadioBanner({
 							style={{
 								width: 2,
 								height: h,
-								background: "#FF8800",
+								background: RADIO_ORANGE,
 								borderRadius: 1,
 							}}
 						/>
@@ -65,10 +78,12 @@ export function RadioBanner({
 			{event.text && (
 				<div
 					style={{
-						padding: "6px 12px",
-						background: "rgba(12,12,12,0.97)",
+						padding: "7px 12px",
+						background: SURFACE_DEEP,
 						fontSize: 11,
-						color: "#ccc",
+						color: "rgba(255,255,255,0.65)",
+						letterSpacing: "0.02em",
+						borderTop: `1px solid ${BORDER_DIM}`,
 					}}
 				>
 					{event.text}

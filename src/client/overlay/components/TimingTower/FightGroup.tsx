@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
-import { PURPLE } from "../../../shared/colours";
+import { BORDER_DIM, PURPLE, SURFACE_DEEP } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
+import { ROW_HEIGHT } from "./Row";
 
 function FullNameRow({ driver }: { driver: Driver }) {
 	return (
@@ -8,20 +9,22 @@ function FullNameRow({ driver }: { driver: Driver }) {
 			style={{
 				display: "flex",
 				alignItems: "center",
-				height: 34,
-				borderLeft: `4px solid ${driver.teamColour}`,
-				background: "rgba(255,255,255,0.05)",
-				marginBottom: 1,
-				padding: "0 8px 0 0",
+				height: ROW_HEIGHT,
+				borderLeft: `5px solid ${driver.teamColour}`,
+				background: SURFACE_DEEP,
+				borderBottom: `1px solid ${BORDER_DIM}`,
+				paddingRight: 9,
 			}}
 		>
 			<div
 				style={{
-					width: 28,
+					width: 30,
 					textAlign: "center",
 					color: "#fff",
-					fontSize: 13,
-					fontWeight: 700,
+					fontSize: 14,
+					fontWeight: 800,
+					flexShrink: 0,
+					letterSpacing: "-0.03em",
 				}}
 			>
 				{driver.position}
@@ -32,13 +35,11 @@ function FullNameRow({ driver }: { driver: Driver }) {
 					color: "#fff",
 					fontSize: 12,
 					fontWeight: 700,
-					letterSpacing: "0.01em",
+					letterSpacing: "0.02em",
 				}}
 			>
 				{driver.firstName}{" "}
-				<span style={{ fontWeight: 900 }}>
-					{driver.lastName.toUpperCase()}
-				</span>
+				<span style={{ fontWeight: 900 }}>{driver.lastName.toUpperCase()}</span>
 			</div>
 			{driver.isFastestLap && (
 				<div
@@ -46,6 +47,7 @@ function FullNameRow({ driver }: { driver: Driver }) {
 						width: 3,
 						alignSelf: "stretch",
 						background: PURPLE,
+						flexShrink: 0,
 					}}
 				/>
 			)}
@@ -66,16 +68,17 @@ export function FightGroup({
 		const [d1, d2] = drivers as [Driver, Driver];
 		return (
 			<div>
-				{/* FIGHT label above */}
+				{/* Fight label */}
 				<div
 					style={{
-						padding: "3px 8px",
-						background: "rgba(255,200,0,0.08)",
-						borderTop: "1px solid rgba(255,200,0,0.25)",
+						padding: "4px 10px",
+						background: "rgba(255,200,0,0.07)",
+						borderTop: `1px solid rgba(255,200,0,0.22)`,
+						borderBottom: `1px solid rgba(255,200,0,0.12)`,
 						fontSize: 8,
-						fontWeight: 700,
+						fontWeight: 800,
 						color: "#FFD700",
-						letterSpacing: "0.18em",
+						letterSpacing: "0.22em",
 						textTransform: "uppercase",
 						textAlign: "center",
 					}}
@@ -86,33 +89,28 @@ export function FightGroup({
 				{/* Fight block */}
 				<div
 					style={{
-						background: "rgba(255,200,0,0.04)",
-						borderLeft: "2px solid rgba(255,200,0,0.25)",
-						paddingLeft: 2,
+						background: "rgba(255,200,0,0.03)",
+						borderLeft: "3px solid rgba(255,200,0,0.20)",
 					}}
 				>
 					<FullNameRow driver={d1} />
 
-					{/* Gap display — 2 rows of space */}
+					{/* Gap display */}
 					<div
 						style={{
-							height: 69,
-							background: "rgba(0,0,0,0.5)",
+							height: ROW_HEIGHT * 2,
+							background: "rgba(0,0,0,0.55)",
 							display: "flex",
 							alignItems: "center",
 							justifyContent: "center",
-							marginBottom: 1,
+							borderBottom: `1px solid ${BORDER_DIM}`,
 						}}
 					>
 						<motion.span
-							animate={{ opacity: [1, 0.55, 1] }}
-							transition={{
-								duration: 0.4,
-								repeat: Infinity,
-								ease: "easeInOut",
-							}}
+							animate={{ opacity: [1, 0.5, 1] }}
+							transition={{ duration: 0.5, repeat: Infinity, ease: "easeInOut" }}
 							style={{
-								fontSize: 34,
+								fontSize: 36,
 								fontWeight: 800,
 								color: "#fff",
 								letterSpacing: "0.02em",
@@ -124,24 +122,24 @@ export function FightGroup({
 					</div>
 
 					<FullNameRow driver={d2} />
-
 				</div>
 			</div>
 		);
 	}
 
-	// 3-4 drivers: show fight header + highlighted rows
+	// 3-4 drivers: fight header + highlighted rows
 	return (
 		<div>
 			<div
 				style={{
-					padding: "3px 8px",
-					background: "rgba(255,200,0,0.08)",
-					borderTop: "1px solid rgba(255,200,0,0.25)",
+					padding: "4px 10px",
+					background: "rgba(255,200,0,0.07)",
+					borderTop: `1px solid rgba(255,200,0,0.22)`,
+					borderBottom: `1px solid rgba(255,200,0,0.12)`,
 					fontSize: 8,
-					fontWeight: 700,
+					fontWeight: 800,
 					color: "#FFD700",
-					letterSpacing: "0.18em",
+					letterSpacing: "0.22em",
 					textTransform: "uppercase",
 					textAlign: "center",
 				}}
@@ -154,22 +152,23 @@ export function FightGroup({
 					style={{
 						display: "flex",
 						alignItems: "center",
-						height: 34,
-						background: "rgba(255,200,0,0.06)",
-						borderLeft: `4px solid ${d.teamColour}`,
-						outline: "1px solid rgba(255,200,0,0.18)",
+						height: ROW_HEIGHT,
+						background: "rgba(255,200,0,0.05)",
+						borderLeft: `5px solid ${d.teamColour}`,
+						outline: "1px solid rgba(255,200,0,0.15)",
 						outlineOffset: -1,
-						marginBottom: 1,
-						padding: "0 8px 0 0",
+						borderBottom: `1px solid ${BORDER_DIM}`,
+						paddingRight: 9,
 					}}
 				>
 					<div
 						style={{
-							width: 28,
+							width: 30,
 							textAlign: "center",
 							color: "#fff",
-							fontSize: 13,
-							fontWeight: 700,
+							fontSize: 14,
+							fontWeight: 800,
+							letterSpacing: "-0.03em",
 						}}
 					>
 						{d.position}
@@ -178,8 +177,9 @@ export function FightGroup({
 						style={{
 							flex: 1,
 							color: "#fff",
-							fontSize: 12,
+							fontSize: 13,
 							fontWeight: 700,
+							letterSpacing: "0.05em",
 						}}
 					>
 						{d.code}
@@ -187,8 +187,9 @@ export function FightGroup({
 					<div
 						style={{
 							fontSize: 11,
-							color: "#bbb",
+							color: "rgba(255,255,255,0.7)",
 							fontVariantNumeric: "tabular-nums",
+							letterSpacing: "0.02em",
 						}}
 					>
 						{d.interval}

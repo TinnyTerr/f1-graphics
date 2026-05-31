@@ -1,11 +1,9 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
+import { BORDER_DIM, F1_RED, SURFACE_DEEP, TEXT_DIM, TEXT_MID } from "../../shared/colours";
 import type { ChampionshipEntry, ChampionshipState } from "../../shared/types";
 
-const F1_WIDE = "'F1Wide', 'F1TV', 'Titillium Web', 'Arial Narrow', Arial, sans-serif";
-const F1_FONT = "'F1TV', 'Titillium Web', 'Arial Narrow', Arial, sans-serif";
-const F1_MONO = "'F1TVMono', 'F1TV', 'Titillium Web', monospace";
-
+const FONT = "'Titillium Web', 'Arial Narrow', Arial, sans-serif";
 const AUTO_ROTATE_MS = 9000;
 
 function StandingsRow({
@@ -18,39 +16,40 @@ function StandingsRow({
 	leader: number;
 }) {
 	const gap = leader - entry.points;
+	const isLead = pos === 1;
 	return (
 		<div
 			style={{
 				display: "flex",
 				alignItems: "center",
-				height: 26,
-				gap: 0,
-				background: pos === 1 ? "rgba(255,255,255,0.06)" : "transparent",
+				height: 28,
+				background: isLead ? "rgba(255,255,255,0.05)" : "transparent",
+				borderBottom: `1px solid ${BORDER_DIM}`,
 			}}
 		>
 			{/* Position */}
 			<div
 				style={{
-					width: 22,
+					width: 24,
 					textAlign: "center",
-					fontFamily: F1_FONT,
+					fontFamily: FONT,
 					fontSize: 10,
-					fontWeight: pos === 1 ? 700 : 400,
-					color: pos === 1 ? "#fff" : "rgba(255,255,255,0.5)",
+					fontWeight: isLead ? 800 : 400,
+					color: isLead ? "#fff" : TEXT_DIM,
 					flexShrink: 0,
 				}}
 			>
 				{pos}
 			</div>
 
-			{/* Team color dot */}
+			{/* Team color strip */}
 			<div
 				style={{
 					width: 3,
 					alignSelf: "stretch",
 					background: entry.colour,
 					flexShrink: 0,
-					marginRight: 7,
+					marginRight: 8,
 				}}
 			/>
 
@@ -58,10 +57,10 @@ function StandingsRow({
 			<div
 				style={{
 					flex: 1,
-					fontFamily: F1_FONT,
+					fontFamily: FONT,
 					fontSize: 11,
-					fontWeight: pos === 1 ? 700 : 400,
-					color: pos === 1 ? "#fff" : "rgba(255,255,255,0.7)",
+					fontWeight: isLead ? 700 : 400,
+					color: isLead ? "#fff" : TEXT_MID,
 					letterSpacing: "0.03em",
 					whiteSpace: "nowrap",
 					overflow: "hidden",
@@ -75,18 +74,19 @@ function StandingsRow({
 			{/* Points */}
 			<div
 				style={{
-					fontFamily: F1_MONO,
+					fontFamily: FONT,
 					fontSize: 11,
-					fontWeight: pos === 1 ? 700 : 400,
-					color: pos === 1 ? "#fff" : "rgba(255,255,255,0.55)",
+					fontWeight: isLead ? 700 : 400,
+					color: isLead ? "#fff" : TEXT_MID,
 					fontVariantNumeric: "tabular-nums",
 					flexShrink: 0,
-					paddingRight: 8,
+					paddingRight: 10,
 					minWidth: 36,
 					textAlign: "right",
+					letterSpacing: "0.02em",
 				}}
 			>
-				{pos === 1 ? entry.points : `-${gap}`}
+				{isLead ? entry.points : `-${gap}`}
 			</div>
 		</div>
 	);
@@ -101,7 +101,6 @@ export function ChampionshipBug({
 }) {
 	const [displayMode, setDisplayMode] = useState(mode);
 
-	// Auto-rotate between WDC and WCC if both have data
 	useEffect(() => {
 		const hasWdc = championship.wdc.length > 0;
 		const hasWcc = championship.wcc.length > 0;
@@ -113,11 +112,16 @@ export function ChampionshipBug({
 		return () => clearInterval(t);
 	}, [championship.wdc.length, championship.wcc.length]);
 
-	// Sync with prop if changed externally
-	useEffect(() => { setDisplayMode(mode); }, [mode]);
+	useEffect(() => {
+		setDisplayMode(mode);
+	}, [mode]);
 
-	const data: ChampionshipEntry[] = displayMode === "wdc" ? championship.wdc : championship.wcc;
-	const title = displayMode === "wdc" ? "DRIVERS' CHAMPIONSHIP" : "CONSTRUCTORS' CHAMPIONSHIP";
+	const data: ChampionshipEntry[] =
+		displayMode === "wdc" ? championship.wdc : championship.wcc;
+	const title =
+		displayMode === "wdc"
+			? "DRIVERS' CHAMPIONSHIP"
+			: "CONSTRUCTORS' CHAMPIONSHIP";
 	const top5 = data.slice(0, 5);
 	const leader = top5[0]?.points ?? 0;
 
@@ -127,18 +131,18 @@ export function ChampionshipBug({
 		<div
 			style={{
 				width: 340,
-				background: "rgba(13,13,20,0.96)",
-				border: "1px solid rgba(255,255,255,0.07)",
-				boxShadow: "0 -4px 24px rgba(0,0,0,0.7)",
+				background: SURFACE_DEEP,
+				border: `1px solid ${BORDER_DIM}`,
+				boxShadow: "0 -4px 24px rgba(0,0,0,0.75)",
 				overflow: "hidden",
-				fontFamily: F1_FONT,
+				fontFamily: FONT,
 			}}
 		>
 			{/* Header bar */}
 			<div
 				style={{
-					padding: "5px 8px",
-					background: "rgba(232,0,45,0.85)",
+					padding: "6px 10px",
+					background: F1_RED,
 					display: "flex",
 					alignItems: "center",
 					justifyContent: "space-between",
@@ -147,22 +151,23 @@ export function ChampionshipBug({
 			>
 				<span
 					style={{
-						fontFamily: F1_WIDE,
+						fontFamily: FONT,
 						fontSize: 8,
-						fontWeight: 700,
+						fontWeight: 800,
 						color: "#fff",
-						letterSpacing: "0.18em",
+						letterSpacing: "0.22em",
+						textTransform: "uppercase",
 					}}
 				>
 					{title}
 				</span>
 				{/* Mode toggle dots */}
 				<div style={{ display: "flex", gap: 3 }}>
-					{["wdc", "wcc"].map((m) => (
+					{(["wdc", "wcc"] as const).map((m) => (
 						<div
 							key={m}
 							style={{
-								width: displayMode === m ? 10 : 4,
+								width: displayMode === m ? 12 : 4,
 								height: 3,
 								borderRadius: 2,
 								background: "rgba(255,255,255,0.8)",
@@ -177,13 +182,18 @@ export function ChampionshipBug({
 			<AnimatePresence mode="wait">
 				<motion.div
 					key={displayMode}
-					initial={{ opacity: 0, x: 20 }}
+					initial={{ opacity: 0, x: 18 }}
 					animate={{ opacity: 1, x: 0 }}
-					exit={{ opacity: 0, x: -20 }}
-					transition={{ duration: 0.25, ease: "easeOut" }}
+					exit={{ opacity: 0, x: -18 }}
+					transition={{ duration: 0.22, ease: "easeOut" }}
 				>
 					{top5.map((entry, i) => (
-						<StandingsRow key={entry.name} entry={entry} pos={i + 1} leader={leader} />
+						<StandingsRow
+							key={entry.name}
+							entry={entry}
+							pos={i + 1}
+							leader={leader}
+						/>
 					))}
 				</motion.div>
 			</AnimatePresence>

@@ -1,12 +1,19 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { SPRING } from "../../../shared/animations";
-import { PURPLE, TYRE_COLOUR, TYRE_LABEL } from "../../../shared/colours";
+import {
+	BORDER_DIM,
+	PURPLE,
+	SURFACE_DEEP,
+	TYRE_COLOUR,
+	TYRE_LABEL,
+} from "../../../shared/colours";
 import type { Driver, TowerMode } from "../../../shared/types";
 import { MiniSectorBars } from "./MiniSectorBars";
 import { PenaltyBadge } from "./PenaltyBadge";
 
-const ROW_HEIGHT = 34;
+export const ROW_HEIGHT = 36;
+const FASTEST_BG = "rgba(30,0,50,0.97)";
 
 function getInfoValue(
 	driver: Driver,
@@ -19,15 +26,15 @@ function getInfoValue(
 		driver.status === "dns"
 	) {
 		return (
-			<span style={{ color: "#666" }}>{driver.status.toUpperCase()}</span>
+			<span style={{ color: "rgba(255,255,255,0.3)", letterSpacing: "0.04em" }}>
+				{driver.status.toUpperCase()}
+			</span>
 		);
 	}
 	if (driver.status === "pit_in" || driver.status === "pit_out") {
 		if (mode !== "tyres") {
 			return (
-				<span
-					style={{ fontWeight: 700, fontSize: 10, color: "#FFD700" }}
-				>
+				<span style={{ fontWeight: 800, fontSize: 10, color: "#FFD700", letterSpacing: "0.06em" }}>
 					PIT
 				</span>
 			);
@@ -44,35 +51,20 @@ function getInfoValue(
 		case "tyres": {
 			if (!driver.tyre)
 				return driver.status === "pit_in" ? (
-					<span
-						style={{
-							color: "#FFD700",
-							fontWeight: 700,
-							fontSize: 10,
-						}}
-					>
-						PIT
-					</span>
+					<span style={{ color: "#FFD700", fontWeight: 800, fontSize: 10 }}>PIT</span>
 				) : (
-					"---"
+					"—"
 				);
 			const col = TYRE_COLOUR[driver.tyre] ?? "#888";
 			return (
-				<span
-					style={{
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "flex-end",
-						gap: 3,
-					}}
-				>
-					<span style={{ color: col, fontWeight: 700, fontSize: 10 }}>
+				<span style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4 }}>
+					<span style={{ color: col, fontWeight: 800, fontSize: 10 }}>
 						{TYRE_LABEL[driver.tyre]}
 					</span>
 					{!driver.tyreIsNew && (
-						<span style={{ color: "#555", fontSize: 9 }}>U</span>
+						<span style={{ color: "rgba(255,255,255,0.28)", fontSize: 9 }}>U</span>
 					)}
-					<span style={{ color: "#888", fontSize: 9 }}>
+					<span style={{ color: "rgba(255,255,255,0.45)", fontSize: 9 }}>
 						+{driver.tyreAge}L
 					</span>
 				</span>
@@ -80,22 +72,15 @@ function getInfoValue(
 		}
 		case "positions": {
 			const pg = driver.positionChange ?? 0;
-			if (pg === 0) return <span style={{ color: "#666" }}>—</span>;
+			if (pg === 0) return <span style={{ color: "rgba(255,255,255,0.28)" }}>—</span>;
 			return (
-				<span
-					style={{
-						color: pg > 0 ? "#00C853" : "#FF3B30",
-						fontWeight: 700,
-					}}
-				>
+				<span style={{ color: pg > 0 ? "#00C853" : "#FF3B30", fontWeight: 800 }}>
 					{pg > 0 ? `+${pg}` : `${pg}`}
 				</span>
 			);
 		}
 		case "pitStops":
-			return (
-				<span style={{ color: "#bbb" }}>{driver.pitStops ?? 0}</span>
-			);
+			return <span style={{ color: "rgba(255,255,255,0.6)" }}>{driver.pitStops ?? 0}</span>;
 		case "names":
 		case "hidden":
 		case "header":
@@ -120,7 +105,7 @@ export function TowerRow({
 	useEffect(() => {
 		if (prevPosRef.current !== driver.position) {
 			setFlashDir(driver.position < prevPosRef.current ? "up" : "down");
-			const t = setTimeout(() => setFlashDir(null), 600);
+			const t = setTimeout(() => setFlashDir(null), 700);
 			prevPosRef.current = driver.position;
 			return () => clearTimeout(t);
 		}
@@ -134,30 +119,33 @@ export function TowerRow({
 	const isFastest = driver.isFastestLap;
 	const isFullName = mode === "names";
 	const showTyreBadge = !isFullName && mode !== "tyres" && !!driver.tyre;
+	const faded = isDnf || isOut;
 
-	const flashBg =
+	const flashOverlay =
 		flashDir === "up"
-			? "rgba(0,180,60,0.18)"
+			? "rgba(0,200,80,0.14)"
 			: flashDir === "down"
-				? "rgba(200,0,0,0.18)"
+				? "rgba(220,0,0,0.14)"
 				: null;
 
 	const rowBg = isFastest
-		? "rgba(80,0,120,0.88)"
-		: isDnf || isOut
-			? "rgba(15,15,15,0.6)"
-			: (flashBg ?? "rgba(13,13,13,0.90)");
+		? FASTEST_BG
+		: faded
+			? "rgba(10,10,14,0.70)"
+			: SURFACE_DEEP;
 
 	const infoValue = getInfoValue(driver, mode, isQual);
 
 	const valueColour =
 		isFastest && isQual
 			? PURPLE
-			: isDnf
-				? "#555"
+			: faded
+				? "rgba(255,255,255,0.28)"
 				: driver.gap === "LEADER" && mode === "gap"
 					? "#fff"
-					: "#bbb";
+					: "rgba(255,255,255,0.7)";
+
+	const teamCol = faded ? "rgba(255,255,255,0.2)" : driver.teamColour;
 
 	return (
 		<div style={{ position: "relative" }}>
@@ -170,24 +158,37 @@ export function TowerRow({
 					alignItems: "center",
 					height: ROW_HEIGHT,
 					background: rowBg,
-					borderLeft: `4px solid ${isDnf || isOut ? "#444" : driver.teamColour}`,
-					marginBottom: 1,
-					opacity: isDnf || isOut ? 0.55 : 1,
-					transition: "background 0.25s ease",
+					borderLeft: `5px solid ${teamCol}`,
+					borderBottom: `1px solid ${BORDER_DIM}`,
+					opacity: faded ? 0.6 : 1,
 					overflow: "hidden",
 					flexShrink: 0,
+					position: "relative",
 				}}
 			>
-				{/* Fastest lap right pip */}
+				{/* Flash overlay */}
+				{flashOverlay && (
+					<div
+						style={{
+							position: "absolute",
+							inset: 0,
+							background: flashOverlay,
+							pointerEvents: "none",
+						}}
+					/>
+				)}
+
+				{/* Fastest lap left glow strip (inner) */}
 				{isFastest && (
 					<div
 						style={{
-							width: 3,
-							alignSelf: "stretch",
-							background: PURPLE,
-							flexShrink: 0,
-							order: -1,
-							marginRight: -3,
+							position: "absolute",
+							left: 0,
+							top: 0,
+							bottom: 0,
+							width: 40,
+							background: `linear-gradient(to right, ${PURPLE}28, transparent)`,
+							pointerEvents: "none",
 						}}
 					/>
 				)}
@@ -195,13 +196,13 @@ export function TowerRow({
 				{/* Position */}
 				<div
 					style={{
-						width: 28,
+						width: 30,
 						textAlign: "center",
-						color: isDnf || isOut ? "#666" : "#fff",
-						fontSize: 13,
-						fontWeight: 700,
+						color: faded ? "rgba(255,255,255,0.3)" : "#fff",
+						fontSize: 14,
+						fontWeight: 800,
 						flexShrink: 0,
-						letterSpacing: "-0.02em",
+						letterSpacing: "-0.03em",
 					}}
 				>
 					{driver.position}
@@ -210,11 +211,11 @@ export function TowerRow({
 				{/* Driver code or full name */}
 				<div
 					style={{
-						width: isFullName ? 100 : 50,
-						color: isDnf || isOut ? "#777" : "#fff",
-						fontSize: isFullName ? 11 : 12,
+						width: isFullName ? 106 : 52,
+						color: faded ? "rgba(255,255,255,0.4)" : isFastest ? PURPLE : "#fff",
+						fontSize: isFullName ? 11 : 13,
 						fontWeight: 700,
-						letterSpacing: isFullName ? "0.01em" : "0.04em",
+						letterSpacing: isFullName ? "0.01em" : "0.05em",
 						flexShrink: 0,
 						overflow: "hidden",
 						whiteSpace: "nowrap",
@@ -224,7 +225,12 @@ export function TowerRow({
 					{isFullName ? driver.lastName.toUpperCase() : driver.code}
 				</div>
 
-				{/* Info value — crossfades on mode change */}
+				{/* Sector bars */}
+				{!isFullName && driver.sectors && driver.sectors.length > 0 && (
+					<MiniSectorBars sectors={driver.sectors} />
+				)}
+
+				{/* Info value */}
 				{!isFullName && (
 					<AnimatePresence mode="wait" initial={false}>
 						<motion.div
@@ -238,18 +244,13 @@ export function TowerRow({
 								color: valueColour,
 								fontSize: 11,
 								fontWeight:
-									driver.gap === "LEADER" || isQual
-										? 600
-										: 400,
+									driver.gap === "LEADER" || isQual ? 700 : 400,
 								textAlign: "right",
-								paddingRight: showTyreBadge
-									? 2
-									: isFastest
-										? 4
-										: 8,
+								paddingRight: showTyreBadge ? 2 : isFastest ? 5 : 9,
 								whiteSpace: "nowrap",
 								overflow: "hidden",
 								fontVariantNumeric: "tabular-nums",
+								letterSpacing: "0.02em",
 							}}
 						>
 							{infoValue}
@@ -257,7 +258,7 @@ export function TowerRow({
 					</AnimatePresence>
 				)}
 
-				{/* Permanent tyre compound badge */}
+				{/* Permanent tyre badge */}
 				{showTyreBadge && (
 					<span
 						style={{
@@ -266,7 +267,7 @@ export function TowerRow({
 							justifyContent: "center",
 							flexShrink: 0,
 							width: 18,
-							paddingRight: isFastest ? 0 : 4,
+							paddingRight: isFastest ? 0 : 5,
 						}}
 					>
 						<span
