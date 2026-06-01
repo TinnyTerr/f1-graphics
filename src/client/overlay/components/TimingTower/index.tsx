@@ -15,10 +15,11 @@ import type {
 } from "../../../shared/types";
 import { TRACK_STATUS_ACCENT } from "../../../shared/types";
 import { FightGroup } from "./FightGroup";
-import { ROW_HEIGHT, TowerRow } from "./Row";
+import { MiniTowerRow, ROW_HEIGHT, TowerRow } from "./Row";
 import { SessionHeader } from "./SessionHeader";
 
 const TOWER_WIDTH = 270;
+const MINI_TOWER_WIDTH = 135;
 
 const MODE_BANNER: Partial<Record<TowerMode, string>> = {
 	tyres: "TYRE",
@@ -344,6 +345,20 @@ export function TimingTower({ state }: { state: AppState }) {
 	const renderedFights = new Set<string>();
 
 	function renderMixedRow(driver: Driver, rowIndex: number) {
+		if (isMini) {
+			return (
+				<motion.div
+					key={driver.number}
+					layout
+					variants={TOWER_VARIANTS.row}
+					custom={entered ? null : rowIndex}
+					exit="exit"
+					transition={{ layout: SPRING.row }}
+				>
+					<MiniTowerRow driver={driver} />
+				</motion.div>
+			);
+		}
 		const fightId = driver.inFight;
 		if (
 			fightId &&
@@ -386,6 +401,9 @@ export function TimingTower({ state }: { state: AppState }) {
 		);
 	}
 
+	const isMini = mode === "mini";
+	const towerWidth = isMini ? MINI_TOWER_WIDTH : TOWER_WIDTH;
+
 	return (
 		<motion.div
 			layout
@@ -394,7 +412,7 @@ export function TimingTower({ state }: { state: AppState }) {
 			animate="visible"
 			exit="exit"
 			style={{
-				width: TOWER_WIDTH,
+				width: towerWidth,
 				fontFamily:
 					"'Titillium Web', 'DIN', 'Arial Narrow', Arial, sans-serif",
 				borderRadius: 2,
@@ -419,18 +437,20 @@ export function TimingTower({ state }: { state: AppState }) {
 						transition={{ duration: 0.22, ease: "easeOut" }}
 						style={{ overflow: "hidden" }}
 					>
-						<ColHeader
-							mode={mode}
-							isQual={isQual}
-							perClass={isPerClass}
-						/>
+						{!isMini && (
+							<ColHeader
+								mode={mode}
+								isQual={isQual}
+								perClass={isPerClass}
+							/>
+						)}
 
 						{/* Mode banner (mixed only) */}
 						{!isPerClass && (
 							<AnimatePresence>
 								{MODE_BANNER[mode] && (
 									<motion.div
-										key={mode}
+										key="banner"
 										initial={{ opacity: 0, height: 0 }}
 										animate={{ opacity: 1, height: 20 }}
 										exit={{ opacity: 0, height: 0 }}
@@ -446,17 +466,24 @@ export function TimingTower({ state }: { state: AppState }) {
 											overflow: "hidden",
 										}}
 									>
-										<span
-											style={{
-												fontSize: 8,
-												fontWeight: 800,
-												color: accent,
-												letterSpacing: "0.22em",
-												textTransform: "uppercase",
-											}}
-										>
-											{MODE_BANNER[mode]}
-										</span>
+										<AnimatePresence mode="wait">
+											<motion.span
+												key={mode}
+												initial={{ opacity: 0 }}
+												animate={{ opacity: 1 }}
+												exit={{ opacity: 0 }}
+												transition={{ duration: 0.15 }}
+												style={{
+													fontSize: 8,
+													fontWeight: 800,
+													color: accent,
+													letterSpacing: "0.22em",
+													textTransform: "uppercase",
+												}}
+											>
+												{MODE_BANNER[mode]}
+											</motion.span>
+										</AnimatePresence>
 									</motion.div>
 								)}
 							</AnimatePresence>

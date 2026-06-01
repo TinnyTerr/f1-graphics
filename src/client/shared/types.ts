@@ -147,6 +147,7 @@ export type TowerMode =
 	| "positions"
 	| "pitStops"
 	| "names"
+	| "mini"
 	| "header"
 	| "hidden";
 

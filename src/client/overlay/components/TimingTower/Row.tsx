@@ -9,7 +9,6 @@ import {
 	TYRE_LABEL,
 } from "../../../shared/colours";
 import type { Driver, TowerMode } from "../../../shared/types";
-import { MiniSectorBars } from "./MiniSectorBars";
 import { PenaltyBadge } from "./PenaltyBadge";
 
 export const ROW_HEIGHT = 36;
@@ -130,6 +129,7 @@ function getInfoValue(
 				</span>
 			);
 		case "names":
+		case "mini":
 		case "hidden":
 		case "header":
 			return null;
@@ -277,10 +277,8 @@ export function TowerRow({
 					{isFullName ? driver.lastName.toUpperCase() : driver.code}
 				</div>
 
-				{/* Sector bars */}
-				{!isFullName && driver.sectors && driver.sectors.length > 0 && (
-					<MiniSectorBars sectors={driver.sectors} />
-				)}
+				{/* Spacer so fastest lap strip stays right-aligned in names mode */}
+				{isFullName && <div style={{ flex: 1 }} />}
 
 				{/* Info value */}
 				{!isFullName && (
@@ -359,6 +357,55 @@ export function TowerRow({
 				.map((p) => (
 					<PenaltyBadge key={p.type} penalty={p} />
 				))}
+		</div>
+	);
+}
+
+export function MiniTowerRow({ driver }: { driver: Driver }) {
+	const isDnf =
+		driver.status === "dnf" ||
+		driver.status === "dsq" ||
+		driver.status === "dns";
+	const isOut = driver.status === "out";
+	const faded = isDnf || isOut;
+	const teamCol = faded ? "rgba(255,255,255,0.2)" : driver.teamColour;
+
+	return (
+		<div
+			style={{
+				display: "flex",
+				alignItems: "center",
+				height: ROW_HEIGHT,
+				background: SURFACE_DEEP,
+				borderLeft: `5px solid ${teamCol}`,
+				borderBottom: `1px solid ${BORDER_DIM}`,
+				opacity: faded ? 0.6 : 1,
+				flexShrink: 0,
+			}}
+		>
+			<div
+				style={{
+					width: 30,
+					textAlign: "center",
+					color: faded ? "rgba(255,255,255,0.3)" : "#fff",
+					fontSize: 14,
+					fontWeight: 800,
+					flexShrink: 0,
+					letterSpacing: "-0.03em",
+				}}
+			>
+				{driver.position}
+			</div>
+			<div
+				style={{
+					color: faded ? "rgba(255,255,255,0.4)" : "#fff",
+					fontSize: 13,
+					fontWeight: 700,
+					letterSpacing: "0.05em",
+				}}
+			>
+				{driver.code}
+			</div>
 		</div>
 	);
 }
