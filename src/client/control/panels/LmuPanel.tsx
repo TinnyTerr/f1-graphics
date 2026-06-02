@@ -66,13 +66,13 @@ interface LmuOverlayState {
 		redFlag: boolean;
 		safetyCar: boolean;
 		yellowFlag: boolean;
-	};
+	} | null;
 	uiFlagStatus: {
 		checkered: boolean;
 		green: boolean;
 		red: boolean;
 		yellow: boolean;
-	};
+	} | null;
 	raceControlMessage: string;
 	selectedClassFilter: string;
 	visibleClasses: string[];
@@ -143,10 +143,11 @@ function sessionType(lmuSession: string): AppState["session"]["type"] {
 function overlayStateToTrackStatus(overlay: LmuOverlayState): TrackStatus {
 	const p = overlay.primaryOverlays;
 	const u = overlay.uiFlagStatus;
-	if (p.redFlag || u.red) return "red";
-	if (p.safetyCar) return "safety_car";
-	if (p.fullCourseYellow || p.yellowFlag || u.yellow) return "yellow";
-	if (p.checkeredFlag || u.checkered) return "chequered";
+	if (!p && !u) return "green";
+	if (p?.redFlag || u?.red) return "red";
+	if (p?.safetyCar) return "safety_car";
+	if (p?.fullCourseYellow || p?.yellowFlag || u?.yellow) return "yellow";
+	if (p?.checkeredFlag || u?.checkered) return "chequered";
 	return "green";
 }
 
@@ -292,9 +293,9 @@ interface RecordingDriverInfo {
 interface RecordingState {
 	sessionName: string;
 	driverInfo: Map<number, RecordingDriverInfo>;
-	lastLaps: Map<number, number>;
-	cumulativeTimes: Map<number, number>;
 	driverCheckpoints: Map<number, string[]>;
+	startEventTime: number;
+	lastCheckpointEventTime: number;
 }
 
 // ── Log ────────────────────────────────────────────────────────────────────────
@@ -435,6 +436,8 @@ export function LmuPanel({
 		null,
 	);
 	const [sessionInfo, setSessionInfo] = useState<LmuSessionInfo | null>(null);
+	const sessionInfoRef = useRef<LmuSessionInfo | null>(null);
+	sessionInfoRef.current = sessionInfo;
 	const [driverCount, setDriverCount] = useState(0);
 
 	// Proxy options
@@ -609,9 +612,13 @@ export function LmuPanel({
 						break;
 					}
 
-					// ── Recording: track lap completions (runs before rate limits) ──
+					// ── Recording: time-based checkpoints using timeBehindLeader ──
 					if (isRecordingRef.current && recordingRef.current) {
 						const rec = recordingRef.current;
+						const currentEventTime =
+							sessionInfoRef.current?.currentEventTime ?? -1;
+
+						// Register new drivers
 						for (const b of bodies) {
 							if (!b.driverName?.trim()) continue;
 							if (!rec.driverInfo.has(b.slotID)) {
@@ -639,33 +646,44 @@ export function LmuPanel({
 										? classColor(b.carClass, b.fullTeamName)
 										: undefined,
 								});
-								rec.lastLaps.set(b.slotID, -1);
-								rec.cumulativeTimes.set(b.slotID, 0);
 								rec.driverCheckpoints.set(b.slotID, []);
 							}
-							const lastLaps = rec.lastLaps.get(b.slotID) ?? -1;
-							if (
-								b.lapsCompleted > lastLaps &&
-								lastLaps >= 0 &&
-								b.lastLapTime > 0
-							) {
-								const prev =
-									rec.cumulativeTimes.get(b.slotID) ?? 0;
-								const cumulative = prev + b.lastLapTime;
-								rec.cumulativeTimes.set(b.slotID, cumulative);
+						}
+
+						// Record a checkpoint every 10 game-seconds
+						const CHECKPOINT_INTERVAL = 10;
+						const elapsed =
+							currentEventTime >= 0
+								? currentEventTime - rec.startEventTime
+								: -1;
+						if (
+							elapsed >= 0 &&
+							currentEventTime - rec.lastCheckpointEventTime >=
+								CHECKPOINT_INTERVAL
+						) {
+							rec.lastCheckpointEventTime = currentEventTime;
+							for (const b of bodies) {
+								if (!b.driverName?.trim()) continue;
+								const cpTime =
+									elapsed + (b.timeBehindLeader ?? 0);
 								rec.driverCheckpoints
 									.get(b.slotID)
-									?.push(formatCheckpointTime(cumulative));
+									?.push(formatCheckpointTime(cpTime));
 							}
-							rec.lastLaps.set(b.slotID, b.lapsCompleted);
+							const totalCps = Array.from(
+								rec.driverCheckpoints.values(),
+							).reduce((n, cps) => n + cps.length, 0);
+							setRecordingStats({
+								drivers: rec.driverInfo.size,
+								checkpoints: totalCps,
+							});
+						} else {
+							setRecordingStats((s) =>
+								s.drivers === rec.driverInfo.size
+									? s
+									: { ...s, drivers: rec.driverInfo.size },
+							);
 						}
-						const totalCps = Array.from(
-							rec.driverCheckpoints.values(),
-						).reduce((n, cps) => n + cps.length, 0);
-						setRecordingStats({
-							drivers: rec.driverInfo.size,
-							checkpoints: totalCps,
-						});
 					}
 
 					// ── Global rate limit ──
@@ -883,12 +901,14 @@ export function LmuPanel({
 	}, [addLog]);
 
 	const startRecording = useCallback(() => {
+		const startEventTime =
+			sessionInfoRef.current?.currentEventTime ?? 0;
 		recordingRef.current = {
-			sessionName: sessionInfo?.trackName ?? "LMU Session",
+			sessionName: sessionInfoRef.current?.trackName ?? "LMU Session",
 			driverInfo: new Map(),
-			lastLaps: new Map(),
-			cumulativeTimes: new Map(),
 			driverCheckpoints: new Map(),
+			startEventTime,
+			lastCheckpointEventTime: startEventTime,
 		};
 		isRecordingRef.current = true;
 		setIsRecording(true);
@@ -896,9 +916,9 @@ export function LmuPanel({
 		addLog(
 			"info",
 			"record",
-			`Recording started (session: ${sessionInfo?.trackName ?? "unknown"})`,
+			`Recording started (session: ${sessionInfoRef.current?.trackName ?? "unknown"}, t=${startEventTime}s)`,
 		);
-	}, [addLog, sessionInfo]);
+	}, [addLog]);
 
 	const stopRecording = useCallback(() => {
 		isRecordingRef.current = false;
@@ -912,15 +932,25 @@ export function LmuPanel({
 			addLog("warn", "record", "Nothing to export");
 			return;
 		}
+		const parseTs = (t: string): number => {
+			const [m, rest] = t.split(":");
+			const [s, cs] = (rest ?? "0.0").split(".");
+			return (
+				parseInt(m ?? "0", 10) * 60 +
+				parseInt(s ?? "0", 10) +
+				parseInt(cs ?? "0", 10) / 100
+			);
+		};
 		const cars = Array.from(rec.driverInfo.entries())
 			.sort(([aId], [bId]) => {
-				const aCps = rec.driverCheckpoints.get(aId)?.length ?? 0;
-				const bCps = rec.driverCheckpoints.get(bId)?.length ?? 0;
-				if (bCps !== aCps) return bCps - aCps;
-				return (
-					(rec.cumulativeTimes.get(aId) ?? 0) -
-					(rec.cumulativeTimes.get(bId) ?? 0)
-				);
+				const aCps = rec.driverCheckpoints.get(aId) ?? [];
+				const bCps = rec.driverCheckpoints.get(bId) ?? [];
+				const aLast = aCps[aCps.length - 1];
+				const bLast = bCps[bCps.length - 1];
+				if (!aLast && !bLast) return 0;
+				if (!aLast) return 1;
+				if (!bLast) return -1;
+				return parseTs(aLast) - parseTs(bLast);
 			})
 			.map(([slotID, info]) => ({
 				number: info.number,
