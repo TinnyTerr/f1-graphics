@@ -23,13 +23,15 @@ export interface RaceClass {
 
 export interface SessionInfo {
 	name: string;
-	type: "practice" | "qualifying" | "sprint" | "race";
+	type: "laps" | "timed";
 	round: number;
 	lap: number | null;
 	totalLaps: number | null;
 	timeRemaining: string | null;
+	clockStartedAt: number | null;
+	clockTotalMs: number | null;
 	circuitKey: string;
-	qualifyingSegment: "Q1" | "Q2" | "Q3" | null;
+	sessionSegment: "Q1" | "Q2" | "Q3" | null;
 	isFinalLap: boolean;
 }
 
@@ -138,6 +140,8 @@ export interface GraphicsFlags {
 	timingTowerScrollWindowSize: number; // rows per page (0 = fill visible area)
 	timingTowerPinnedRows: number; // always-visible top rows
 	timingTowerScrollPage: number; // current manual page (used when scroll=false)
+	// Timed session sort
+	timedSortMode: "position" | "laptime" | "gap";
 }
 
 export type TowerMode =
@@ -147,7 +151,8 @@ export type TowerMode =
 	| "positions"
 	| "pitStops"
 	| "names"
-	| "mini"
+	| "mini_header"
+	| "mini_tower"
 	| "header"
 	| "hidden";
 

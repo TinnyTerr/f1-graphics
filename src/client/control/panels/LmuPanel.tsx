@@ -22,6 +22,7 @@ interface LmuStandingsBody {
 	lapsBehindLeader: number;
 	lapsCompleted: number;
 	lastLapTime: number;
+	penalties: number;
 	pitstops: number;
 	pitting: boolean;
 	player: boolean;
@@ -134,10 +135,8 @@ function formatTimeRemaining(current: number, end: number): string | null {
 
 function sessionType(lmuSession: string): AppState["session"]["type"] {
 	const s = lmuSession.toLowerCase();
-	if (s.includes("practice")) return "practice";
-	if (s.includes("quali")) return "qualifying";
-	if (s.includes("sprint")) return "sprint";
-	return "race";
+	if (s.includes("race") && !s.includes("timed")) return "laps";
+	return "timed";
 }
 
 function overlayStateToTrackStatus(overlay: LmuOverlayState): TrackStatus {
@@ -154,7 +153,16 @@ function overlayStateToTrackStatus(overlay: LmuOverlayState): TrackStatus {
 function sessionInfoToTrackStatus(info: LmuSessionInfo): TrackStatus {
 	const yf = info.yellowFlagState;
 	if (yf === "DOUBLE_YELLOW") return "double_yellow";
-	if (yf === "PENDING" || yf === "RESUME") return "yellow";
+	// CAUTION / CAUTION_LAPS / CAUTION_VEL = active yellow; PENDING = imminent; YELLOW = local; RESUME = clearing
+	if (
+		yf === "PENDING" ||
+		yf === "CAUTION" ||
+		yf === "CAUTION_LAPS" ||
+		yf === "CAUTION_VEL" ||
+		yf === "YELLOW" ||
+		yf === "RESUME"
+	)
+		return "yellow";
 	// gamePhase 6 = FCY
 	if (info.gamePhase === 6) return "yellow";
 	// Sector flags are local (single-post) yellows — not a full-course condition
@@ -175,7 +183,13 @@ function standingsToDrivers(
 ): { drivers: Driver[]; classNames: string[] } {
 	// Sort reliably: more laps = better; within same laps, smaller timeBehindLeader = better
 	// LMU position field is often unreliable mid-session
-	const valid = bodies.filter((b) => b.driverName?.trim());
+	const seenSlots = new Set<number>();
+	const valid = bodies.filter((b) => {
+		if (!b.driverName?.trim()) return false;
+		if (seenSlots.has(b.slotID)) return false;
+		seenSlots.add(b.slotID);
+		return true;
+	});
 	valid.sort((a, b) => {
 		if (b.lapsCompleted !== a.lapsCompleted)
 			return b.lapsCompleted - a.lapsCompleted;
@@ -257,7 +271,7 @@ function standingsToDrivers(
 			status,
 			pitStops: b.pitstops,
 			positionChange: 0,
-			penalties: [],
+			penalties: b.penalties > 0 ? [{ type: "S&G", active: true }] : [],
 			inFight: null,
 			class: cls || undefined,
 			classColor: cls ? colour : undefined,
@@ -554,18 +568,19 @@ export function LmuPanel({
 				addLog("warn", "poll", `overlay-state returned ${res.status}`);
 				return;
 			}
-			const data = (await res.json()) as LmuOverlayState;
-			setOverlayState(data);
+			const data = (await res.json()) as LmuOverlayState | null;
+			setOverlayState(data ?? null);
 
-			trackStatusSources.current.overlay =
-				overlayStateToTrackStatus(data);
+			trackStatusSources.current.overlay = data
+				? overlayStateToTrackStatus(data)
+				: "green";
 			const trackStatus = mostSevereTrackStatus(
 				...(Object.values(trackStatusSources.current) as TrackStatus[]),
 			);
 			const patch: DeepPartial<AppState> = { trackStatus };
 
 			// Race control message
-			if (data.raceControlMessage) {
+			if (data?.raceControlMessage) {
 				const rcMsg: RaceControlMessage = {
 					id: `lmu-rc-${Date.now()}`,
 					source: "race_control",
@@ -804,6 +819,8 @@ export function LmuPanel({
 							name: info.trackName ?? "",
 							type,
 							timeRemaining,
+							clockStartedAt: null,
+							clockTotalMs: null,
 							// LMU doesn't provide lap/totalLaps — null them so timed races
 							// don't inherit stale values from the initial state.
 							lap: null,
@@ -825,6 +842,9 @@ export function LmuPanel({
 							f !== "YELLOW" &&
 							f !== "DOUBLE_YELLOW" &&
 							f !== "BLUE" &&
+							f !== "RED" &&
+							f !== "CHEQUERED" &&
+							f !== "CHECKERED" &&
 							f !== "UNKNOWN" &&
 							f !== "NONE"
 						) {
@@ -901,8 +921,7 @@ export function LmuPanel({
 	}, [addLog]);
 
 	const startRecording = useCallback(() => {
-		const startEventTime =
-			sessionInfoRef.current?.currentEventTime ?? 0;
+		const startEventTime = sessionInfoRef.current?.currentEventTime ?? 0;
 		recordingRef.current = {
 			sessionName: sessionInfoRef.current?.trackName ?? "LMU Session",
 			driverInfo: new Map(),

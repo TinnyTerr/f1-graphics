@@ -318,13 +318,15 @@ export const INITIAL_DRIVERS: Driver[] = [
 export const INITIAL_STATE: AppState = {
 	session: {
 		name: "BAHRAIN GRAND PRIX",
-		type: "race",
+		type: "laps",
 		round: 1,
 		lap: 23,
 		totalLaps: 58,
 		timeRemaining: null,
+		clockStartedAt: null,
+		clockTotalMs: null,
 		circuitKey: "bahrain",
-		qualifyingSegment: null,
+		sessionSegment: null,
 		isFinalLap: false,
 	},
 	drivers: INITIAL_DRIVERS,
@@ -354,6 +356,7 @@ export const INITIAL_STATE: AppState = {
 		timingTowerScrollWindowSize: 30,
 		timingTowerPinnedRows: 3,
 		timingTowerScrollPage: 0,
+		timedSortMode: "position",
 	},
 	replay: {
 		active: false,

@@ -75,8 +75,9 @@ const TOWER_MODES: { value: TowerMode; label: string; desc: string }[] = [
 	{ value: "positions", label: "POS", desc: "Positions gained/lost" },
 	{ value: "pitStops", label: "PITS", desc: "Stop count" },
 	{ value: "names", label: "NAMES", desc: "Full driver surnames" },
-	{ value: "mini", label: "MINI", desc: "Half-width: position + code only" },
-	{ value: "header", label: "HEADER", desc: "Only timing tower header" },
+	{ value: "mini_header", label: "MINI HDR", desc: "Half-width: header only" },
+	{ value: "mini_tower", label: "MINI", desc: "Half-width: header + first page of rows" },
+	{ value: "header", label: "HEADER", desc: "Only timing tower header (full width)" },
 	{ value: "hidden", label: "HIDDEN", desc: "Hides the timing tower" },
 ];
 

@@ -24,13 +24,15 @@ type Tab = (typeof TABS)[number];
 const FALLBACK_STATE: AppState = {
 	session: {
 		name: "",
-		type: "race",
+		type: "laps",
 		round: 1,
 		lap: null,
 		totalLaps: null,
 		timeRemaining: null,
+		clockStartedAt: null,
+		clockTotalMs: null,
 		circuitKey: "",
-		qualifyingSegment: null,
+		sessionSegment: null,
 		isFinalLap: false,
 	},
 	drivers: [],
@@ -52,6 +54,7 @@ const FALLBACK_STATE: AppState = {
 		timingTowerScrollWindowSize: 10,
 		timingTowerPinnedRows: 3,
 		timingTowerScrollPage: 0,
+		timedSortMode: "position",
 	},
 	replay: {
 		active: false,

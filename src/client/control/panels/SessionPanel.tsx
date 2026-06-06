@@ -6,6 +6,30 @@ import type {
 	TrackStatus,
 } from "../../shared/types";
 
+function parseDurationToMs(s: string): number | null {
+	const parts = s.trim().split(":");
+	if (parts.length === 2) {
+		const m = parseInt(parts[0] ?? "", 10);
+		const sec = parseInt(parts[1] ?? "", 10);
+		if (!Number.isNaN(m) && !Number.isNaN(sec)) return (m * 60 + sec) * 1000;
+	}
+	if (parts.length === 1) {
+		const n = parseInt(parts[0] ?? "", 10);
+		if (!Number.isNaN(n)) return n * 60 * 1000;
+	}
+	return null;
+}
+
+function formatMsToDisplay(ms: number): string {
+	const total = Math.max(0, Math.floor(ms / 1000));
+	const h = Math.floor(total / 3600);
+	const m = Math.floor((total % 3600) / 60);
+	const s = total % 60;
+	if (h > 0)
+		return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+	return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
 const inp: React.CSSProperties = {
 	background: "#1e1e1e",
 	border: "1px solid #333",
@@ -105,8 +129,48 @@ export function SessionPanel({
 }) {
 	const [rcDraft, setRcDraft] = useState("");
 	const [rcSource, setRcSource] = useState<Source>("race_control");
+	const [clockInput, setClockInput] = useState("");
 	const { session } = state;
-	const isQual = session.type === "qualifying" || session.type === "practice";
+	const isTimed = session.type === "timed";
+	const clockRunning = session.clockStartedAt !== null;
+
+	function startClock() {
+		const ms =
+			parseDurationToMs(clockInput) ?? session.clockTotalMs ?? 0;
+		send({
+			session: { clockStartedAt: Date.now(), clockTotalMs: ms },
+		});
+	}
+
+	function stopClock() {
+		if (session.clockStartedAt !== null && session.clockTotalMs !== null) {
+			const remaining = session.clockTotalMs - (Date.now() - session.clockStartedAt);
+			send({
+				session: {
+					clockStartedAt: null,
+					clockTotalMs: Math.max(0, remaining),
+					timeRemaining: formatMsToDisplay(Math.max(0, remaining)),
+				},
+			});
+		} else {
+			send({ session: { clockStartedAt: null } });
+		}
+	}
+
+	function adjustClock(deltaMs: number) {
+		if (clockRunning && session.clockStartedAt !== null) {
+			send({ session: { clockTotalMs: Math.max(0, (session.clockTotalMs ?? 0) + deltaMs) } });
+		} else {
+			const current = session.clockTotalMs ?? 0;
+			const next = Math.max(0, current + deltaMs);
+			send({
+				session: {
+					clockTotalMs: next,
+					timeRemaining: formatMsToDisplay(next),
+				},
+			});
+		}
+	}
 
 	function sendRC(text: string) {
 		const msg: RaceControlMessage = {
@@ -136,23 +200,26 @@ export function SessionPanel({
 							gap: 8,
 						}}
 					>
-						<select
-							style={{ ...inp, width: "100%" }}
-							value={session.type}
-							onChange={(e) =>
-								send({
-									session: {
-										type: e.target
-											.value as AppState["session"]["type"],
-									},
-								})
-							}
-						>
-							<option value="race">Race</option>
-							<option value="sprint">Sprint</option>
-							<option value="qualifying">Qualifying</option>
-							<option value="practice">Practice</option>
-						</select>
+						{/* Mode toggle: laps / timed */}
+						<div style={{ display: "flex", gap: 6 }}>
+							{(["laps", "timed"] as const).map((t) => (
+								<button
+									type="button"
+									key={t}
+									style={{
+										...btnBase(session.type === t),
+										flex: 1,
+										fontSize: 11,
+									}}
+									onClick={() =>
+										send({ session: { type: t } })
+									}
+								>
+									{t.toUpperCase()}
+								</button>
+							))}
+						</div>
+
 						<input
 							style={{ ...inp, width: "100%" }}
 							value={session.name}
@@ -162,8 +229,153 @@ export function SessionPanel({
 							placeholder="Session name, e.g. BAHRAIN GRAND PRIX"
 						/>
 
-						{isQual ? (
+						{/* Segment label (Q1/Q2/Q3 or custom) */}
+						<div
+							style={{
+								display: "flex",
+								gap: 6,
+								alignItems: "center",
+							}}
+						>
+							<span
+								style={{
+									fontSize: 11,
+									color: "#777",
+									flexShrink: 0,
+								}}
+							>
+								Segment
+							</span>
+							{(["Q1", "Q2", "Q3", null] as const).map(
+								(seg) => (
+									<button
+										type="button"
+										key={String(seg)}
+										style={{
+											...btnBase(
+												session.sessionSegment === seg,
+											),
+											fontSize: 10,
+											padding: "4px 10px",
+										}}
+										onClick={() =>
+											send({
+												session: {
+													sessionSegment: seg,
+												},
+											})
+										}
+									>
+										{seg ?? "NONE"}
+									</button>
+								),
+							)}
+						</div>
+
+						{isTimed ? (
 							<>
+								{/* Clock input + start/stop */}
+								<div
+									style={{
+										display: "flex",
+										gap: 6,
+										alignItems: "center",
+									}}
+								>
+									<input
+										style={{
+											...inp,
+											flex: 1,
+											fontVariantNumeric: "tabular-nums",
+											fontWeight: 700,
+											fontSize: 15,
+											color: clockRunning
+												? "#FFD700"
+												: "#ddd",
+										}}
+										value={
+											clockRunning &&
+											session.clockStartedAt !== null &&
+											session.clockTotalMs !== null
+												? formatMsToDisplay(
+														Math.max(
+															0,
+															session.clockTotalMs -
+																(Date.now() -
+																	session.clockStartedAt),
+														),
+													)
+												: clockInput ||
+													(session.clockTotalMs !== null
+														? formatMsToDisplay(
+																session.clockTotalMs,
+															)
+														: (session.timeRemaining ??
+															""))
+										}
+										readOnly={clockRunning}
+										onChange={(e) => {
+											setClockInput(e.target.value);
+											const ms = parseDurationToMs(
+												e.target.value,
+											);
+											if (ms !== null)
+												send({
+													session: {
+														clockTotalMs: ms,
+														timeRemaining:
+															e.target.value,
+													},
+												});
+										}}
+										placeholder="45:00"
+									/>
+									<button
+										type="button"
+										style={{
+											...btnBase(
+												clockRunning,
+												"#1a2a1a",
+												"#00cc44",
+											),
+											padding: "6px 12px",
+											fontSize: 11,
+										}}
+										onClick={
+											clockRunning ? stopClock : startClock
+										}
+									>
+										{clockRunning ? "STOP" : "START"}
+									</button>
+								</div>
+
+								{/* Adjust buttons */}
+								<div style={{ display: "flex", gap: 5 }}>
+									{[
+										{ label: "+10m", ms: 600000 },
+										{ label: "+1m", ms: 60000 },
+										{ label: "+10s", ms: 10000 },
+										{ label: "−10s", ms: -10000 },
+										{ label: "−1m", ms: -60000 },
+										{ label: "−10m", ms: -600000 },
+									].map(({ label, ms }) => (
+										<button
+											type="button"
+											key={label}
+											style={{
+												...btnBase(false),
+												flex: 1,
+												fontSize: 9,
+												padding: "4px 2px",
+											}}
+											onClick={() => adjustClock(ms)}
+										>
+											{label}
+										</button>
+									))}
+								</div>
+
+								{/* Timed sort mode */}
 								<div
 									style={{
 										display: "flex",
@@ -178,40 +390,47 @@ export function SessionPanel({
 											flexShrink: 0,
 										}}
 									>
-										Segment
+										Sort
 									</span>
-									{(["Q1", "Q2", "Q3", null] as const).map(
-										(seg) => (
-											<button
-												type="button"
-												key={String(seg)}
-												style={{
-													...btnBase(
-														session.qualifyingSegment ===
-															seg,
-													),
-													fontSize: 10,
-													padding: "4px 10px",
-												}}
-												onClick={() =>
-													send({
-														session: {
-															qualifyingSegment:
-																seg,
-														},
-													})
-												}
-											>
-												{seg ?? "NONE"}
-											</button>
-										),
-									)}
+									{(
+										[
+											{ value: "position", label: "POS" },
+											{ value: "laptime", label: "LAPTIME" },
+											{ value: "gap", label: "GAP" },
+										] as const
+									).map(({ value, label }) => (
+										<button
+											type="button"
+											key={value}
+											style={{
+												...btnBase(
+													state.graphics
+														.timedSortMode === value,
+												),
+												fontSize: 10,
+												padding: "4px 9px",
+											}}
+											onClick={() =>
+												send({
+													graphics: {
+														timedSortMode: value,
+													},
+												})
+											}
+										>
+											{label}
+										</button>
+									))}
 								</div>
+							</>
+						) : (
+							<>
+								{/* Lap counter */}
 								<div
 									style={{
 										display: "flex",
-										gap: 8,
 										alignItems: "center",
+										gap: 8,
 									}}
 								>
 									<span
@@ -221,135 +440,108 @@ export function SessionPanel({
 											flexShrink: 0,
 										}}
 									>
-										Time left
+										Lap
+									</span>
+									<button
+										type="button"
+										style={btnBase(false)}
+										onClick={() =>
+											send({
+												session: {
+													lap: Math.max(
+														0,
+														(session.lap ?? 0) - 1,
+													),
+												},
+											})
+										}
+									>
+										−
+									</button>
+									<input
+										style={{
+											...inp,
+											width: 52,
+											textAlign: "center",
+											fontSize: 16,
+											fontWeight: 700,
+											padding: "3px 4px",
+										}}
+										value={session.lap ?? ""}
+										type="number"
+										onChange={(e) => {
+											const n = parseInt(
+												e.target.value,
+												10,
+											);
+											if (!Number.isNaN(n))
+												send({ session: { lap: n } });
+										}}
+									/>
+									<button
+										type="button"
+										style={btnBase(false)}
+										onClick={() =>
+											send({
+												session: {
+													lap: Math.min(
+														session.totalLaps ?? 999,
+														(session.lap ?? 0) + 1,
+													),
+												},
+											})
+										}
+									>
+										+
+									</button>
+									<span
+										style={{ fontSize: 11, color: "#555" }}
+									>
+										/
 									</span>
 									<input
 										style={{
 											...inp,
-											flex: 1,
-											fontVariantNumeric: "tabular-nums",
-											fontWeight: 700,
-											fontSize: 15,
-											color: "#FFD700",
+											width: 52,
+											textAlign: "center",
 										}}
-										value={session.timeRemaining ?? ""}
-										onChange={(e) =>
+										value={session.totalLaps ?? ""}
+										type="number"
+										onChange={(e) => {
+											const n = parseInt(
+												e.target.value,
+												10,
+											);
+											if (!Number.isNaN(n))
+												send({
+													session: { totalLaps: n },
+												});
+										}}
+									/>
+									<button
+										type="button"
+										style={{
+											...btnBase(
+												!!session.isFinalLap,
+												"#2a2a00",
+												"#FFD700",
+											),
+											fontSize: 10,
+											padding: "4px 8px",
+										}}
+										onClick={() =>
 											send({
 												session: {
-													timeRemaining:
-														e.target.value || null,
+													isFinalLap:
+														!session.isFinalLap,
 												},
 											})
 										}
-										placeholder="05:23"
-									/>
+									>
+										FINAL LAP
+									</button>
 								</div>
 							</>
-						) : (
-							<div
-								style={{
-									display: "flex",
-									alignItems: "center",
-									gap: 8,
-								}}
-							>
-								<span
-									style={{
-										fontSize: 11,
-										color: "#777",
-										flexShrink: 0,
-									}}
-								>
-									Lap
-								</span>
-								<button
-									type="button"
-									style={btnBase(false)}
-									onClick={() =>
-										send({
-											session: {
-												lap: Math.max(
-													0,
-													(session.lap ?? 0) - 1,
-												),
-											},
-										})
-									}
-								>
-									−
-								</button>
-								<input
-									style={{
-										...inp,
-										width: 52,
-										textAlign: "center",
-										fontSize: 16,
-										fontWeight: 700,
-										padding: "3px 4px",
-									}}
-									value={session.lap ?? ""}
-									type="number"
-									onChange={(e) => {
-										const n = parseInt(e.target.value, 10);
-										if (!Number.isNaN(n))
-											send({ session: { lap: n } });
-									}}
-								/>
-								<button
-									type="button"
-									style={btnBase(false)}
-									onClick={() =>
-										send({
-											session: {
-												lap: Math.min(
-													session.totalLaps ?? 999,
-													(session.lap ?? 0) + 1,
-												),
-											},
-										})
-									}
-								>
-									+
-								</button>
-								<span style={{ fontSize: 11, color: "#555" }}>
-									/
-								</span>
-								<input
-									style={{
-										...inp,
-										width: 52,
-										textAlign: "center",
-									}}
-									value={session.totalLaps ?? ""}
-									type="number"
-									onChange={(e) => {
-										const n = parseInt(e.target.value, 10);
-										if (!Number.isNaN(n))
-											send({ session: { totalLaps: n } });
-									}}
-								/>
-								<button
-									type="button"
-									style={{
-										...btnBase(
-											!!session.isFinalLap,
-											"#2a2a00",
-											"#FFD700",
-										),
-										fontSize: 10,
-										padding: "4px 8px",
-									}}
-									onClick={() =>
-										send({
-											session: {
-												isFinalLap: !session.isFinalLap,
-											},
-										})
-									}
-								>
-									FINAL LAP
-								</button>
-							</div>
 						)}
 					</div>
 				</Panel>

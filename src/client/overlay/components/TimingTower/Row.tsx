@@ -17,7 +17,7 @@ const FASTEST_BG = "rgba(30,0,50,0.97)";
 function getInfoValue(
 	driver: Driver,
 	mode: TowerMode,
-	isQual: boolean,
+	isTimed: boolean,
 ): ReactNode {
 	if (
 		driver.status === "dnf" ||
@@ -52,7 +52,7 @@ function getInfoValue(
 		}
 	}
 
-	if (isQual) return driver.fastestLap ?? driver.lastLap ?? "NO TIME";
+	if (isTimed) return driver.fastestLap ?? driver.lastLap ?? "NO TIME";
 
 	switch (mode) {
 		case "gap":
@@ -129,7 +129,8 @@ function getInfoValue(
 				</span>
 			);
 		case "names":
-		case "mini":
+		case "mini_header":
+		case "mini_tower":
 		case "hidden":
 		case "header":
 			return null;
@@ -141,11 +142,11 @@ function getInfoValue(
 export function TowerRow({
 	driver,
 	mode,
-	isQual = false,
+	isTimed = false,
 }: {
 	driver: Driver;
 	mode: TowerMode;
-	isQual?: boolean;
+	isTimed?: boolean;
 }) {
 	const prevPosRef = useRef(driver.position);
 	const [flashDir, setFlashDir] = useState<"up" | "down" | null>(null);
@@ -182,10 +183,10 @@ export function TowerRow({
 			? "rgba(10,10,14,0.70)"
 			: SURFACE_DEEP;
 
-	const infoValue = getInfoValue(driver, mode, isQual);
+	const infoValue = getInfoValue(driver, mode, isTimed);
 
 	const valueColour =
-		isFastest && isQual
+		isFastest && isTimed
 			? PURPLE
 			: faded
 				? "rgba(255,255,255,0.28)"
@@ -294,7 +295,7 @@ export function TowerRow({
 								color: valueColour,
 								fontSize: 11,
 								fontWeight:
-									driver.gap === "LEADER" || isQual
+									driver.gap === "LEADER" || isTimed
 										? 700
 										: 400,
 								textAlign: "right",

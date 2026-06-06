@@ -27,6 +27,14 @@ const MODE_BANNER: Partial<Record<TowerMode, string>> = {
 	pitStops: "PIT STOPS",
 };
 
+function parseLapTime(t: string | null | undefined): number {
+	if (!t || t === "NO TIME" || t === "---") return Infinity;
+	const parts = t.split(":");
+	if (parts.length === 2)
+		return Number(parts[0]) * 60 + Number(parts[1]);
+	return Number(t) || Infinity;
+}
+
 // ── Class header strip ────────────────────────────────────────────────────────
 
 function ClassHeader({
@@ -86,14 +94,14 @@ function ClassHeader({
 
 function ColHeader({
 	mode,
-	isQual,
+	isTimed,
 	perClass,
 }: {
 	mode: TowerMode;
-	isQual: boolean;
+	isTimed: boolean;
 	perClass: boolean;
 }) {
-	const label = isQual
+	const label = isTimed
 		? "TIME"
 		: perClass
 			? mode === "gap"
@@ -191,17 +199,32 @@ export function TimingTower({ state }: { state: AppState }) {
 		timingTowerScrollWindowSize: windowSize,
 		timingTowerPinnedRows: pinnedRows,
 		timingTowerScrollPage: forcePage,
+		timedSortMode,
 	} = graphics;
 
-	const isQual = session.type === "qualifying" || session.type === "practice";
+	const isTimed = session.type === "timed";
 	const isPerClass = layout === "per_class";
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
 
 	const sorted = useMemo(() => {
 		const arr = [...drivers];
-		arr.sort((a, b) => a.position - b.position || 0);
+		if (isTimed && timedSortMode === "laptime") {
+			arr.sort(
+				(a, b) =>
+					parseLapTime(a.fastestLap ?? a.lastLap) -
+					parseLapTime(b.fastestLap ?? b.lastLap),
+			);
+		} else if (isTimed && timedSortMode === "gap") {
+			arr.sort((a, b) => {
+				if (a.gap === "LEADER") return -1;
+				if (b.gap === "LEADER") return 1;
+				return a.position - b.position;
+			});
+		} else {
+			arr.sort((a, b) => a.position - b.position || 0);
+		}
 		return arr;
-	}, [drivers]);
+	}, [drivers, isTimed, timedSortMode]);
 
 	const filtered = useMemo(() => {
 		if (!classFilter || isPerClass) return sorted;
@@ -396,12 +419,12 @@ export function TimingTower({ state }: { state: AppState }) {
 				exit="exit"
 				transition={{ layout: SPRING.row }}
 			>
-				<TowerRow driver={driver} mode={mode} isQual={isQual} />
+				<TowerRow driver={driver} mode={mode} isTimed={isTimed} />
 			</motion.div>
 		);
 	}
 
-	const isMini = mode === "mini";
+	const isMini = mode === "mini_header" || mode === "mini_tower";
 	const towerWidth = isMini ? MINI_TOWER_WIDTH : TOWER_WIDTH;
 
 	return (
@@ -428,7 +451,7 @@ export function TimingTower({ state }: { state: AppState }) {
 			</motion.div>
 
 			<AnimatePresence>
-				{mode !== "header" && mode !== "hidden" && (
+				{mode !== "header" && mode !== "mini_header" && mode !== "hidden" && (
 					<motion.div
 						key="rows"
 						initial={{ opacity: 0, height: 0 }}
@@ -440,7 +463,7 @@ export function TimingTower({ state }: { state: AppState }) {
 						{!isMini && (
 							<ColHeader
 								mode={mode}
-								isQual={isQual}
+								isTimed={isTimed}
 								perClass={isPerClass}
 							/>
 						)}
@@ -507,7 +530,10 @@ export function TimingTower({ state }: { state: AppState }) {
 									}}
 								>
 									<AnimatePresence>
-										{windowedRest.map((d, i) =>
+										{(mode === "mini_tower"
+											? restDrivers.slice(0, ws)
+											: windowedRest
+										).map((d, i) =>
 											renderMixedRow(
 												d,
 												pinnedDrivers.length + i,
@@ -516,12 +542,13 @@ export function TimingTower({ state }: { state: AppState }) {
 									</AnimatePresence>
 								</div>
 
-								{(scrollEnabled || forcePage > 0) && (
-									<ScrollDots
-										total={totalPages}
-										current={activePage}
-									/>
-								)}
+								{mode !== "mini_tower" &&
+									(scrollEnabled || forcePage > 0) && (
+										<ScrollDots
+											total={totalPages}
+											current={activePage}
+										/>
+									)}
 							</>
 						)}
 
@@ -596,8 +623,8 @@ export function TimingTower({ state }: { state: AppState }) {
 																				mode={
 																					mode
 																				}
-																				isQual={
-																					isQual
+																				isTimed={
+																					isTimed
 																				}
 																			/>
 																		</motion.div>

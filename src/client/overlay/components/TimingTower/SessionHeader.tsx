@@ -12,18 +12,45 @@ import { TRACK_STATUS_ACCENT, TRACK_STATUS_LABEL } from "../../../shared/types";
 
 const TRANSIENT_STATUSES = new Set(["green", "chequered"]);
 
+function formatMs(ms: number): string {
+	const total = Math.max(0, Math.floor(ms / 1000));
+	const h = Math.floor(total / 3600);
+	const m = Math.floor((total % 3600) / 60);
+	const s = total % 60;
+	if (h > 0)
+		return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+	return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function useCountdown(session: AppState["session"]): string | null {
+	const [tick, setTick] = useState(0);
+
+	useEffect(() => {
+		if (session.clockStartedAt === null) return;
+		const id = setInterval(() => setTick((n) => n + 1), 500);
+		return () => clearInterval(id);
+	}, [session.clockStartedAt]);
+
+	if (session.clockStartedAt !== null && session.clockTotalMs !== null) {
+		const remaining = session.clockTotalMs - (Date.now() - session.clockStartedAt);
+		void tick; // consumed to trigger re-render on interval
+		return formatMs(remaining);
+	}
+	return session.timeRemaining;
+}
+
 export function SessionHeader({ state }: { state: AppState }) {
 	const { session, trackStatus } = state;
-	const isQual = session.type === "qualifying" || session.type === "practice";
-	const isSprint = session.type === "sprint";
+	const isTimed = session.type === "timed";
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
 	const [flagVisible, setFlagVisible] = useState(false);
 
-	const isTimed =
-		!isQual && session.totalLaps === null && session.timeRemaining !== null;
+	const clockRunning = session.clockStartedAt !== null;
+	const displayTime = useCountdown(session);
+
 	const showLap =
-		!isQual && session.lap !== null && session.totalLaps !== null;
-	const showTime = (isQual || isTimed) && session.timeRemaining !== null;
+		!isTimed && session.lap !== null && session.totalLaps !== null;
+	const showTime = isTimed && displayTime !== null;
 
 	useEffect(() => {
 		if (trackStatus === "green") {
@@ -35,10 +62,7 @@ export function SessionHeader({ state }: { state: AppState }) {
 	}, [trackStatus]);
 
 	const lapLabel = (() => {
-		if (session.type === "qualifying" && session.qualifyingSegment)
-			return session.qualifyingSegment;
-		if (isQual) return "QUALIFYING";
-		if (isSprint) return "SPRINT";
+		if (isTimed && session.sessionSegment) return session.sessionSegment;
 		if (isTimed) return "TIME LEFT";
 		return "LAP";
 	})();
@@ -107,7 +131,7 @@ export function SessionHeader({ state }: { state: AppState }) {
 					{showTime && (
 						<span
 							style={{
-								color: isTimed ? "#FFD700" : "#fff",
+								color: clockRunning ? "#FFD700" : "#fff",
 								fontSize: 22,
 								fontWeight: 800,
 								letterSpacing: "0.02em",
@@ -115,7 +139,7 @@ export function SessionHeader({ state }: { state: AppState }) {
 								fontVariantNumeric: "tabular-nums",
 							}}
 						>
-							{session.timeRemaining}
+							{displayTime}
 						</span>
 					)}
 					{showLap && (
@@ -151,7 +175,7 @@ export function SessionHeader({ state }: { state: AppState }) {
 							</span>
 						</div>
 					)}
-					{!showTime && !showLap && !isQual && (
+					{!showTime && !showLap && !isTimed && (
 						<span
 							style={{
 								color: "rgba(255,255,255,0.2)",

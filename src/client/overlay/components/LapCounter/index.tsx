@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { F1_RED, PANEL_BG_88 } from "../../../shared/colours";
 import type { SessionInfo } from "../../../shared/types";
 
@@ -5,15 +6,41 @@ const F1D = "'F1Display', 'Arial Narrow', Arial, sans-serif";
 const F1W = "'F1Wide', 'Arial Narrow', Arial, sans-serif";
 const F1R = "'F1Regular', 'Arial Narrow', Arial, sans-serif";
 
-// Spec §5.1: Top-centre, 200×38px, rgba(15,15,15,0.88) bg, 3px red left stripe
+function formatMs(ms: number): string {
+	const total = Math.max(0, Math.floor(ms / 1000));
+	const h = Math.floor(total / 3600);
+	const m = Math.floor((total % 3600) / 60);
+	const s = total % 60;
+	if (h > 0)
+		return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+	return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function useCountdown(session: SessionInfo): string | null {
+	const [tick, setTick] = useState(0);
+
+	useEffect(() => {
+		if (session.clockStartedAt === null) return;
+		const id = setInterval(() => setTick((n) => n + 1), 500);
+		return () => clearInterval(id);
+	}, [session.clockStartedAt]);
+
+	if (session.clockStartedAt !== null && session.clockTotalMs !== null) {
+		const remaining = session.clockTotalMs - (Date.now() - session.clockStartedAt);
+		void tick;
+		return formatMs(remaining);
+	}
+	return session.timeRemaining;
+}
+
 export function LapCounter({ session }: { session: SessionInfo }) {
-	const isQual = session.type === "qualifying" || session.type === "practice";
-	const isSprint = session.type === "sprint";
-	const isTimed =
-		!isQual && session.totalLaps === null && session.timeRemaining !== null;
+	const isTimed = session.type === "timed";
+	const clockRunning = session.clockStartedAt !== null;
+	const displayTime = useCountdown(session);
+
 	const showLap =
-		!isQual && session.lap !== null && session.totalLaps !== null;
-	const showTime = (isQual || isTimed) && session.timeRemaining !== null;
+		!isTimed && session.lap !== null && session.totalLaps !== null;
+	const showTime = isTimed && displayTime !== null;
 
 	if (!showLap && !showTime) return null;
 
@@ -32,7 +59,6 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 				overflow: "hidden",
 			}}
 		>
-			{/* "LAP" label — F1 Wide, 9px, 65% opacity */}
 			{showLap && (
 				<span
 					style={{
@@ -45,11 +71,10 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 						paddingTop: 4,
 					}}
 				>
-					{isSprint ? "SPRINT" : "LAP"}
+					LAP
 				</span>
 			)}
 
-			{/* Current lap — F1 Display, 18px */}
 			{showLap && session.lap !== null && (
 				<span
 					style={{
@@ -66,7 +91,6 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 				</span>
 			)}
 
-			{/* "/ XX" total laps — F1 Regular, 13px, 55% opacity */}
 			{showLap && session.totalLaps !== null && (
 				<span
 					style={{
@@ -81,7 +105,6 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 				</span>
 			)}
 
-			{/* Time remaining for qualifying/timed sessions */}
 			{showTime && (
 				<>
 					<span
@@ -95,27 +118,24 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 							paddingTop: 4,
 						}}
 					>
-						{isQual
-							? (session.qualifyingSegment ?? "QUAL")
-							: "TIME"}
+						{session.sessionSegment ?? "TIME"}
 					</span>
 					<span
 						style={{
 							fontFamily: F1D,
 							fontSize: 18,
 							fontWeight: 700,
-							color: isTimed ? "#FFD700" : "#fff",
+							color: clockRunning ? "#FFD700" : "#fff",
 							fontVariantNumeric: "tabular-nums",
 							letterSpacing: "0.01em",
 							lineHeight: 1,
 						}}
 					>
-						{session.timeRemaining}
+						{displayTime}
 					</span>
 				</>
 			)}
 
-			{/* Final lap indicator */}
 			{session.isFinalLap && (
 				<span
 					style={{
