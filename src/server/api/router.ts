@@ -7,6 +7,10 @@ import type {
 import jsonSchema from "../../replay.schema.json";
 import type { LmuConnector } from "../external/LmuConnector";
 import type { LmuConfig } from "../external/lmu-types";
+import type { OpenF1Connector } from "../external/OpenF1Connector";
+import type { OpenF1Config } from "../external/openf1-types";
+import type { UdpConnector } from "../external/UdpConnector";
+import type { UdpConfig } from "../external/UdpConnector";
 import { log } from "../logger";
 import type { ReplayManager, ReplaySchema } from "../replay/ReplayManager";
 import { INITIAL_STATE } from "../state/initialState";
@@ -29,6 +33,8 @@ export class ApiRouter {
 		private cm: ClientManager,
 		private replay: ReplayManager,
 		private lmu: LmuConnector,
+		private openf1: OpenF1Connector,
+		private udp: UdpConnector,
 	) {}
 
 	async handle(req: Request): Promise<Response> {
@@ -297,6 +303,65 @@ export class ApiRouter {
 			} catch (err) {
 				return jsonRes({ error: `LMU unreachable: ${err}` }, 502);
 			}
+		}
+
+		// ── External connector: OpenF1 ──────────────────────────────────────────
+
+		// GET /api/external/openf1/status
+		if (path === "/external/openf1/status" && method === "GET") {
+			return jsonRes(this.openf1.status);
+		}
+
+		// POST /api/external/openf1/start  { sessionKey?: "latest" | number }
+		if (path === "/external/openf1/start" && method === "POST") {
+			const body = (await req.json().catch(() => ({}))) as Partial<OpenF1Config>;
+			if (body.sessionKey !== undefined)
+				this.openf1.config.sessionKey = body.sessionKey;
+			if (body.apiBase) this.openf1.config.apiBase = body.apiBase;
+			this.openf1.start();
+			return jsonRes({ ok: true });
+		}
+
+		// POST /api/external/openf1/stop
+		if (path === "/external/openf1/stop" && method === "POST") {
+			this.openf1.stop();
+			return jsonRes({ ok: true });
+		}
+
+		// PATCH /api/external/openf1/config
+		if (path === "/external/openf1/config" && method === "PATCH") {
+			const body = (await req.json()) as Partial<OpenF1Config>;
+			Object.assign(this.openf1.config, body);
+			return jsonRes({ ok: true, config: this.openf1.config });
+		}
+
+		// ── External connector: UDP ──────────────────────────────────────────────
+
+		// GET /api/external/udp/status
+		if (path === "/external/udp/status" && method === "GET") {
+			return jsonRes(this.udp.status);
+		}
+
+		// POST /api/external/udp/start  { port?: number, address?: string }
+		if (path === "/external/udp/start" && method === "POST") {
+			const body = (await req.json().catch(() => ({}))) as Partial<UdpConfig>;
+			if (body.port !== undefined) this.udp.config.port = body.port;
+			if (body.address) this.udp.config.address = body.address;
+			this.udp.start();
+			return jsonRes({ ok: true });
+		}
+
+		// POST /api/external/udp/stop
+		if (path === "/external/udp/stop" && method === "POST") {
+			this.udp.stop();
+			return jsonRes({ ok: true });
+		}
+
+		// PATCH /api/external/udp/config
+		if (path === "/external/udp/config" && method === "PATCH") {
+			const body = (await req.json()) as Partial<UdpConfig>;
+			Object.assign(this.udp.config, body);
+			return jsonRes({ ok: true, config: this.udp.config });
 		}
 
 		log.warn("API route not found", { method, path });

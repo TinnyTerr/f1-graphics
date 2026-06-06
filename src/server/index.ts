@@ -2,6 +2,8 @@ import type { ServerWebSocket } from "bun";
 import type { ClientMessage } from "../client/shared/types";
 import { ApiRouter } from "./api/router";
 import { LmuConnector } from "./external/LmuConnector";
+import { OpenF1Connector } from "./external/OpenF1Connector";
+import { UdpConnector } from "./external/UdpConnector";
 import { log } from "./logger";
 import { ReplayManager } from "./replay/ReplayManager";
 import { INITIAL_STATE } from "./state/initialState";
@@ -37,7 +39,9 @@ export async function createServer(
 	const cm = new ClientManager();
 	const replay = new ReplayManager();
 	const lmu = new LmuConnector(sm);
-	const router = new ApiRouter(sm, cm, replay, lmu);
+	const openf1 = new OpenF1Connector(sm);
+	const udp = new UdpConnector(sm);
+	const router = new ApiRouter(sm, cm, replay, lmu, openf1, udp);
 
 	sm.onChange((patch) => {
 		log.silly("StateManager onChange triggered — broadcasting patch");

@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { AppState, DeepPartial } from "../../shared/types";
 import { LmuPanel } from "./LmuPanel";
+import { OpenF1Panel } from "./OpenF1Panel";
+import { UdpPanel } from "./UdpPanel";
 
-const EXTERNAL_TABS = ["LMU"] as const;
+const EXTERNAL_TABS = ["LMU", "OpenF1", "UDP"] as const;
 type ExternalTab = (typeof EXTERNAL_TABS)[number];
 
 export function ExternalPanel({
@@ -52,6 +54,8 @@ export function ExternalPanel({
 			</div>
 
 			{tab === "LMU" && <LmuPanel state={state} send={send} />}
+			{tab === "OpenF1" && <OpenF1Panel state={state} send={send} />}
+			{tab === "UDP" && <UdpPanel state={state} send={send} />}
 		</div>
 	);
 }
