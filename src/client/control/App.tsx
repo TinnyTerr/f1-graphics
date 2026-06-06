@@ -4,8 +4,8 @@ import { useWebSocket } from "../overlay/hooks/useWebSocket";
 import type { AppState, DeepPartial, ServerMessage } from "../shared/types";
 import { ClassesPanel } from "./panels/ClassesPanel";
 import { DriversPanel } from "./panels/DriversPanel";
+import { ExternalPanel } from "./panels/ExternalPanel";
 import { GraphicsPanel } from "./panels/GraphicsPanel";
-import { LmuPanel } from "./panels/LmuPanel";
 import { LogPanel } from "./panels/LogPanel";
 import { ReplayPanel } from "./panels/ReplayPanel";
 import { SessionPanel } from "./panels/SessionPanel";
@@ -16,7 +16,7 @@ const TABS = [
 	"GRAPHICS",
 	"CLASSES",
 	"REPLAY",
-	"LMU",
+	"EXTERNAL",
 	"LOG",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -256,7 +256,9 @@ function App() {
 				{tab === "REPLAY" && (
 					<ReplayPanel state={state} send={sendPatch} />
 				)}
-				{tab === "LMU" && <LmuPanel state={state} send={sendPatch} />}
+				{tab === "EXTERNAL" && (
+					<ExternalPanel state={state} send={sendPatch} />
+				)}
 				{tab === "LOG" && <LogPanel subscribe={subscribe} />}
 			</div>
 		</div>
