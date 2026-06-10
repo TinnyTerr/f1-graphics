@@ -9,8 +9,7 @@ import type { LmuConnector } from "../external/LmuConnector";
 import type { LmuConfig } from "../external/lmu-types";
 import type { OpenF1Connector } from "../external/OpenF1Connector";
 import type { OpenF1Config } from "../external/openf1-types";
-import type { UdpConnector } from "../external/UdpConnector";
-import type { UdpConfig } from "../external/UdpConnector";
+import type { UdpConfig, UdpConnector } from "../external/UdpConnector";
 import { log } from "../logger";
 import type { ReplayManager, ReplaySchema } from "../replay/ReplayManager";
 import { INITIAL_STATE } from "../state/initialState";
@@ -312,12 +311,27 @@ export class ApiRouter {
 			return jsonRes(this.openf1.status);
 		}
 
-		// POST /api/external/openf1/start  { sessionKey?: "latest" | number }
+		// POST /api/external/openf1/token  { email, password }
+		// Proxies the OpenF1 token endpoint so the browser avoids CORS issues.
+		if (path === "/external/openf1/token" && method === "POST") {
+			const body = (await req.json().catch(() => ({}))) as {
+				email?: string;
+				password?: string;
+			};
+			if (body.email) this.openf1.config.email = body.email;
+			if (body.password) this.openf1.config.password = body.password;
+			const data = await this.openf1.fetchToken();
+			if (!data) return jsonRes({ error: this.openf1.status.error ?? "Token fetch failed" }, 502);
+			return jsonRes({ access_token: data.access_token, expires_in: data.expires_in });
+		}
+
+		// POST /api/external/openf1/start  { sessionKey?, apiBase?, email?, password? }
 		if (path === "/external/openf1/start" && method === "POST") {
 			const body = (await req.json().catch(() => ({}))) as Partial<OpenF1Config>;
-			if (body.sessionKey !== undefined)
-				this.openf1.config.sessionKey = body.sessionKey;
+			if (body.sessionKey !== undefined) this.openf1.config.sessionKey = body.sessionKey;
 			if (body.apiBase) this.openf1.config.apiBase = body.apiBase;
+			if (body.email !== undefined) this.openf1.config.email = body.email;
+			if (body.password !== undefined) this.openf1.config.password = body.password;
 			this.openf1.start();
 			return jsonRes({ ok: true });
 		}

@@ -3,8 +3,12 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { SPRING } from "../../../shared/animations";
 import {
 	BORDER_DIM,
+	FASTEST_GRAD,
+	GOLD,
+	GREEN,
 	PURPLE,
-	SURFACE_DEEP,
+	RED,
+	ROW_ALT,
 	TYRE_COLOUR,
 	TYRE_LABEL,
 } from "../../../shared/colours";
@@ -12,7 +16,6 @@ import type { Driver, TowerMode } from "../../../shared/types";
 import { PenaltyBadge } from "./PenaltyBadge";
 
 export const ROW_HEIGHT = 36;
-const FASTEST_BG = "rgba(30,0,50,0.97)";
 
 function getInfoValue(
 	driver: Driver,
@@ -42,7 +45,7 @@ function getInfoValue(
 					style={{
 						fontWeight: 800,
 						fontSize: 10,
-						color: "#FFD700",
+						color: GOLD,
 						letterSpacing: "0.06em",
 					}}
 				>
@@ -64,7 +67,7 @@ function getInfoValue(
 				return driver.status === "pit_in" ? (
 					<span
 						style={{
-							color: "#FFD700",
+							color: GOLD,
 							fontWeight: 800,
 							fontSize: 10,
 						}}
@@ -114,7 +117,7 @@ function getInfoValue(
 			return (
 				<span
 					style={{
-						color: pg > 0 ? "#00C853" : "#FF3B30",
+						color: pg > 0 ? GREEN : RED,
 						fontWeight: 800,
 					}}
 				>
@@ -139,14 +142,72 @@ function getInfoValue(
 	}
 }
 
+/** Position chip — white box for the leader, subtle box for the rest */
+function PositionChip({
+	position,
+	faded,
+	size = 22,
+}: {
+	position: number;
+	faded: boolean;
+	size?: number;
+}) {
+	const isLeader = position === 1 && !faded;
+	return (
+		<div
+			style={{
+				width: size,
+				height: size,
+				borderRadius: 4,
+				flexShrink: 0,
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "center",
+				background: isLeader ? "#fff" : "rgba(255,255,255,0.08)",
+				color: isLeader
+					? "#0a0a10"
+					: faded
+						? "rgba(255,255,255,0.3)"
+						: "#fff",
+				fontSize: 13,
+				fontWeight: 800,
+				letterSpacing: "-0.03em",
+				fontVariantNumeric: "tabular-nums",
+			}}
+		>
+			{position}
+		</div>
+	);
+}
+
+/** Inset rounded team-colour pill */
+function TeamPill({ colour }: { colour: string }) {
+	return (
+		<div
+			style={{
+				width: 4,
+				alignSelf: "stretch",
+				margin: "5px 0 5px 5px",
+				borderRadius: 2,
+				background: colour,
+				flexShrink: 0,
+			}}
+		/>
+	);
+}
+
 export function TowerRow({
 	driver,
 	mode,
 	isTimed = false,
+	rowHeight = ROW_HEIGHT,
+	onboard = false,
 }: {
 	driver: Driver;
 	mode: TowerMode;
 	isTimed?: boolean;
+	rowHeight?: number;
+	onboard?: boolean;
 }) {
 	const prevPosRef = useRef(driver.position);
 	const [flashDir, setFlashDir] = useState<"up" | "down" | null>(null);
@@ -172,16 +233,20 @@ export function TowerRow({
 
 	const flashOverlay =
 		flashDir === "up"
-			? "rgba(0,200,80,0.14)"
+			? "rgba(0,200,80,0.16)"
 			: flashDir === "down"
-				? "rgba(220,0,0,0.14)"
+				? "rgba(220,0,0,0.16)"
 				: null;
 
 	const rowBg = isFastest
-		? FASTEST_BG
-		: faded
-			? "rgba(10,10,14,0.70)"
-			: SURFACE_DEEP;
+		? FASTEST_GRAD
+		: onboard
+			? "rgba(255,200,0,0.07)"
+			: faded
+				? "rgba(10,10,14,0.55)"
+				: driver.position % 2 === 0
+					? ROW_ALT
+					: "transparent";
 
 	const infoValue = getInfoValue(driver, mode, isTimed);
 
@@ -192,7 +257,7 @@ export function TowerRow({
 				? "rgba(255,255,255,0.28)"
 				: driver.gap === "LEADER" && mode === "gap"
 					? "#fff"
-					: "rgba(255,255,255,0.7)";
+					: "rgba(255,255,255,0.72)";
 
 	const teamCol = faded ? "rgba(255,255,255,0.2)" : driver.teamColour;
 
@@ -205,14 +270,16 @@ export function TowerRow({
 				style={{
 					display: "flex",
 					alignItems: "center",
-					height: ROW_HEIGHT,
+					gap: 7,
+					height: rowHeight,
+					maxHeight: rowHeight,
 					background: rowBg,
-					borderLeft: `5px solid ${teamCol}`,
 					borderBottom: `1px solid ${BORDER_DIM}`,
 					opacity: faded ? 0.6 : 1,
 					overflow: "hidden",
 					flexShrink: 0,
 					position: "relative",
+					transition: "height 0.25s ease, max-height 0.25s ease",
 				}}
 			>
 				{/* Flash overlay */}
@@ -227,40 +294,18 @@ export function TowerRow({
 					/>
 				)}
 
-				{/* Fastest lap left glow strip (inner) */}
-				{isFastest && (
-					<div
-						style={{
-							position: "absolute",
-							left: 0,
-							top: 0,
-							bottom: 0,
-							width: 40,
-							background: `linear-gradient(to right, ${PURPLE}28, transparent)`,
-							pointerEvents: "none",
-						}}
-					/>
-				)}
+				<TeamPill colour={teamCol} />
 
-				{/* Position */}
-				<div
-					style={{
-						width: 30,
-						textAlign: "center",
-						color: faded ? "rgba(255,255,255,0.3)" : "#fff",
-						fontSize: 14,
-						fontWeight: 800,
-						flexShrink: 0,
-						letterSpacing: "-0.03em",
-					}}
-				>
-					{driver.position}
-				</div>
+				<PositionChip
+					position={driver.position}
+					faded={faded}
+					size={Math.min(22, rowHeight - 8)}
+				/>
 
 				{/* Driver code or full name */}
 				<div
 					style={{
-						width: isFullName ? 106 : 52,
+						width: isFullName ? 106 : 48,
 						color: faded
 							? "rgba(255,255,255,0.4)"
 							: isFastest
@@ -268,7 +313,7 @@ export function TowerRow({
 								: "#fff",
 						fontSize: isFullName ? 11 : 13,
 						fontWeight: 700,
-						letterSpacing: isFullName ? "0.01em" : "0.05em",
+						letterSpacing: isFullName ? "0.01em" : "0.06em",
 						flexShrink: 0,
 						overflow: "hidden",
 						whiteSpace: "nowrap",
@@ -300,7 +345,7 @@ export function TowerRow({
 										: 400,
 								textAlign: "right",
 								paddingRight: showTyreBadge
-									? 2
+									? 0
 									: isFastest
 										? 5
 										: 9,
@@ -315,7 +360,7 @@ export function TowerRow({
 					</AnimatePresence>
 				)}
 
-				{/* Permanent tyre badge */}
+				{/* Permanent tyre badge — compound letter in a thin ring */}
 				{showTyreBadge && (
 					<span
 						style={{
@@ -323,19 +368,18 @@ export function TowerRow({
 							alignItems: "center",
 							justifyContent: "center",
 							flexShrink: 0,
-							width: 18,
-							paddingRight: isFastest ? 0 : 5,
+							width: 16,
+							height: 16,
+							borderRadius: "50%",
+							border: `1.5px solid ${TYRE_COLOUR[driver.tyre]}`,
+							marginRight: isFastest ? 4 : 7,
+							color: TYRE_COLOUR[driver.tyre],
+							fontWeight: 800,
+							fontSize: 8,
+							lineHeight: 1,
 						}}
 					>
-						<span
-							style={{
-								color: TYRE_COLOUR[driver.tyre],
-								fontWeight: 800,
-								fontSize: 9,
-							}}
-						>
-							{TYRE_LABEL[driver.tyre]}
-						</span>
+						{TYRE_LABEL[driver.tyre]}
 					</span>
 				)}
 
@@ -346,6 +390,18 @@ export function TowerRow({
 							width: 3,
 							alignSelf: "stretch",
 							background: PURPLE,
+							flexShrink: 0,
+						}}
+					/>
+				)}
+
+				{/* On-board right strip */}
+				{onboard && !isFastest && (
+					<div
+						style={{
+							width: 3,
+							alignSelf: "stretch",
+							background: GOLD,
 							flexShrink: 0,
 						}}
 					/>
@@ -376,33 +432,23 @@ export function MiniTowerRow({ driver }: { driver: Driver }) {
 			style={{
 				display: "flex",
 				alignItems: "center",
+				gap: 7,
 				height: ROW_HEIGHT,
-				background: SURFACE_DEEP,
-				borderLeft: `5px solid ${teamCol}`,
+				background:
+					driver.position % 2 === 0 ? ROW_ALT : "transparent",
 				borderBottom: `1px solid ${BORDER_DIM}`,
 				opacity: faded ? 0.6 : 1,
 				flexShrink: 0,
 			}}
 		>
-			<div
-				style={{
-					width: 30,
-					textAlign: "center",
-					color: faded ? "rgba(255,255,255,0.3)" : "#fff",
-					fontSize: 14,
-					fontWeight: 800,
-					flexShrink: 0,
-					letterSpacing: "-0.03em",
-				}}
-			>
-				{driver.position}
-			</div>
+			<TeamPill colour={teamCol} />
+			<PositionChip position={driver.position} faded={faded} />
 			<div
 				style={{
 					color: faded ? "rgba(255,255,255,0.4)" : "#fff",
 					fontSize: 13,
 					fontWeight: 700,
-					letterSpacing: "0.05em",
+					letterSpacing: "0.06em",
 				}}
 			>
 				{driver.code}

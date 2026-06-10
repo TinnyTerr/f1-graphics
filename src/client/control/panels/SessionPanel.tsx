@@ -94,7 +94,7 @@ function Panel({
 const FLAG_BUTTONS: { label: string; status: TrackStatus; bg: string }[] = [
 	{ label: "GREEN", status: "green", bg: "#00A651" },
 	{ label: "YELLOW", status: "yellow", bg: "#FFD700" },
-	{ label: "DBL YLW", status: "double_yellow", bg: "#FFD700" },
+	{ label: "FCY", status: "double_yellow", bg: "#FFD700" },
 	{ label: "RED", status: "red", bg: "#CC0000" },
 	{ label: "SC", status: "safety_car", bg: "#FF8800" },
 	{ label: "END SC", status: "safety_car_ending", bg: "#FF8800" },

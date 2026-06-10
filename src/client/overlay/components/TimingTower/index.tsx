@@ -3,8 +3,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { SPRING, TIMING, TOWER_VARIANTS } from "../../../shared/animations";
 import {
 	BORDER_DIM,
+	BORDER_MID,
+	FONT_BROADCAST,
+	RADIUS_OUTER,
+	SHADOW_PANEL,
 	SURFACE_DEEP,
-	SURFACE_PANEL,
+	SURFACE_GRAD,
 	TEXT_DIM,
 } from "../../../shared/colours";
 import type {
@@ -15,10 +19,11 @@ import type {
 } from "../../../shared/types";
 import { TRACK_STATUS_ACCENT } from "../../../shared/types";
 import { FightGroup } from "./FightGroup";
+import { OnboardPiP } from "./OnboardPiP";
 import { MiniTowerRow, ROW_HEIGHT, TowerRow } from "./Row";
 import { SessionHeader } from "./SessionHeader";
 
-const TOWER_WIDTH = 270;
+const TOWER_WIDTH = 280;
 const MINI_TOWER_WIDTH = 135;
 
 const MODE_BANNER: Partial<Record<TowerMode, string>> = {
@@ -51,7 +56,7 @@ function ClassHeader({
 				alignItems: "center",
 				gap: 7,
 				padding: "5px 10px",
-				background: SURFACE_PANEL,
+				background: "rgba(255,255,255,0.045)",
 				borderTop: `1px solid ${BORDER_DIM}`,
 				borderBottom: `2px solid ${cls.color}`,
 			}}
@@ -86,70 +91,6 @@ function ClassHeader({
 			>
 				P{overallLeadPos}
 			</span>
-		</div>
-	);
-}
-
-// ── Column header ─────────────────────────────────────────────────────────────
-
-function ColHeader({
-	mode,
-	isTimed,
-	perClass,
-}: {
-	mode: TowerMode;
-	isTimed: boolean;
-	perClass: boolean;
-}) {
-	const label = isTimed
-		? "TIME"
-		: perClass
-			? mode === "gap"
-				? "CL GAP"
-				: mode === "interval"
-					? "CL INT"
-					: (MODE_BANNER[mode] ?? "GAP")
-			: MODE_BANNER[mode]
-				? null
-				: mode === "interval"
-					? "INT"
-					: "GAP";
-	return (
-		<div
-			style={{
-				display: "flex",
-				alignItems: "center",
-				padding: "4px 5px 4px 10px",
-				background: SURFACE_PANEL,
-				borderBottom: `1px solid ${BORDER_DIM}`,
-			}}
-		>
-			<span style={{ width: 30, flexShrink: 0 }} />
-			<span
-				style={{
-					flex: 1,
-					color: TEXT_DIM,
-					fontSize: 8,
-					letterSpacing: "0.18em",
-					textTransform: "uppercase",
-				}}
-			>
-				DRIVER
-			</span>
-			{mode !== "names" && label && (
-				<span
-					style={{
-						color: TEXT_DIM,
-						fontSize: 8,
-						letterSpacing: "0.18em",
-						textTransform: "uppercase",
-						textAlign: "right",
-						minWidth: 58,
-					}}
-				>
-					{label}
-				</span>
-			)}
 		</div>
 	);
 }
@@ -200,7 +141,12 @@ export function TimingTower({ state }: { state: AppState }) {
 		timingTowerPinnedRows: pinnedRows,
 		timingTowerScrollPage: forcePage,
 		timedSortMode,
+		escDrivers: escDriversRaw,
+		escActive: escActiveRaw,
+		escPiPDriver,
 	} = graphics;
+	const escDrivers: string[] = escDriversRaw ?? [];
+	const escActive = (escActiveRaw ?? false) && escDrivers.length > 0;
 
 	const isTimed = session.type === "timed";
 	const isPerClass = layout === "per_class";
@@ -293,12 +239,6 @@ export function TimingTower({ state }: { state: AppState }) {
 		setLocalPage(0);
 	}, []);
 
-	const [entered, setEntered] = useState(false);
-	useEffect(() => {
-		const t = setTimeout(() => setEntered(true), 1500);
-		return () => clearTimeout(t);
-	}, []);
-
 	// ── Per-class layout ───────────────────────────────────────────────────────
 
 	const classGroups = useMemo(() => {
@@ -342,7 +282,14 @@ export function TimingTower({ state }: { state: AppState }) {
 		return result;
 	}, [isPerClass, sorted, classes]);
 
-	// ── Scroll window (mixed mode) ─────────────────────────────────────────────
+	// ── On Board highlight — tower layout stays untouched ────────────────────
+
+	const onboardSet = useMemo(
+		() => (escActive ? new Set(escDrivers) : null),
+		[escActive, escDrivers],
+	);
+
+	// ── Scroll window ─────────────────────────────────────────────────────────
 
 	const ws = windowSize > 0 ? windowSize : 10;
 	const pinnedDrivers = filtered.slice(0, pinnedRows);
@@ -353,6 +300,10 @@ export function TimingTower({ state }: { state: AppState }) {
 			? restDrivers.slice(windowStart, windowStart + ws)
 			: restDrivers;
 	const totalPages = Math.max(1, Math.ceil(restDrivers.length / ws));
+
+	// ── Dynamic tower max-height ─────────────────────────────────────────────
+	const towerBodyMaxH =
+		pinnedDrivers.length * ROW_HEIGHT + windowedRest.length * ROW_HEIGHT + 4;
 
 	// ── Render ────────────────────────────────────────────────────────────────
 
@@ -374,7 +325,9 @@ export function TimingTower({ state }: { state: AppState }) {
 					key={driver.number}
 					layout
 					variants={TOWER_VARIANTS.row}
-					custom={entered ? null : rowIndex}
+					custom={rowIndex}
+					initial="hidden"
+					animate="visible"
 					exit="exit"
 					transition={{ layout: SPRING.row }}
 				>
@@ -396,7 +349,9 @@ export function TimingTower({ state }: { state: AppState }) {
 					key={`fight-${fightId}`}
 					layout
 					variants={TOWER_VARIANTS.row}
-					custom={entered ? null : rowIndex}
+					custom={rowIndex}
+					initial="hidden"
+					animate="visible"
 					exit="exit"
 					transition={{ layout: SPRING.row }}
 				>
@@ -415,11 +370,18 @@ export function TimingTower({ state }: { state: AppState }) {
 				key={driver.number}
 				layout
 				variants={TOWER_VARIANTS.row}
-				custom={entered ? null : rowIndex}
+				custom={rowIndex}
+				initial="hidden"
+				animate="visible"
 				exit="exit"
 				transition={{ layout: SPRING.row }}
 			>
-				<TowerRow driver={driver} mode={mode} isTimed={isTimed} />
+				<TowerRow
+					driver={driver}
+					mode={mode}
+					isTimed={isTimed}
+					onboard={onboardSet?.has(driver.code) ?? false}
+				/>
 			</motion.div>
 		);
 	}
@@ -427,7 +389,15 @@ export function TimingTower({ state }: { state: AppState }) {
 	const isMini = mode === "mini_header" || mode === "mini_tower";
 	const towerWidth = isMini ? MINI_TOWER_WIDTH : TOWER_WIDTH;
 
+	const rowsVisible =
+		mode !== "header" && mode !== "mini_header" && mode !== "hidden";
+	const pipDriver =
+		rowsVisible && escPiPDriver
+			? drivers.find((d) => d.code === escPiPDriver)
+			: undefined;
+
 	return (
+		<div style={{ display: "flex", alignItems: "flex-start" }}>
 		<motion.div
 			layout
 			variants={TOWER_VARIANTS.container}
@@ -436,13 +406,11 @@ export function TimingTower({ state }: { state: AppState }) {
 			exit="exit"
 			style={{
 				width: towerWidth,
-				fontFamily:
-					"'Titillium Web', 'DIN', 'Arial Narrow', Arial, sans-serif",
-				borderRadius: 2,
-				boxShadow:
-					"0 16px 48px rgba(0,0,0,0.9), 0 2px 8px rgba(0,0,0,0.6)",
-				background: SURFACE_DEEP,
-				border: `1px solid ${BORDER_DIM}`,
+				fontFamily: FONT_BROADCAST,
+				borderRadius: RADIUS_OUTER,
+				boxShadow: SHADOW_PANEL,
+				background: SURFACE_GRAD,
+				border: `1px solid ${BORDER_MID}`,
 				overflow: "hidden",
 			}}
 		>
@@ -460,14 +428,6 @@ export function TimingTower({ state }: { state: AppState }) {
 						transition={{ duration: 0.22, ease: "easeOut" }}
 						style={{ overflow: "hidden" }}
 					>
-						{!isMini && (
-							<ColHeader
-								mode={mode}
-								isTimed={isTimed}
-								perClass={isPerClass}
-							/>
-						)}
-
 						{/* Mode banner (mixed only) */}
 						{!isPerClass && (
 							<AnimatePresence>
@@ -525,8 +485,9 @@ export function TimingTower({ state }: { state: AppState }) {
 
 								<div
 									style={{
-										maxHeight: ROW_HEIGHT * ws + 4,
+										maxHeight: towerBodyMaxH,
 										overflow: "hidden",
+										transition: "max-height 0.3s ease",
 									}}
 								>
 									<AnimatePresence>
@@ -604,11 +565,9 @@ export function TimingTower({ state }: { state: AppState }) {
 																			variants={
 																				TOWER_VARIANTS.row
 																			}
-																			custom={
-																				entered
-																					? null
-																					: ri
-																			}
+																			custom={ri}
+																			initial="hidden"
+																			animate="visible"
 																			exit="exit"
 																			transition={{
 																				layout: SPRING.row,
@@ -625,6 +584,11 @@ export function TimingTower({ state }: { state: AppState }) {
 																				}
 																				isTimed={
 																					isTimed
+																				}
+																				onboard={
+																					onboardSet?.has(
+																						d.code,
+																					) ?? false
 																				}
 																			/>
 																		</motion.div>
@@ -643,5 +607,9 @@ export function TimingTower({ state }: { state: AppState }) {
 				)}
 			</AnimatePresence>
 		</motion.div>
+
+		{/* ── Onboard PiP — extends to the right in esc_drivers mode ── */}
+		<OnboardPiP driver={pipDriver} />
+		</div>
 	);
 }

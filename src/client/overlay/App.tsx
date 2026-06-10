@@ -12,6 +12,7 @@ import {
 	ReplayTransitionCard,
 	useReplayPhase,
 } from "./components/Replay/ReplayBanner";
+import { TrackMap } from "./components/TrackMap";
 import { TimingTower } from "./components/TimingTower";
 import { useGraphicEvents } from "./hooks/useGraphicEvents";
 import { useWebSocket } from "./hooks/useWebSocket";
@@ -42,6 +43,11 @@ const FALLBACK_STATE: AppState = {
 		lowerThird: null,
 		popoutsEnabled: true,
 		trackMap: false,
+		trackMapSvg: null,
+		trackMapSize: 220,
+		trackMapDriverDots: true,
+		trackMapShowCodes: true,
+		trackMapSectorOffset: 0,
 		tyreOverlay: false,
 		replayMode: false,
 		livePiP: false,
@@ -52,6 +58,9 @@ const FALLBACK_STATE: AppState = {
 		timingTowerPinnedRows: 3,
 		timingTowerScrollPage: 0,
 		timedSortMode: "position",
+		escDrivers: [],
+		escActive: false,
+		escPiPDriver: null,
 	},
 	replay: {
 		active: false,
@@ -63,6 +72,8 @@ const FALLBACK_STATE: AppState = {
 	raceControl: [],
 	classes: [],
 	classFilter: null,
+	miniSectorFlags: [],
+	driverTrackPositions: {},
 };
 
 function App() {
@@ -206,6 +217,30 @@ function App() {
 					{showLower && <LowerThird state={state} />}
 				</motion.div>
 			</div>
+
+			{/* ── Track map — top-right ── */}
+			{state.graphics.trackMapSvg && (
+				<div
+					style={{
+						position: "absolute",
+						top: 80,
+						right: 20,
+						zIndex: 100,
+					}}
+				>
+					<TrackMap
+						svgContent={state.graphics.trackMapSvg}
+						miniSectorFlags={state.miniSectorFlags ?? []}
+						sectorOffset={state.graphics.trackMapSectorOffset ?? 0}
+						driverPositions={state.driverTrackPositions ?? {}}
+						drivers={state.drivers}
+						showDots={state.graphics.trackMapDriverDots ?? true}
+						showCodes={state.graphics.trackMapShowCodes ?? true}
+						displaySize={state.graphics.trackMapSize ?? 220}
+						visible={!suppress && state.graphics.trackMap}
+					/>
+				</div>
+			)}
 
 			{/* ── Popout stack — bottom-right ── */}
 			{!suppress && state.graphics.popoutsEnabled && (

@@ -94,6 +94,7 @@ export function GraphicsPanel({
 }) {
 	const { graphics } = state;
 	const lt = graphics.lowerThird;
+	const escDrivers: string[] = graphics.escDrivers ?? [];
 	const [ltType, setLtType] = useState<LTType>("solo");
 	const [ltDrivers, setLtDrivers] = useState<string[]>([]);
 
@@ -151,6 +152,17 @@ export function GraphicsPanel({
 				? prev.filter((c) => c !== code)
 				: [...prev, code],
 		);
+	}
+
+	function toggleEscDriver(code: string) {
+		const next = escDrivers.includes(code)
+			? escDrivers.filter((c) => c !== code)
+			: [...escDrivers, code];
+		send({ graphics: { escDrivers: next } });
+	}
+
+	function clearEscDrivers() {
+		send({ graphics: { escDrivers: [], escActive: false, escPiPDriver: null } });
 	}
 
 	return (
@@ -433,6 +445,155 @@ export function GraphicsPanel({
 							</button>
 						)}
 					</div>
+				</Panel>
+
+				{/* ESC (On Board) drivers */}
+				<Panel title="On Board Drivers">
+					<div
+						style={{ fontSize: 10, color: "#555", marginBottom: 8 }}
+					>
+						Select drivers shown in ON BOARD tower mode. Pick a PiP driver to show their onboard.
+					</div>
+					<div
+						style={{
+							display: "flex",
+							flexWrap: "wrap",
+							gap: 4,
+							marginBottom: 8,
+						}}
+					>
+						{sorted.map((d) => {
+							const active = escDrivers.includes(d.code);
+							return (
+								<button
+									type="button"
+									key={d.code}
+									style={
+										{
+											padding: "4px 9px",
+											border: active
+												? `1px solid ${d.teamColour}`
+												: "1px solid #2a2a2a",
+											borderRadius: 4,
+											background: active
+												? `${d.teamColour}22`
+												: "#1a1a1a",
+											color: active ? "#fff" : "#888",
+											fontFamily:
+												"Titillium Web, Arial, sans-serif",
+											fontSize: 11,
+											fontWeight: 700,
+											cursor: "pointer",
+										} as React.CSSProperties
+									}
+									onClick={() => toggleEscDriver(d.code)}
+								>
+									{d.code}
+								</button>
+							);
+						})}
+					</div>
+					<div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+						<button
+							type="button"
+							style={{
+								...btn(
+									!!(graphics.escActive),
+									"#1a1500",
+									"#FFD700",
+								),
+								opacity: escDrivers.length > 0 ? 1 : 0.4,
+								color: graphics.escActive ? "#111" : "#FFD700",
+							}}
+							disabled={escDrivers.length === 0}
+							onClick={() =>
+								send({ graphics: { escActive: !graphics.escActive } })
+							}
+						>
+							ON BOARD {graphics.escActive ? "ON" : "OFF"}
+						</button>
+						{escDrivers.length > 0 && (
+							<button
+								type="button"
+								style={{ ...btn(false), color: "#ff6666" }}
+								onClick={clearEscDrivers}
+							>
+								CLEAR
+							</button>
+						)}
+					</div>
+					{escDrivers.length > 0 && (
+						<>
+							<div
+								style={{
+									marginTop: 8,
+									padding: "5px 10px",
+									background: "#111",
+									borderRadius: 4,
+									fontSize: 10,
+									color: "#FFD700",
+								}}
+							>
+								{escDrivers.join(" · ")}
+							</div>
+							{/* PiP driver selector */}
+							<div style={{ marginTop: 8 }}>
+								<div style={{ fontSize: 10, color: "#555", marginBottom: 6 }}>
+									ONBOARD PiP
+								</div>
+								<div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+									<button
+										type="button"
+										style={{
+											...btn(graphics.escPiPDriver === null, "#1a1a1a", "#333"),
+											fontSize: 10,
+											padding: "3px 8px",
+										}}
+										onClick={() => send({ graphics: { escPiPDriver: null } })}
+									>
+										NONE
+									</button>
+									{sorted
+										.filter((d) => escDrivers.includes(d.code))
+										.map((d) => (
+											<button
+												type="button"
+												key={d.code}
+												style={
+													{
+														padding: "3px 9px",
+														border: graphics.escPiPDriver === d.code
+															? `1px solid ${d.teamColour}`
+															: "1px solid #2a2a2a",
+														borderRadius: 4,
+														background: graphics.escPiPDriver === d.code
+															? `${d.teamColour}22`
+															: "#1a1a1a",
+														color: graphics.escPiPDriver === d.code ? "#fff" : "#888",
+														fontFamily: "Titillium Web, Arial, sans-serif",
+														fontSize: 11,
+														fontWeight: 700,
+														cursor: "pointer",
+													} as React.CSSProperties
+												}
+												onClick={() =>
+													send({
+														graphics: {
+															escPiPDriver:
+																graphics.escPiPDriver === d.code
+																	? null
+																	: d.code,
+														},
+													})
+												}
+											>
+												{d.code}
+											</button>
+										))}
+								</div>
+							</div>
+						</>
+					)}
 				</Panel>
 
 				{/* Other toggles */}

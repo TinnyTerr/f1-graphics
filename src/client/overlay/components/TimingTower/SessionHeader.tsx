@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { SPRING } from "../../../shared/animations";
 import {
 	BORDER_DIM,
-	SURFACE_DEEP,
+	FONT_BROADCAST,
+	GOLD,
+	HEADER_GRAD,
 	TEXT_DIM,
 	TEXT_MID,
 } from "../../../shared/colours";
@@ -73,7 +75,7 @@ export function SessionHeader({ state }: { state: AppState }) {
 			<motion.div
 				animate={{ background: accent }}
 				transition={{ duration: 0.35 }}
-				style={{ height: 5, width: "100%" }}
+				style={{ height: 4, width: "100%" }}
 			/>
 
 			{/* Header body */}
@@ -81,25 +83,43 @@ export function SessionHeader({ state }: { state: AppState }) {
 				style={{
 					display: "flex",
 					alignItems: "center",
-					background: SURFACE_DEEP,
+					background: HEADER_GRAD,
 					borderBottom: `1px solid ${BORDER_DIM}`,
-					padding: "7px 10px 7px 12px",
+					padding: "8px 10px 8px 12px",
 					gap: 8,
-					fontFamily: "'Titillium Web', Arial, sans-serif",
+					fontFamily: FONT_BROADCAST,
 				}}
 			>
-				{/* Left: label + session name */}
+				{/* Left: session name + label */}
 				<div
 					style={{
 						display: "flex",
 						flexDirection: "column",
-						gap: 2,
+						gap: 3,
 						minWidth: 0,
 						flex: 1,
 					}}
 				>
 					<span
 						style={{
+							color: "#fff",
+							fontSize: 11,
+							fontWeight: 800,
+							letterSpacing: "0.08em",
+							textTransform: "uppercase",
+							lineHeight: 1,
+							whiteSpace: "nowrap",
+							overflow: "hidden",
+							textOverflow: "ellipsis",
+						}}
+					>
+						{session.name || "SESSION"}
+					</span>
+					<span
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 5,
 							color: TEXT_DIM,
 							fontSize: 8,
 							fontWeight: 700,
@@ -108,21 +128,17 @@ export function SessionHeader({ state }: { state: AppState }) {
 							lineHeight: 1,
 						}}
 					>
+						<motion.span
+							animate={{ background: accent }}
+							transition={{ duration: 0.35 }}
+							style={{
+								width: 5,
+								height: 5,
+								borderRadius: "50%",
+								flexShrink: 0,
+							}}
+						/>
 						{lapLabel}
-					</span>
-					<span
-						style={{
-							color: TEXT_DIM,
-							fontSize: 9,
-							letterSpacing: "0.06em",
-							textTransform: "uppercase",
-							lineHeight: 1,
-							whiteSpace: "nowrap",
-							overflow: "hidden",
-							textOverflow: "ellipsis",
-						}}
-					>
-						{session.name}
 					</span>
 				</div>
 
@@ -131,7 +147,7 @@ export function SessionHeader({ state }: { state: AppState }) {
 					{showTime && (
 						<span
 							style={{
-								color: clockRunning ? "#FFD700" : "#fff",
+								color: clockRunning ? GOLD : "#fff",
 								fontSize: 22,
 								fontWeight: 800,
 								letterSpacing: "0.02em",
@@ -189,7 +205,7 @@ export function SessionHeader({ state }: { state: AppState }) {
 					{session.isFinalLap && (
 						<div
 							style={{
-								color: "#FFD700",
+								color: GOLD,
 								fontSize: 8,
 								fontWeight: 800,
 								letterSpacing: "0.16em",
@@ -217,7 +233,7 @@ export function SessionHeader({ state }: { state: AppState }) {
 							display: "flex",
 							alignItems: "center",
 							justifyContent: "center",
-							fontFamily: "'Titillium Web', Arial, sans-serif",
+							fontFamily: FONT_BROADCAST,
 							fontSize: 10,
 							fontWeight: 800,
 							letterSpacing: "0.16em",

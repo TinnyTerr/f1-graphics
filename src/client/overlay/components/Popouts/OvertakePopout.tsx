@@ -1,4 +1,4 @@
-import { BORDER_DIM, F1_RED, SURFACE_DEEP } from "../../../shared/colours";
+import { BORDER_DIM, F1_RED, SURFACE_GRAD } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
 
 type OvertakeEvent = Extract<GraphicEvent, { kind: "overtake" }>;
@@ -53,7 +53,7 @@ export function OvertakePopout({
 			<div
 				style={{
 					padding: "9px 12px",
-					background: SURFACE_DEEP,
+					background: SURFACE_GRAD,
 					display: "flex",
 					flexDirection: "column",
 					gap: 5,

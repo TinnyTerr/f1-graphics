@@ -13,6 +13,10 @@ export interface AppState {
 	// Multi-class racing
 	classes: RaceClass[];
 	classFilter: string | null; // null = show all; string = only this class
+	// Track map mini-sector flags — indexed 0-based, values match TrackStatus keys
+	miniSectorFlags: string[];
+	// Track map driver positions — code → 0–1 fraction along the path
+	driverTrackPositions: Record<string, number>;
 }
 
 export interface RaceClass {
@@ -129,6 +133,11 @@ export interface GraphicsFlags {
 	lowerThird: LowerThirdConfig | null;
 	popoutsEnabled: boolean;
 	trackMap: boolean;
+	trackMapSvg: string | null;
+	trackMapSize: number;
+	trackMapDriverDots: boolean;
+	trackMapShowCodes: boolean;
+	trackMapSectorOffset: number; // rotate which sector index is physically "first"
 	tyreOverlay: boolean;
 	replayMode: boolean;
 	livePiP: boolean;
@@ -142,6 +151,11 @@ export interface GraphicsFlags {
 	timingTowerScrollPage: number; // current manual page (used when scroll=false)
 	// Timed session sort
 	timedSortMode: "position" | "laptime" | "gap";
+	// On Board — manually selected driver codes; escActive highlights these in the tower
+	escDrivers: string[];
+	escActive: boolean;
+	// Which driver's onboard PiP to extend from the tower (null = no PiP)
+	escPiPDriver: string | null;
 }
 
 export type TowerMode =
@@ -250,7 +264,7 @@ export const TRACK_STATUS_ACCENT: Record<TrackStatus, string> = {
 export const TRACK_STATUS_LABEL: Record<TrackStatus, string> = {
 	green: "GREEN FLAG",
 	yellow: "YELLOW FLAG",
-	double_yellow: "DOUBLE YELLOW",
+	double_yellow: "FULL COURSE YELLOW",
 	vsc: "VSC",
 	vsc_ending: "VSC ENDING",
 	safety_car: "SAFETY CAR",

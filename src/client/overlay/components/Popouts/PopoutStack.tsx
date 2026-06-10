@@ -1,4 +1,9 @@
 import { AnimatePresence, motion } from "framer-motion";
+import {
+	BORDER_MID,
+	FONT_BROADCAST,
+	RADIUS_OUTER,
+} from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
 import type { QueuedEvent } from "../../hooks/useGraphicEvents";
 import { FastestLapPopout } from "./FastestLapPopout";
@@ -66,10 +71,11 @@ export function PopoutStack({
 						transition={{ duration: 0.28, ease: "easeOut" }}
 						style={{
 							width: 340,
-							fontFamily: "Titillium Web, Arial, sans-serif",
+							fontFamily: FONT_BROADCAST,
 							overflow: "hidden",
-							border: "1px solid rgba(255,255,255,0.08)",
-							boxShadow: "0 4px 20px rgba(0,0,0,0.6)",
+							borderRadius: RADIUS_OUTER,
+							border: `1px solid ${BORDER_MID}`,
+							boxShadow: "0 8px 28px rgba(0,0,0,0.7)",
 						}}
 					>
 						<PopoutCard item={item} drivers={drivers} />

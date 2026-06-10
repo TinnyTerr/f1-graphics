@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import {
 	BORDER_DIM,
 	F1_RED,
-	SURFACE_DEEP,
+	RADIUS_OUTER,
+	SURFACE_GRAD,
 	TEXT_DIM,
 	TEXT_MID,
 } from "../../shared/colours";
@@ -137,8 +138,9 @@ export function ChampionshipBug({
 		<div
 			style={{
 				width: 340,
-				background: SURFACE_DEEP,
+				background: SURFACE_GRAD,
 				border: `1px solid ${BORDER_DIM}`,
+				borderRadius: RADIUS_OUTER,
 				boxShadow: "0 -4px 24px rgba(0,0,0,0.75)",
 				overflow: "hidden",
 				fontFamily: FONT,

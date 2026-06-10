@@ -347,6 +347,11 @@ export const INITIAL_STATE: AppState = {
 		lowerThird: null,
 		popoutsEnabled: true,
 		trackMap: false,
+		trackMapSvg: null,
+		trackMapSize: 220,
+		trackMapDriverDots: true,
+		trackMapShowCodes: true,
+		trackMapSectorOffset: 0,
 		tyreOverlay: false,
 		replayMode: false,
 		livePiP: false,
@@ -357,6 +362,9 @@ export const INITIAL_STATE: AppState = {
 		timingTowerPinnedRows: 3,
 		timingTowerScrollPage: 0,
 		timedSortMode: "position",
+		escDrivers: [],
+		escActive: false,
+		escPiPDriver: null,
 	},
 	replay: {
 		active: false,
@@ -368,4 +376,6 @@ export const INITIAL_STATE: AppState = {
 	raceControl: [],
 	classes: [],
 	classFilter: null,
+	miniSectorFlags: [],
+	driverTrackPositions: {},
 };

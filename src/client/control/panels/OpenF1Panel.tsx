@@ -1,18 +1,37 @@
+import mqtt from "mqtt";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppState, DeepPartial } from "../../shared/types";
+// openf1 types and transforms are pure TS — safe to import in browser bundle
+import type {
+	OpenF1Driver,
+	OpenF1Interval,
+	OpenF1Lap,
+	OpenF1Position,
+	OpenF1RaceControl,
+	OpenF1Session,
+	OpenF1Stint,
+} from "../../../server/external/openf1-types";
+import {
+	bestLapPerDriver,
+	buildDrivers,
+	flagToTrackStatus,
+	lastLapPerDriver,
+	latestPerDriver,
+	latestStintPerDriver,
+	openf1SessionToInfo,
+	rcMessageFromOpenF1,
+} from "../../../server/external/openf1-transform";
 
-interface OpenF1Status {
-	mode: "idle" | "mqtt" | "poll";
-	mqttConnected: boolean;
+// ── Types ──────────────────────────────────────────────────────────────────
+
+interface ServerStatus {
+	polling: boolean;
 	config: {
 		apiBase: string;
-		mqttUrl: string;
-		tokenUrl: string;
 		pollIntervalMs: number;
 		sessionKey: "latest" | number;
 		autoApply: boolean;
 		email: string;
-		password: string;
 	};
 	sessionKey: number | null;
 	sessionName: string | null;
@@ -22,6 +41,43 @@ interface OpenF1Status {
 	lastPollAt: number | null;
 	error: string | null;
 }
+
+interface MqttUiState {
+	connected: boolean;
+	connecting: boolean;
+	sessionKey: number | null;
+	sessionName: string | null;
+	driverCount: number;
+	error: string | null;
+}
+
+interface LiveState {
+	sessionKey: number | null;
+	sessionInfo: OpenF1Session | null;
+	drivers: Map<number, OpenF1Driver>;
+	positions: Map<number, OpenF1Position>;
+	intervals: Map<number, OpenF1Interval>;
+	lastLaps: Map<number, OpenF1Lap>;
+	bestLaps: Map<number, OpenF1Lap>;
+	stints: Map<number, OpenF1Stint>;
+	seenRcIds: Set<string>;
+}
+
+function emptyLive(): LiveState {
+	return {
+		sessionKey: null,
+		sessionInfo: null,
+		drivers: new Map(),
+		positions: new Map(),
+		intervals: new Map(),
+		lastLaps: new Map(),
+		bestLaps: new Map(),
+		stints: new Map(),
+		seenRcIds: new Set(),
+	};
+}
+
+// ── Styles ─────────────────────────────────────────────────────────────────
 
 const inp: React.CSSProperties = {
 	background: "#1e1e1e",
@@ -35,7 +91,7 @@ const inp: React.CSSProperties = {
 	boxSizing: "border-box",
 };
 
-const btn = (
+const btnStyle = (
 	active: boolean,
 	bg = "#252525",
 	activeBg = "#fff",
@@ -52,13 +108,7 @@ const btn = (
 	cursor: "pointer",
 });
 
-function Panel({
-	title,
-	children,
-}: {
-	title: string;
-	children: React.ReactNode;
-}) {
+function Panel({ title, children }: { title: string; children: React.ReactNode }) {
 	return (
 		<div
 			style={{
@@ -85,115 +135,348 @@ function Panel({
 	);
 }
 
+function Row({
+	label,
+	hint,
+	children,
+}: {
+	label: string;
+	hint?: string;
+	children: React.ReactNode;
+}) {
+	return (
+		<label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+			<span style={{ fontSize: 10, color: "#555" }}>{label}</span>
+			{hint && <span style={{ fontSize: 9, color: "#333" }}>{hint}</span>}
+			{children}
+		</label>
+	);
+}
+
+// ── API helpers ────────────────────────────────────────────────────────────
+
 const API_KEY = "f1graphics";
-const headers = { "X-API-Key": API_KEY, "Content-Type": "application/json" };
+const hdr = { "X-API-Key": API_KEY, "Content-Type": "application/json" };
 
 async function apiGet(path: string) {
-	return fetch(`/api${path}`, { headers });
+	return fetch(`/api${path}`, { headers: hdr });
 }
 async function apiPost(path: string, body?: unknown) {
 	return fetch(`/api${path}`, {
 		method: "POST",
-		headers,
+		headers: hdr,
 		body: body !== undefined ? JSON.stringify(body) : undefined,
 	});
 }
 async function apiPatch(path: string, body: unknown) {
 	return fetch(`/api${path}`, {
 		method: "PATCH",
-		headers,
+		headers: hdr,
 		body: JSON.stringify(body),
 	});
 }
 
+const MQTT_TOPICS = [
+	"v1/sessions",
+	"v1/drivers",
+	"v1/position",
+	"v1/intervals",
+	"v1/laps",
+	"v1/stints",
+	"v1/race_control",
+] as const;
+
+// ── Component ──────────────────────────────────────────────────────────────
+
 export function OpenF1Panel({
 	state: _state,
-	send: _send,
+	send,
 }: {
 	state: AppState;
 	send: (p: DeepPartial<AppState>) => void;
 }) {
-	const [status, setStatus] = useState<OpenF1Status | null>(null);
-	const [sessionKeyInput, setSessionKeyInput] = useState("latest");
+	// Shared credentials
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
-	const [apiBase, setApiBase] = useState("https://api.openf1.org/v1");
-	const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+	// Mode
+	const [mode, setMode] = useState<"mqtt" | "poll">("mqtt");
+	// Poll-specific
+	const [sessionKeyInput, setSessionKeyInput] = useState("latest");
+
+	// Server-side poll status
+	const [serverStatus, setServerStatus] = useState<ServerStatus | null>(null);
+	// Browser-side MQTT status
+	const [mqttUi, setMqttUi] = useState<MqttUiState>({
+		connected: false,
+		connecting: false,
+		sessionKey: null,
+		sessionName: null,
+		driverCount: 0,
+		error: null,
+	});
+
+	// MQTT internals — held in refs, no re-render on change
+	const mqttRef = useRef<ReturnType<typeof mqtt.connect> | null>(null);
+	const liveRef = useRef<LiveState>(emptyLive());
+	const rebuildTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	const serverPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 	const initialised = useRef(false);
 
-	const fetchStatus = useCallback(async () => {
+	// ── Server status polling (for REST mode display) ──────────────────────
+
+	const fetchServerStatus = useCallback(async () => {
 		try {
 			const res = await apiGet("/external/openf1/status");
 			if (res.ok) {
-				const data = (await res.json()) as OpenF1Status;
-				setStatus(data);
+				const data = (await res.json()) as ServerStatus;
+				setServerStatus(data);
 				if (!initialised.current) {
 					initialised.current = true;
 					setSessionKeyInput(String(data.config.sessionKey));
-					setApiBase(data.config.apiBase);
 					if (data.config.email) setEmail(data.config.email);
 				}
 			}
 		} catch {
-			// server not ready yet
+			// server not ready
 		}
 	}, []);
 
 	useEffect(() => {
-		fetchStatus();
-		pollRef.current = setInterval(fetchStatus, 2000);
+		fetchServerStatus();
+		serverPollRef.current = setInterval(fetchServerStatus, 2000);
 		return () => {
-			if (pollRef.current) clearInterval(pollRef.current);
+			if (serverPollRef.current) clearInterval(serverPollRef.current);
 		};
-	}, [fetchStatus]);
+	}, [fetchServerStatus]);
 
-	async function handleStart() {
-		const sessionKey =
-			sessionKeyInput.trim() === "latest"
-				? "latest"
-				: Number(sessionKeyInput.trim());
-		await apiPost("/external/openf1/start", {
-			sessionKey,
-			apiBase,
-			email,
-			password,
+	// Disconnect MQTT on unmount
+	useEffect(() => {
+		return () => {
+			mqttRef.current?.end(true);
+			if (rebuildTimerRef.current) clearTimeout(rebuildTimerRef.current);
+		};
+	}, []);
+
+	// ── MQTT state rebuild + send ──────────────────────────────────────────
+
+	const scheduleBuild = useCallback(() => {
+		if (rebuildTimerRef.current) clearTimeout(rebuildTimerRef.current);
+		rebuildTimerRef.current = setTimeout(() => {
+			const s = liveRef.current;
+			if (s.drivers.size === 0) return;
+
+			const allStints = Array.from(s.stints.values());
+			const drivers = buildDrivers(
+				Array.from(s.drivers.values()),
+				s.positions,
+				s.intervals,
+				s.stints,
+				allStints,
+				s.bestLaps,
+				s.lastLaps,
+			);
+
+			const maxLap =
+				s.lastLaps.size > 0
+					? Math.max(...Array.from(s.lastLaps.values()).map((l) => l.lap_number))
+					: null;
+
+			const patch: DeepPartial<AppState> = { drivers };
+			if (s.sessionInfo) {
+				patch.session = { ...openf1SessionToInfo(s.sessionInfo), lap: maxLap };
+			}
+			send(patch);
+
+			setMqttUi((prev) => ({
+				...prev,
+				driverCount: drivers.length,
+				sessionKey: s.sessionKey,
+				sessionName: s.sessionInfo?.session_name ?? null,
+			}));
+		}, 200);
+	}, [send]);
+
+	// ── MQTT message handler ───────────────────────────────────────────────
+
+	const handleMessage = useCallback(
+		(topic: string, payload: Buffer) => {
+			let msg: Record<string, unknown>;
+			try {
+				msg = JSON.parse(payload.toString()) as Record<string, unknown>;
+			} catch {
+				return;
+			}
+
+			const s = liveRef.current;
+			const msgSessionKey = msg.session_key as number | undefined;
+
+			if (topic === "v1/sessions") {
+				const session = msg as unknown as OpenF1Session;
+				if (session.session_key !== s.sessionKey) {
+					liveRef.current = emptyLive();
+					liveRef.current.sessionKey = session.session_key;
+				}
+				liveRef.current.sessionInfo = session;
+				scheduleBuild();
+				return;
+			}
+
+			// Ignore messages not for the current session
+			if (s.sessionKey !== null && msgSessionKey !== s.sessionKey) return;
+
+			switch (topic) {
+				case "v1/drivers": {
+					const d = msg as unknown as OpenF1Driver;
+					liveRef.current.drivers.set(d.driver_number, d);
+					break;
+				}
+				case "v1/position": {
+					const p = msg as unknown as OpenF1Position;
+					const ex = s.positions.get(p.driver_number);
+					if (!ex || p.date > ex.date) s.positions.set(p.driver_number, p);
+					break;
+				}
+				case "v1/intervals": {
+					const i = msg as unknown as OpenF1Interval;
+					const ex = s.intervals.get(i.driver_number);
+					if (!ex || i.date > ex.date) s.intervals.set(i.driver_number, i);
+					break;
+				}
+				case "v1/laps": {
+					const l = msg as unknown as OpenF1Lap;
+					if (l.lap_duration !== null && !l.is_pit_out_lap) {
+						const exLast = s.lastLaps.get(l.driver_number);
+						if (!exLast || l.lap_number > exLast.lap_number)
+							s.lastLaps.set(l.driver_number, l);
+						const exBest = s.bestLaps.get(l.driver_number);
+						if (!exBest?.lap_duration || l.lap_duration < exBest.lap_duration)
+							s.bestLaps.set(l.driver_number, l);
+					}
+					break;
+				}
+				case "v1/stints": {
+					const st = msg as unknown as OpenF1Stint;
+					const ex = s.stints.get(st.driver_number);
+					if (!ex || st.stint_number >= ex.stint_number)
+						s.stints.set(st.driver_number, st);
+					break;
+				}
+				case "v1/race_control": {
+					const rc = msg as unknown as OpenF1RaceControl;
+					const key = `${rc.date}-${rc.message}`;
+					if (!s.seenRcIds.has(key)) {
+						s.seenRcIds.add(key);
+						send({ raceControl: [rcMessageFromOpenF1(rc)] });
+						if (rc.category === "Flag" && rc.flag)
+							send({ trackStatus: flagToTrackStatus(rc.flag) });
+					}
+					return; // No full rebuild needed for RC messages
+				}
+			}
+			scheduleBuild();
+		},
+		[scheduleBuild, send],
+	);
+
+	// ── Connect / disconnect ───────────────────────────────────────────────
+
+	async function handleMqttConnect() {
+		setMqttUi((prev) => ({ ...prev, connecting: true, error: null }));
+
+		// Fetch token via server proxy (avoids CORS on direct browser → openf1.org request)
+		const res = await apiPost("/external/openf1/token", { email, password });
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({ error: "Token fetch failed" }));
+			setMqttUi((prev) => ({
+				...prev,
+				connecting: false,
+				error: (err as { error: string }).error,
+			}));
+			return;
+		}
+		const { access_token } = (await res.json()) as { access_token: string };
+
+		liveRef.current = emptyLive();
+
+		const client = mqtt.connect("wss://mqtt.openf1.org:8084/mqtt", {
+			username: email,
+			password: access_token,
+			reconnectPeriod: 5000,
+			connectTimeout: 15000,
+		});
+		mqttRef.current = client;
+
+		client.on("connect", () => {
+			setMqttUi((prev) => ({ ...prev, connected: true, connecting: false, error: null }));
+			for (const topic of MQTT_TOPICS) client.subscribe(topic);
+		});
+
+		client.on("message", handleMessage);
+
+		client.on("error", (err: Error) => {
+			setMqttUi((prev) => ({ ...prev, error: String(err) }));
+		});
+
+		client.on("close", () => {
+			setMqttUi((prev) => ({ ...prev, connected: false }));
+		});
+
+		client.on("reconnect", () => {
+			setMqttUi((prev) => ({ ...prev, connecting: true }));
 		});
 	}
 
-	async function handleStop() {
+	function handleMqttDisconnect() {
+		mqttRef.current?.end(true);
+		mqttRef.current = null;
+		liveRef.current = emptyLive();
+		setMqttUi({
+			connected: false,
+			connecting: false,
+			sessionKey: null,
+			sessionName: null,
+			driverCount: 0,
+			error: null,
+		});
+	}
+
+	async function handlePollStart() {
+		const sessionKey =
+			sessionKeyInput.trim() === "latest" ? "latest" : Number(sessionKeyInput.trim());
+		await apiPost("/external/openf1/start", { email, password, sessionKey });
+	}
+
+	async function handlePollStop() {
 		await apiPost("/external/openf1/stop");
 	}
 
-	async function handleAutoApplyToggle() {
-		if (!status) return;
-		await apiPatch("/external/openf1/config", {
-			autoApply: !status.config.autoApply,
-		});
-	}
+	// ── Derived state ──────────────────────────────────────────────────────
 
-	async function handlePollIntervalChange(value: number) {
-		await apiPatch("/external/openf1/config", { pollIntervalMs: value });
-	}
+	const mqttActive = mqttUi.connected || mqttUi.connecting;
+	const pollActive = serverStatus?.polling ?? false;
+	const isActive = mode === "mqtt" ? mqttActive : pollActive;
+	const hasCredentials = email.trim().length > 0 && password.trim().length > 0;
 
-	const active = (status?.mode ?? "idle") !== "idle";
-	const mode = status?.mode ?? "idle";
-	const isMqtt = mode === "mqtt";
-	const mqttOk = status?.mqttConnected ?? false;
+	const mqttStatusLabel = mqttUi.connected
+		? "CONNECTED"
+		: mqttUi.connecting
+			? "CONNECTING…"
+			: "DISCONNECTED";
+	const mqttStatusColor = mqttUi.connected
+		? "#00C853"
+		: mqttUi.connecting
+			? "#FF8800"
+			: "#444";
 
-	// Status dot colour: green=mqtt connected, blue=polling, grey=idle
-	const dotColor = isMqtt && mqttOk ? "#00C853" : mode === "poll" ? "#4488ff" : "#444";
-	const statusLabel =
-		isMqtt && mqttOk
-			? "LIVE (MQTT)"
-			: isMqtt && !mqttOk
-				? "CONNECTING…"
-				: mode === "poll"
-					? "POLLING"
-					: "IDLE";
+	const pollStatusLabel = pollActive ? "POLLING" : "IDLE";
+	const pollStatusColor = pollActive ? "#4488ff" : "#444";
 
-	const lastPoll = status?.lastPollAt
-		? new Date(status.lastPollAt).toLocaleTimeString()
-		: "—";
+	const lastPoll = serverStatus?.lastPollAt
+		? new Date(serverStatus.lastPollAt).toLocaleTimeString()
+		: null;
+
+	// ── Render ─────────────────────────────────────────────────────────────
 
 	return (
 		<div
@@ -205,7 +488,7 @@ export function OpenF1Panel({
 				overflowY: "auto",
 			}}
 		>
-			{status?.error && (
+			{(mqttUi.error ?? serverStatus?.error) && (
 				<div
 					style={{
 						fontSize: 11,
@@ -216,187 +499,204 @@ export function OpenF1Panel({
 						padding: "6px 10px",
 					}}
 				>
-					{status.error}
+					{mqttUi.error ?? serverStatus?.error}
 				</div>
 			)}
 
 			<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-				{/* Connection */}
-				<Panel title="OpenF1 Connection">
-					<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-						<div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-							{!active ? (
+				{/* ── Left: form ─────────────────────────────────── */}
+				<div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+
+					{/* Credentials */}
+					<Panel title="Credentials  ·  openf1.org account">
+						<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+							<Row label="EMAIL">
+								<input
+									style={inp}
+									type="email"
+									value={email}
+									onChange={(e) => setEmail(e.target.value)}
+									disabled={isActive}
+									placeholder="you@example.com"
+									autoComplete="username"
+								/>
+							</Row>
+							<Row label="PASSWORD">
+								<input
+									style={inp}
+									type="password"
+									value={password}
+									onChange={(e) => setPassword(e.target.value)}
+									disabled={isActive}
+									autoComplete="current-password"
+								/>
+							</Row>
+						</div>
+					</Panel>
+
+					{/* Mode */}
+					<Panel title="Mode">
+						<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+							<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+								{(["mqtt", "poll"] as const).map((m) => {
+									const sel = mode === m;
+									return (
+										<button
+											key={m}
+											type="button"
+											disabled={isActive}
+											onClick={() => setMode(m)}
+											style={{
+												padding: "8px 6px",
+												border: `1px solid ${sel ? "#4488ff" : "#1e1e1e"}`,
+												borderRadius: 6,
+												background: sel ? "#0d1e3a" : "#141414",
+												color: sel ? "#4488ff" : "#444",
+												fontFamily: "Titillium Web, Arial, sans-serif",
+												fontSize: 10,
+												fontWeight: 700,
+												letterSpacing: "0.08em",
+												cursor: isActive ? "default" : "pointer",
+												display: "flex",
+												flexDirection: "column",
+												alignItems: "center",
+												gap: 2,
+											}}
+										>
+											{m === "mqtt" ? "MQTT  (live)" : "REST  (historical)"}
+											<span style={{ fontSize: 8, fontWeight: 400, opacity: 0.6 }}>
+												{m === "mqtt" ? "browser · real-time push" : "server · polling"}
+											</span>
+										</button>
+									);
+								})}
+							</div>
+
+							{/* Poll-specific options */}
+							{mode === "poll" && (
+								<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+									<Row
+										label="SESSION KEY"
+										hint={'"latest" or a numeric session_key for historical data'}
+									>
+										<input
+											style={inp}
+											value={sessionKeyInput}
+											onChange={(e) => setSessionKeyInput(e.target.value)}
+											disabled={pollActive}
+											spellCheck={false}
+											placeholder="latest"
+										/>
+									</Row>
+									<Row label="POLL INTERVAL (ms)">
+										<input
+											style={inp}
+											type="number"
+											min={2000}
+											max={60000}
+											step={1000}
+											value={serverStatus?.config.pollIntervalMs ?? 5000}
+											onChange={(e) =>
+												apiPatch("/external/openf1/config", {
+													pollIntervalMs: Math.max(2000, Number(e.target.value)),
+												})
+											}
+										/>
+									</Row>
+								</div>
+							)}
+						</div>
+					</Panel>
+
+					{/* Connect / stop */}
+					<div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+						{mode === "mqtt" ? (
+							!mqttActive ? (
 								<button
 									type="button"
-									style={btn(false, "#1e2a4a", "#4477ff")}
-									onClick={handleStart}
+									style={btnStyle(false, "#1e2a4a", "#4477ff")}
+									onClick={handleMqttConnect}
+									disabled={!hasCredentials}
 								>
-									START
+									CONNECT VIA MQTT
 								</button>
 							) : (
 								<button
 									type="button"
-									style={btn(false, "#2a1a1a", "#CC0000")}
-									onClick={handleStop}
+									style={btnStyle(false, "#2a1a1a", "#CC0000")}
+									onClick={handleMqttDisconnect}
 								>
-									STOP
+									DISCONNECT
 								</button>
-							)}
-							<div
-								style={{
-									width: 7,
-									height: 7,
-									borderRadius: "50%",
-									background: dotColor,
-									flexShrink: 0,
-								}}
-							/>
-							<span
-								style={{
-									fontSize: 11,
-									color: dotColor,
-								}}
-							>
-								{statusLabel}
-							</span>
-						</div>
-
-						<div
-							style={{
-								borderTop: "1px solid #1e1e1e",
-								paddingTop: 8,
-								display: "flex",
-								flexDirection: "column",
-								gap: 6,
-							}}
-						>
-							{/* MQTT credentials */}
-							<div
-								style={{
-									fontSize: 9,
-									color: "#333",
-									letterSpacing: "0.08em",
-									textTransform: "uppercase",
-									marginBottom: 2,
-								}}
-							>
-								MQTT credentials (optional — enables live streaming)
-							</div>
-							<label style={{ fontSize: 10, color: "#555" }}>
-								EMAIL
-								<input
-									style={{ ...inp, width: "100%", marginTop: 3 }}
-									type="email"
-									value={email}
-									onChange={(e) => setEmail(e.target.value)}
-									disabled={active}
-									placeholder="your@email.com"
-									autoComplete="username"
-								/>
-							</label>
-							<label style={{ fontSize: 10, color: "#555" }}>
-								PASSWORD
-								<input
-									style={{ ...inp, width: "100%", marginTop: 3 }}
-									type="password"
-									value={password}
-									onChange={(e) => setPassword(e.target.value)}
-									disabled={active}
-									autoComplete="current-password"
-								/>
-							</label>
-
-							<div
-								style={{
-									borderTop: "1px solid #1a1a1a",
-									paddingTop: 8,
-									display: "flex",
-									flexDirection: "column",
-									gap: 6,
-								}}
-							>
-								<div
-									style={{
-										fontSize: 9,
-										color: "#333",
-										letterSpacing: "0.08em",
-										textTransform: "uppercase",
-										marginBottom: 2,
-									}}
-								>
-									REST polling (fallback / historical)
-								</div>
-								<label style={{ fontSize: 10, color: "#555" }}>
-									SESSION KEY
-									<div style={{ fontSize: 9, color: "#333", marginBottom: 2 }}>
-										"latest" or a numeric session_key
-									</div>
-									<input
-										style={{ ...inp, width: "100%", marginTop: 3 }}
-										value={sessionKeyInput}
-										onChange={(e) => setSessionKeyInput(e.target.value)}
-										disabled={active}
-										spellCheck={false}
-										placeholder="latest"
-									/>
-								</label>
-								<label style={{ fontSize: 10, color: "#555" }}>
-									API BASE
-									<input
-										style={{ ...inp, width: "100%", marginTop: 3 }}
-										value={apiBase}
-										onChange={(e) => setApiBase(e.target.value)}
-										disabled={active}
-										spellCheck={false}
-									/>
-								</label>
-								<label style={{ fontSize: 10, color: "#555" }}>
-									POLL INTERVAL (ms)
-									<input
-										style={{ ...inp, width: "100%", marginTop: 3 }}
-										type="number"
-										min={2000}
-										max={60000}
-										step={1000}
-										value={status?.config.pollIntervalMs ?? 5000}
-										onChange={(e) =>
-											handlePollIntervalChange(
-												Math.max(2000, Number(e.target.value)),
-											)
-										}
-									/>
-								</label>
-							</div>
-						</div>
-					</div>
-				</Panel>
-
-				{/* State */}
-				<Panel title="OpenF1 State">
-					<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-						<div
-							style={{
-								display: "flex",
-								justifyContent: "space-between",
-								alignItems: "center",
-								marginBottom: 4,
-							}}
-						>
-							<span style={{ fontSize: 11, color: "#555" }}>
-								AUTO-APPLY TO STATE
-							</span>
+							)
+						) : !pollActive ? (
 							<button
 								type="button"
-								style={btn(
-									status?.config.autoApply ?? true,
-									"#1a1a1a",
-									"#00C853",
-								)}
-								onClick={handleAutoApplyToggle}
+								style={btnStyle(false, "#1e2a4a", "#4477ff")}
+								onClick={handlePollStart}
 							>
-								{status?.config.autoApply ?? true ? "ON" : "OFF"}
+								START POLLING
 							</button>
-						</div>
+						) : (
+							<button
+								type="button"
+								style={btnStyle(false, "#2a1a1a", "#CC0000")}
+								onClick={handlePollStop}
+							>
+								STOP
+							</button>
+						)}
+						<div
+							style={{
+								width: 7,
+								height: 7,
+								borderRadius: "50%",
+								background: mode === "mqtt" ? mqttStatusColor : pollStatusColor,
+								flexShrink: 0,
+							}}
+						/>
+						<span
+							style={{
+								fontSize: 11,
+								color: mode === "mqtt" ? mqttStatusColor : pollStatusColor,
+							}}
+						>
+							{mode === "mqtt" ? mqttStatusLabel : pollStatusLabel}
+						</span>
+					</div>
+				</div>
+
+				{/* ── Right: live state ───────────────────────────── */}
+				<Panel title="Live State">
+					<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+						{mode === "poll" && (
+							<div
+								style={{
+									display: "flex",
+									justifyContent: "space-between",
+									alignItems: "center",
+									marginBottom: 4,
+								}}
+							>
+								<span style={{ fontSize: 11, color: "#555" }}>AUTO-APPLY</span>
+								<button
+									type="button"
+									style={btnStyle(
+										serverStatus?.config.autoApply ?? true,
+										"#1a1a1a",
+										"#00C853",
+									)}
+									onClick={() =>
+										apiPatch("/external/openf1/config", {
+											autoApply: !(serverStatus?.config.autoApply ?? true),
+										})
+									}
+								>
+									{serverStatus?.config.autoApply ?? true ? "ON" : "OFF"}
+								</button>
+							</div>
+						)}
+
 						<div
 							style={{
 								fontSize: 11,
@@ -405,53 +705,41 @@ export function OpenF1Panel({
 								paddingTop: 6,
 								display: "flex",
 								flexDirection: "column",
-								gap: 2,
+								gap: 3,
 							}}
 						>
-							<div>
-								Mode:{" "}
-								<span
-									style={{
-										color: isMqtt ? "#00C853" : mode === "poll" ? "#4488ff" : "#333",
-									}}
-								>
-									{mode === "idle" ? "—" : mode.toUpperCase()}
-								</span>
-							</div>
-							<div>
-								Session key:{" "}
-								<span style={{ color: "#aaa" }}>
-									{status?.sessionKey ?? "—"}
-								</span>
-							</div>
-							<div>
-								Session:{" "}
-								<span style={{ color: "#aaa" }}>
-									{status?.sessionName ?? "—"}
-								</span>
-							</div>
-							<div>
-								Track:{" "}
-								<span style={{ color: "#aaa" }}>
-									{status?.trackName ?? "—"}
-								</span>
-							</div>
-							<div>
-								Year:{" "}
-								<span style={{ color: "#aaa" }}>{status?.year ?? "—"}</span>
-							</div>
-							<div>
-								Drivers:{" "}
-								<span style={{ color: "#aaa" }}>
-									{status?.driverCount || "—"}
-								</span>
-							</div>
-							{mode === "poll" && (
-								<div>
-									Last poll:{" "}
-									<span style={{ color: "#aaa" }}>{lastPoll}</span>
-								</div>
-							)}
+							{mode === "mqtt"
+								? (
+									[
+										["Session key", mqttUi.sessionKey],
+										["Session", mqttUi.sessionName],
+										["Drivers", mqttUi.driverCount || null],
+									] as [string, string | number | null][]
+								).map(([label, value]) => (
+									<div key={label}>
+										{label}:{" "}
+										<span style={{ color: value != null ? "#aaa" : "#333" }}>
+											{value ?? "—"}
+										</span>
+									</div>
+								))
+								: (
+									[
+										["Session key", serverStatus?.sessionKey],
+										["Session", serverStatus?.sessionName],
+										["Track", serverStatus?.trackName],
+										["Year", serverStatus?.year],
+										["Drivers", serverStatus?.driverCount || null],
+										...(lastPoll ? [["Last poll", lastPoll]] : []),
+									] as [string, string | number | null | undefined][]
+								).map(([label, value]) => (
+									<div key={label}>
+										{label}:{" "}
+										<span style={{ color: value != null ? "#aaa" : "#333" }}>
+											{value ?? "—"}
+										</span>
+									</div>
+								))}
 						</div>
 					</div>
 				</Panel>

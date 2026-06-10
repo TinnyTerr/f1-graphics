@@ -1,4 +1,4 @@
-import { BORDER_DIM, PURPLE, SURFACE_DEEP } from "../../../shared/colours";
+import { BORDER_DIM, PURPLE, SURFACE_GRAD } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
 
 type FLEvent = Extract<GraphicEvent, { kind: "fastest_lap" }>;
@@ -29,7 +29,7 @@ export function FastestLapPopout({
 			<div
 				style={{
 					padding: "9px 12px",
-					background: SURFACE_DEEP,
+					background: SURFACE_GRAD,
 					display: "flex",
 					flexDirection: "column",
 					gap: 5,

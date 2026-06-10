@@ -95,19 +95,16 @@ export interface OpenF1RaceControl {
 
 export interface OpenF1Config {
 	apiBase: string;
-	mqttUrl: string;
 	tokenUrl: string;
 	pollIntervalMs: number;
 	sessionKey: "latest" | number;
 	autoApply: boolean;
-	// If both are set, MQTT live-streaming mode is used; otherwise falls back to REST polling
 	email: string;
 	password: string;
 }
 
 export interface OpenF1Status {
-	mode: "idle" | "mqtt" | "poll";
-	mqttConnected: boolean;
+	polling: boolean;
 	config: OpenF1Config;
 	sessionKey: number | null;
 	sessionName: string | null;

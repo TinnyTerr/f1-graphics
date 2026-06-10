@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { BORDER_DIM, SURFACE_DEEP } from "../../../shared/colours";
+import { BORDER_DIM, SURFACE_GRAD } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
 
 type RadioEvent = Extract<GraphicEvent, { kind: "radio" }>;
@@ -21,7 +21,7 @@ export function RadioBanner({
 			<div
 				style={{
 					padding: "6px 12px",
-					background: SURFACE_DEEP,
+					background: SURFACE_GRAD,
 					borderBottom: `1px solid rgba(255,136,0,0.20)`,
 					display: "flex",
 					alignItems: "center",
@@ -85,7 +85,7 @@ export function RadioBanner({
 				<div
 					style={{
 						padding: "7px 12px",
-						background: SURFACE_DEEP,
+						background: SURFACE_GRAD,
 						fontSize: 11,
 						color: "rgba(255,255,255,0.65)",
 						letterSpacing: "0.02em",

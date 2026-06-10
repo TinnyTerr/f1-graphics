@@ -1,6 +1,6 @@
 import {
 	BORDER_DIM,
-	SURFACE_DEEP,
+	SURFACE_GRAD,
 	TYRE_COLOUR,
 	TYRE_FULL,
 } from "../../../shared/colours";
@@ -57,7 +57,7 @@ export function PitInPopout({
 			<div
 				style={{
 					padding: "9px 12px",
-					background: SURFACE_DEEP,
+					background: SURFACE_GRAD,
 					display: "flex",
 					flexDirection: "column",
 					gap: 5,
@@ -108,7 +108,7 @@ export function PitOutPopout({
 			<div
 				style={{
 					padding: "9px 12px",
-					background: SURFACE_DEEP,
+					background: SURFACE_GRAD,
 					display: "flex",
 					flexDirection: "column",
 					gap: 6,

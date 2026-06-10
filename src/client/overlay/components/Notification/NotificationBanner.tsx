@@ -1,6 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { SPRING } from "../../../shared/animations";
-import { BORDER_DIM } from "../../../shared/colours";
+import {
+	BORDER_DIM,
+	FONT_BROADCAST,
+	RADIUS_OUTER,
+} from "../../../shared/colours";
 import type { RaceControlMessage } from "../../../shared/types";
 import { RC_SOURCE_STYLES } from "../../../shared/types";
 
@@ -39,12 +43,12 @@ function RCBanner({ message }: { message: RaceControlMessage }) {
 				background: style.bg,
 				border: `1px solid ${BORDER_DIM}`,
 				borderLeft: `4px solid ${style.border}`,
-				borderRadius: 2,
+				borderRadius: RADIUS_OUTER,
 				padding: "10px 20px",
 				display: "flex",
 				alignItems: "center",
 				gap: 14,
-				fontFamily: "Titillium Web, Arial, sans-serif",
+				fontFamily: FONT_BROADCAST,
 				whiteSpace: "nowrap",
 				boxShadow: "0 6px 28px rgba(0,0,0,0.75)",
 			}}

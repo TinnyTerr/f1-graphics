@@ -41,7 +41,7 @@ export const TOWER_VARIANTS = {
 			opacity: 1,
 			x: 0,
 			transition: {
-				delay: i != null ? Math.min(0.3 + i * 0.05, 0.8) : 0,
+				delay: i != null ? Math.min(0.1 + i * 0.05, 0.9) : 0,
 				duration: 0.22,
 				ease: "easeOut" as const,
 			},

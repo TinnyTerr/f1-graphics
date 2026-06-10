@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { F1_RED, PANEL_BG_88 } from "../../../shared/colours";
+import {
+	F1_RED,
+	RADIUS_INNER,
+	SURFACE_GRAD,
+} from "../../../shared/colours";
 import type { SessionInfo } from "../../../shared/types";
 
 const F1D = "'F1Display', 'Arial Narrow', Arial, sans-serif";
@@ -49,7 +53,8 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 			style={{
 				width: 200,
 				height: 38,
-				background: PANEL_BG_88,
+				background: SURFACE_GRAD,
+				borderRadius: RADIUS_INNER,
 				borderLeft: `3px solid ${F1_RED}`,
 				display: "flex",
 				alignItems: "center",

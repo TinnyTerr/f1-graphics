@@ -3,16 +3,22 @@ import type { AppState, Driver } from "../../../shared/types";
 import { BattleCard } from "./BattleCard";
 import { DriverCard } from "./DriverCard";
 
-function slideIn(delay = 0) {
+const CARD_ENTER = {
+	initial: { y: 60, opacity: 0, scale: 0.97 },
+	animate: { y: 0, opacity: 1, scale: 1 },
+	exit: {
+		y: 50,
+		opacity: 0,
+		scale: 0.97,
+		transition: { duration: 0.2, ease: "easeIn" as const },
+	},
+	transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] as const },
+};
+
+function cardEnter(delay = 0) {
 	return {
-		initial: { y: 80, opacity: 0 },
-		animate: { y: 0, opacity: 1 },
-		exit: {
-			y: 80,
-			opacity: 0,
-			transition: { duration: 0.22, ease: "easeIn" as const },
-		},
-		transition: { duration: 0.32, ease: "easeOut" as const, delay },
+		...CARD_ENTER,
+		transition: { ...CARD_ENTER.transition, delay },
 	};
 }
 
@@ -33,8 +39,8 @@ export function LowerThird({ state }: { state: AppState }) {
 		const ahead = dA.position <= dB.position ? dA : dB;
 		const behind = dA.position <= dB.position ? dB : dA;
 		return (
-			<AnimatePresence>
-				<motion.div key="battle" {...slideIn()}>
+			<AnimatePresence mode="wait">
+				<motion.div key={`battle-${codeA}-${codeB}`} {...CARD_ENTER}>
 					<BattleCard ahead={ahead} behind={behind} />
 				</motion.div>
 			</AnimatePresence>
@@ -52,10 +58,10 @@ export function LowerThird({ state }: { state: AppState }) {
 	if (cards.length === 0) return null;
 
 	return (
-		<div style={{ display: "flex", gap: 16 }}>
+		<div style={{ display: "flex", gap: 6 }}>
 			<AnimatePresence>
 				{cards.map((driver, i) => (
-					<motion.div key={driver.code} {...slideIn(i * 0.06)}>
+					<motion.div key={driver.code} {...cardEnter(i * 0.07)}>
 						<DriverCard driver={driver} />
 					</motion.div>
 				))}
