@@ -1,4 +1,5 @@
 import type { StateManager } from "../state/StateManager";
+import { F1UdpConnector } from "./F1UdpConnector";
 import { UdpConnector } from "./UdpConnector";
 import type { UdpGameInfo } from "./udp-types";
 
@@ -22,7 +23,12 @@ export interface UdpGameDefinition extends UdpGameInfo {
 }
 
 export const UDP_GAMES: UdpGameDefinition[] = [
-	{ id: "f1-codemasters", label: "F1 24/25", defaultPort: 20777 },
+	{
+		id: "f1-codemasters",
+		label: "F1 24/25",
+		defaultPort: 20777,
+		create: (sm, game) => new F1UdpConnector(sm, game),
+	},
 	{ id: "acc", label: "ACC", defaultPort: 9000 },
 	{ id: "gt7", label: "GT7", defaultPort: 33740 },
 	{ id: "forza", label: "Forza", defaultPort: 5300 },
