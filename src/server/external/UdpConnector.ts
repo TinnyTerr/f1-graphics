@@ -2,34 +2,19 @@ import dgram from "node:dgram";
 import type { DeepPartial, AppState } from "../../client/shared/types";
 import { log } from "../logger";
 import type { StateManager } from "../state/StateManager";
+import type { UdpConfig, UdpGameInfo, UdpStatus } from "./udp-types";
 
-export interface UdpConfig {
-	port: number;
-	address: string;
-	autoApply: boolean;
-}
-
-export interface UdpStatus {
-	listening: boolean;
-	config: UdpConfig;
-	packetsReceived: number;
-	lastPacketAt: number | null;
-}
+export type { UdpConfig, UdpGameInfo, UdpStatus } from "./udp-types";
 
 /**
  * Template UDP connector for games that broadcast telemetry over UDP.
  *
- * To add support for a specific game:
+ * To add support for a specific game, see udp-games.ts:
  *   1. Subclass UdpConnector and override handlePacket()
  *   2. Parse the game's binary or text packet format
  *   3. Call this.applyPatch({...}) to push data to the overlay
- *
- * Common default ports:
- *   - F1 24/25 (Codemasters): 20777
- *   - Assetto Corsa Competizione: 9000
- *   - Gran Turismo 7: 33740
- *   - Forza Motorsport: 5300
- *   - rFactor 2 / LMU: see LmuConnector (WebSocket-based, not UDP)
+ *   4. Register the game in UDP_GAMES — a control-panel tab is created
+ *      automatically and per-game API routes appear under /api/external/udp/:id
  */
 export class UdpConnector {
 	private socket: dgram.Socket | null = null;
@@ -37,13 +22,18 @@ export class UdpConnector {
 	private packetsReceived = 0;
 	private lastPacketAt: number | null = null;
 
-	config: UdpConfig = {
-		port: 20777,
-		address: "0.0.0.0",
-		autoApply: true,
-	};
+	config: UdpConfig;
 
-	constructor(protected sm: StateManager) {}
+	constructor(
+		protected sm: StateManager,
+		readonly game: UdpGameInfo,
+	) {
+		this.config = {
+			port: game.defaultPort,
+			address: "0.0.0.0",
+			autoApply: true,
+		};
+	}
 
 	get listening(): boolean {
 		return this._listening;
@@ -51,6 +41,7 @@ export class UdpConnector {
 
 	get status(): UdpStatus {
 		return {
+			game: { ...this.game },
 			listening: this._listening,
 			config: { ...this.config },
 			packetsReceived: this.packetsReceived,
@@ -64,7 +55,10 @@ export class UdpConnector {
 		this.socket = sock;
 
 		sock.on("error", (err) => {
-			log.warn("UdpConnector: socket error", { err: String(err) });
+			log.warn("UdpConnector: socket error", {
+				game: this.game.id,
+				err: String(err),
+			});
 			this._listening = false;
 			try {
 				sock.close();
@@ -85,6 +79,7 @@ export class UdpConnector {
 			this._listening = true;
 			const addr = sock.address();
 			log.info("UdpConnector: listening", {
+				game: this.game.id,
 				address: addr.address,
 				port: addr.port,
 			});
@@ -101,7 +96,7 @@ export class UdpConnector {
 			this.socket = null;
 		}
 		this._listening = false;
-		log.info("UdpConnector: stopped");
+		log.info("UdpConnector: stopped", { game: this.game.id });
 	}
 
 	destroy(): void {

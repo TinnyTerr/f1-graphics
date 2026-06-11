@@ -2,6 +2,7 @@ import type { ServerWebSocket } from "bun";
 import type {
 	AppState,
 	DeepPartial,
+	ExternalStatusData,
 	GraphicEvent,
 	ReplayStatus,
 } from "../../client/shared/types";
@@ -49,6 +50,22 @@ export class ClientManager {
 			clients: this._clients.size,
 		});
 		const json = JSON.stringify({ type: "event", data: event });
+		for (const client of this._clients) client.send(json);
+	}
+
+	sendExternal(ws: ServerWebSocket<unknown>, data: ExternalStatusData): void {
+		ws.send(JSON.stringify({ type: "external", data }));
+	}
+
+	broadcastExternal(data: ExternalStatusData): void {
+		if (this._clients.size === 0) {
+			log.silly("broadcastExternal skipped — no clients");
+			return;
+		}
+		log.silly("ClientManager.broadcastExternal", {
+			clients: this._clients.size,
+		});
+		const json = JSON.stringify({ type: "external", data });
 		for (const client of this._clients) client.send(json);
 	}
 

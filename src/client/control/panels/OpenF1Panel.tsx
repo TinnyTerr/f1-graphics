@@ -9,6 +9,7 @@ import type {
 	OpenF1Position,
 	OpenF1RaceControl,
 	OpenF1Session,
+	OpenF1Status,
 	OpenF1Stint,
 } from "../../../server/external/openf1-types";
 import {
@@ -23,24 +24,6 @@ import {
 } from "../../../server/external/openf1-transform";
 
 // ── Types ──────────────────────────────────────────────────────────────────
-
-interface ServerStatus {
-	polling: boolean;
-	config: {
-		apiBase: string;
-		pollIntervalMs: number;
-		sessionKey: "latest" | number;
-		autoApply: boolean;
-		email: string;
-	};
-	sessionKey: number | null;
-	sessionName: string | null;
-	trackName: string | null;
-	year: number | null;
-	driverCount: number;
-	lastPollAt: number | null;
-	error: string | null;
-}
 
 interface MqttUiState {
 	connected: boolean;
@@ -158,9 +141,6 @@ function Row({
 const API_KEY = "f1graphics";
 const hdr = { "X-API-Key": API_KEY, "Content-Type": "application/json" };
 
-async function apiGet(path: string) {
-	return fetch(`/api${path}`, { headers: hdr });
-}
 async function apiPost(path: string, body?: unknown) {
 	return fetch(`/api${path}`, {
 		method: "POST",
@@ -191,9 +171,11 @@ const MQTT_TOPICS = [
 export function OpenF1Panel({
 	state: _state,
 	send,
+	serverStatus,
 }: {
 	state: AppState;
 	send: (p: DeepPartial<AppState>) => void;
+	serverStatus: OpenF1Status | null;
 }) {
 	// Shared credentials
 	const [email, setEmail] = useState("");
@@ -203,8 +185,6 @@ export function OpenF1Panel({
 	// Poll-specific
 	const [sessionKeyInput, setSessionKeyInput] = useState("latest");
 
-	// Server-side poll status
-	const [serverStatus, setServerStatus] = useState<ServerStatus | null>(null);
 	// Browser-side MQTT status
 	const [mqttUi, setMqttUi] = useState<MqttUiState>({
 		connected: false,
@@ -220,35 +200,16 @@ export function OpenF1Panel({
 	const liveRef = useRef<LiveState>(emptyLive());
 	const rebuildTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-	const serverPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 	const initialised = useRef(false);
 
-	// ── Server status polling (for REST mode display) ──────────────────────
-
-	const fetchServerStatus = useCallback(async () => {
-		try {
-			const res = await apiGet("/external/openf1/status");
-			if (res.ok) {
-				const data = (await res.json()) as ServerStatus;
-				setServerStatus(data);
-				if (!initialised.current) {
-					initialised.current = true;
-					setSessionKeyInput(String(data.config.sessionKey));
-					if (data.config.email) setEmail(data.config.email);
-				}
-			}
-		} catch {
-			// server not ready
-		}
-	}, []);
-
+	// Sync form fields with server config (once, when status first arrives
+	// over the WebSocket)
 	useEffect(() => {
-		fetchServerStatus();
-		serverPollRef.current = setInterval(fetchServerStatus, 2000);
-		return () => {
-			if (serverPollRef.current) clearInterval(serverPollRef.current);
-		};
-	}, [fetchServerStatus]);
+		if (!serverStatus || initialised.current) return;
+		initialised.current = true;
+		setSessionKeyInput(String(serverStatus.config.sessionKey));
+		if (serverStatus.config.email) setEmail(serverStatus.config.email);
+	}, [serverStatus]);
 
 	// Disconnect MQTT on unmount
 	useEffect(() => {

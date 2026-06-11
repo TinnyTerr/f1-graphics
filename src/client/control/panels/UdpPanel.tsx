@@ -1,16 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { AppState, DeepPartial } from "../../shared/types";
-
-interface UdpStatus {
-	listening: boolean;
-	config: {
-		port: number;
-		address: string;
-		autoApply: boolean;
-	};
-	packetsReceived: number;
-	lastPacketAt: number | null;
-}
+import { useEffect, useRef, useState } from "react";
+// Pure type file — safe to import in browser bundle
+import type { UdpStatus } from "../../../server/external/udp-types";
 
 const inp: React.CSSProperties = {
 	background: "#1e1e1e",
@@ -77,9 +67,6 @@ function Panel({
 const API_KEY = "f1graphics";
 const headers = { "X-API-Key": API_KEY, "Content-Type": "application/json" };
 
-async function apiGet(path: string) {
-	return fetch(`/api${path}`, { headers });
-}
 async function apiPost(path: string, body?: unknown) {
 	return fetch(`/api${path}`, {
 		method: "POST",
@@ -95,70 +82,41 @@ async function apiPatch(path: string, body: unknown) {
 	});
 }
 
-const GAME_PRESETS = [
-	{ label: "F1 24/25 (Codemasters)", port: 20777 },
-	{ label: "Assetto Corsa Competizione", port: 9000 },
-	{ label: "Gran Turismo 7", port: 33740 },
-	{ label: "Forza Motorsport", port: 5300 },
-] as const;
+/**
+ * Control panel for one UDP game connector. One instance is rendered per
+ * game registered in src/server/external/udp-games.ts — the tab and this
+ * panel appear automatically; status arrives over the main WebSocket.
+ */
+export function UdpPanel({ status }: { status: UdpStatus }) {
+	const base = `/external/udp/${status.game.id}`;
+	const [port, setPort] = useState(status.config.port);
+	const [address, setAddress] = useState(status.config.address);
+	const initialised = useRef(false);
 
-export function UdpPanel({
-	state: _state,
-	send: _send,
-}: {
-	state: AppState;
-	send: (p: DeepPartial<AppState>) => void;
-}) {
-	const [status, setStatus] = useState<UdpStatus | null>(null);
-	const [port, setPort] = useState(20777);
-	const [address, setAddress] = useState("0.0.0.0");
-	const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-	const fetchStatus = useCallback(async () => {
-		try {
-			const res = await apiGet("/external/udp/status");
-			if (res.ok) {
-				const data = (await res.json()) as UdpStatus;
-				setStatus(data);
-				if (!status) {
-					setPort(data.config.port);
-					setAddress(data.config.address);
-				}
-			}
-		} catch {
-			// server not ready yet
-		}
+	// Sync local fields with server config once on mount
+	useEffect(() => {
+		if (initialised.current) return;
+		initialised.current = true;
+		setPort(status.config.port);
+		setAddress(status.config.address);
 	}, [status]);
 
-	useEffect(() => {
-		fetchStatus();
-		pollRef.current = setInterval(fetchStatus, 1500);
-		return () => {
-			if (pollRef.current) clearInterval(pollRef.current);
-		};
-	}, [fetchStatus]);
-
 	async function handleStart() {
-		await apiPost("/external/udp/start", { port, address });
+		await apiPost(`${base}/start`, { port, address });
 	}
 
 	async function handleStop() {
-		await apiPost("/external/udp/stop");
+		await apiPost(`${base}/stop`);
 	}
 
 	async function handleAutoApplyToggle() {
-		if (!status) return;
-		await apiPatch("/external/udp/config", {
+		await apiPatch(`${base}/config`, {
 			autoApply: !status.config.autoApply,
 		});
 	}
 
-	function applyPreset(presetPort: number) {
-		setPort(presetPort);
-	}
-
-	const listening = status?.listening ?? false;
-	const lastPacket = status?.lastPacketAt
+	const listening = status.listening;
+	const lastPacket = status.lastPacketAt
 		? new Date(status.lastPacketAt).toLocaleTimeString()
 		: "—";
 
@@ -174,7 +132,7 @@ export function UdpPanel({
 		>
 			<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
 				{/* Connection */}
-				<Panel title="UDP Socket">
+				<Panel title={`${status.game.label} — UDP Socket`}>
 					<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
 						<div style={{ display: "flex", gap: 6, alignItems: "center" }}>
 							{!listening ? (
@@ -224,6 +182,9 @@ export function UdpPanel({
 						>
 							<label style={{ fontSize: 10, color: "#555" }}>
 								PORT
+								<div style={{ fontSize: 9, color: "#333", marginBottom: 3 }}>
+									{status.game.label} default: {status.game.defaultPort}
+								</div>
 								<input
 									style={{ ...inp, width: "100%", marginTop: 3 }}
 									type="number"
@@ -248,56 +209,6 @@ export function UdpPanel({
 								/>
 							</label>
 						</div>
-
-						{/* Presets */}
-						<div
-							style={{
-								borderTop: "1px solid #1e1e1e",
-								paddingTop: 8,
-							}}
-						>
-							<div
-								style={{
-									fontSize: 9,
-									color: "#444",
-									marginBottom: 5,
-									textTransform: "uppercase",
-									letterSpacing: "0.08em",
-								}}
-							>
-								Game presets
-							</div>
-							<div
-								style={{
-									display: "flex",
-									flexDirection: "column",
-									gap: 3,
-								}}
-							>
-								{GAME_PRESETS.map((p) => (
-									<button
-										type="button"
-										key={p.label}
-										onClick={() => applyPreset(p.port)}
-										disabled={listening}
-										style={{
-											background: "none",
-											border: "1px solid #2a2a2a",
-											borderRadius: 4,
-											color: port === p.port ? "#4488ff" : "#555",
-											fontSize: 10,
-											padding: "4px 8px",
-											cursor: listening ? "not-allowed" : "pointer",
-											textAlign: "left",
-											fontFamily: "Titillium Web, Arial, sans-serif",
-										}}
-									>
-										{p.label}{" "}
-										<span style={{ color: "#333" }}>:{p.port}</span>
-									</button>
-								))}
-							</div>
-						</div>
 					</div>
 				</Panel>
 
@@ -317,14 +228,10 @@ export function UdpPanel({
 							</span>
 							<button
 								type="button"
-								style={btn(
-									status?.config.autoApply ?? true,
-									"#1a1a1a",
-									"#00C853",
-								)}
+								style={btn(status.config.autoApply, "#1a1a1a", "#00C853")}
 								onClick={handleAutoApplyToggle}
 							>
-								{status?.config.autoApply ?? true ? "ON" : "OFF"}
+								{status.config.autoApply ? "ON" : "OFF"}
 							</button>
 						</div>
 						<div
@@ -341,7 +248,7 @@ export function UdpPanel({
 							<div>
 								Packets received:{" "}
 								<span style={{ color: "#aaa" }}>
-									{status?.packetsReceived ?? 0}
+									{status.packetsReceived}
 								</span>
 							</div>
 							<div>
@@ -354,7 +261,7 @@ export function UdpPanel({
 			</div>
 
 			{/* Developer note */}
-			<Panel title="Template — Extend to Add Game Support">
+			<Panel title="Extend — Parse This Game's Packets">
 				<div
 					style={{
 						fontSize: 11,
@@ -366,12 +273,14 @@ export function UdpPanel({
 					}}
 				>
 					<div>
-						The UDP connector is a base class template. To support a specific
-						game, extend <span style={{ color: "#aaa" }}>UdpConnector</span> and
-						override <span style={{ color: "#aaa" }}>handlePacket()</span>.
+						This game uses the template connector, which counts packets but
+						doesn't parse them. To process telemetry, extend{" "}
+						<span style={{ color: "#aaa" }}>UdpConnector</span>, override{" "}
+						<span style={{ color: "#aaa" }}>handlePacket()</span>, and register
+						it in the game registry — this tab is generated from it.
 					</div>
 					<div style={{ color: "#333", fontFamily: "monospace", fontSize: 10 }}>
-						src/server/external/UdpConnector.ts
+						src/server/external/udp-games.ts
 					</div>
 					<div style={{ color: "#333" }}>
 						Call <span style={{ color: "#555" }}>this.applyPatch(&#123;...&#125;)</span> with

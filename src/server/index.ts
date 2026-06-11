@@ -1,9 +1,12 @@
 import type { ServerWebSocket } from "bun";
-import type { ClientMessage } from "../client/shared/types";
+import type {
+	ClientMessage,
+	ExternalStatusData,
+} from "../client/shared/types";
 import { ApiRouter } from "./api/router";
 import { LmuConnector } from "./external/LmuConnector";
 import { OpenF1Connector } from "./external/OpenF1Connector";
-import { UdpConnector } from "./external/UdpConnector";
+import { createUdpConnectors } from "./external/udp-games";
 import { log } from "./logger";
 import { ReplayManager } from "./replay/ReplayManager";
 import { INITIAL_STATE } from "./state/initialState";
@@ -40,14 +43,34 @@ export async function createServer(
 	const replay = new ReplayManager();
 	const lmu = new LmuConnector(sm);
 	const openf1 = new OpenF1Connector(sm);
-	const udp = new UdpConnector(sm);
-	const router = new ApiRouter(sm, cm, replay, lmu, openf1, udp);
+	const udpConnectors = createUdpConnectors(sm);
+	const router = new ApiRouter(sm, cm, replay, lmu, openf1, udpConnectors);
 
 	sm.onChange((patch) => {
 		log.silly("StateManager onChange triggered — broadcasting patch");
 		cm.broadcastPatch(patch);
 		persistence.scheduleWrite(sm.state);
 	});
+
+	// ── External connector status push ────────────────────────────────────
+	// Instead of every control-panel tab polling /api/external/*/status over
+	// HTTP, the server diffs the combined status once a second and pushes it
+	// over the main WebSocket only when something changed.
+	const gatherExternalStatus = (): ExternalStatusData => ({
+		lmu: lmu.status,
+		openf1: openf1.status,
+		udp: Array.from(udpConnectors.values(), (c) => c.status),
+	});
+
+	let lastExternalJson = "";
+	setInterval(() => {
+		if (cm.size === 0) return;
+		const data = gatherExternalStatus();
+		const json = JSON.stringify(data);
+		if (json === lastExternalJson) return;
+		lastExternalJson = json;
+		cm.broadcastExternal(data);
+	}, 1000);
 
 	const PORT = Number(process.env.PORT ?? 3000);
 
@@ -98,6 +121,10 @@ export async function createServer(
 					cm.connect(
 						ws as unknown as ServerWebSocket<unknown>,
 						sm.state,
+					);
+					cm.sendExternal(
+						ws as unknown as ServerWebSocket<unknown>,
+						gatherExternalStatus(),
 					);
 					return;
 				}

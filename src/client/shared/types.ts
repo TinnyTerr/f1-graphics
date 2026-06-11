@@ -1,5 +1,10 @@
 // Shared types used by both overlay and control panel
 
+// Connector status payloads — pure type files, safe in the browser bundle
+import type { LmuStatus } from "../../server/external/lmu-types";
+import type { OpenF1Status } from "../../server/external/openf1-types";
+import type { UdpStatus } from "../../server/external/udp-types";
+
 export interface AppState {
 	session: SessionInfo;
 	drivers: Driver[];
@@ -191,12 +196,21 @@ export interface ReplayStatus {
 	currentTimeMs: number;
 }
 
+// External connector statuses, pushed over the main WebSocket whenever they
+// change (replaces per-panel HTTP polling)
+export interface ExternalStatusData {
+	lmu: LmuStatus;
+	openf1: OpenF1Status;
+	udp: UdpStatus[];
+}
+
 // Typed wire protocol
 export type ServerMessage =
 	| { type: "state"; data: AppState }
 	| { type: "patch"; data: DeepPartial<AppState> }
 	| { type: "event"; data: GraphicEvent }
-	| { type: "replay"; data: ReplayStatus };
+	| { type: "replay"; data: ReplayStatus }
+	| { type: "external"; data: ExternalStatusData };
 
 export type ClientMessage =
 	| { type: "update"; data: DeepPartial<AppState> }

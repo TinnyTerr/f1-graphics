@@ -9,7 +9,10 @@ import type { LmuConnector } from "../external/LmuConnector";
 import type { LmuConfig } from "../external/lmu-types";
 import type { OpenF1Connector } from "../external/OpenF1Connector";
 import type { OpenF1Config } from "../external/openf1-types";
-import type { UdpConfig, UdpConnector } from "../external/UdpConnector";
+import type {
+	UdpConfig,
+	UdpConnector,
+} from "../external/UdpConnector";
 import { log } from "../logger";
 import type { ReplayManager, ReplaySchema } from "../replay/ReplayManager";
 import { INITIAL_STATE } from "../state/initialState";
@@ -33,7 +36,7 @@ export class ApiRouter {
 		private replay: ReplayManager,
 		private lmu: LmuConnector,
 		private openf1: OpenF1Connector,
-		private udp: UdpConnector,
+		private udp: Map<string, UdpConnector>,
 	) {}
 
 	async handle(req: Request): Promise<Response> {
@@ -349,33 +352,51 @@ export class ApiRouter {
 			return jsonRes({ ok: true, config: this.openf1.config });
 		}
 
-		// ── External connector: UDP ──────────────────────────────────────────────
+		// ── External connector: UDP (one connector per registered game) ──────────
 
-		// GET /api/external/udp/status
-		if (path === "/external/udp/status" && method === "GET") {
-			return jsonRes(this.udp.status);
+		// GET /api/external/udp/games — all registered games with live status
+		if (path === "/external/udp/games" && method === "GET") {
+			return jsonRes(Array.from(this.udp.values(), (c) => c.status));
 		}
 
-		// POST /api/external/udp/start  { port?: number, address?: string }
-		if (path === "/external/udp/start" && method === "POST") {
-			const body = (await req.json().catch(() => ({}))) as Partial<UdpConfig>;
-			if (body.port !== undefined) this.udp.config.port = body.port;
-			if (body.address) this.udp.config.address = body.address;
-			this.udp.start();
-			return jsonRes({ ok: true });
-		}
+		// /api/external/udp/:gameId/(status|start|stop|config)
+		const udpMatch = path.match(
+			/^\/external\/udp\/([a-z0-9-]+)\/(status|start|stop|config)$/,
+		);
+		if (udpMatch) {
+			const [, gameId, action] = udpMatch;
+			const conn = this.udp.get(gameId!);
+			if (!conn) {
+				log.warn("API /external/udp — unknown game", { gameId });
+				return jsonRes({ error: `Unknown UDP game: ${gameId}` }, 404);
+			}
 
-		// POST /api/external/udp/stop
-		if (path === "/external/udp/stop" && method === "POST") {
-			this.udp.stop();
-			return jsonRes({ ok: true });
-		}
+			// GET /api/external/udp/:gameId/status
+			if (action === "status" && method === "GET") {
+				return jsonRes(conn.status);
+			}
 
-		// PATCH /api/external/udp/config
-		if (path === "/external/udp/config" && method === "PATCH") {
-			const body = (await req.json()) as Partial<UdpConfig>;
-			Object.assign(this.udp.config, body);
-			return jsonRes({ ok: true, config: this.udp.config });
+			// POST /api/external/udp/:gameId/start  { port?: number, address?: string }
+			if (action === "start" && method === "POST") {
+				const body = (await req.json().catch(() => ({}))) as Partial<UdpConfig>;
+				if (body.port !== undefined) conn.config.port = body.port;
+				if (body.address) conn.config.address = body.address;
+				conn.start();
+				return jsonRes({ ok: true });
+			}
+
+			// POST /api/external/udp/:gameId/stop
+			if (action === "stop" && method === "POST") {
+				conn.stop();
+				return jsonRes({ ok: true });
+			}
+
+			// PATCH /api/external/udp/:gameId/config
+			if (action === "config" && method === "PATCH") {
+				const body = (await req.json()) as Partial<UdpConfig>;
+				Object.assign(conn.config, body);
+				return jsonRes({ ok: true, config: conn.config });
+			}
 		}
 
 		log.warn("API route not found", { method, path });

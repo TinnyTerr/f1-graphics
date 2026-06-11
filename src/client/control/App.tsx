@@ -4,6 +4,7 @@ import { useWebSocket } from "../overlay/hooks/useWebSocket";
 import type {
 	AppState,
 	DeepPartial,
+	ExternalStatusData,
 	ServerMessage,
 	TowerMode,
 	TrackStatus,
@@ -304,6 +305,7 @@ const quickBtn: React.CSSProperties = {
 
 function App() {
 	const [state, setState] = useState<AppState>(FALLBACK_STATE);
+	const [external, setExternal] = useState<ExternalStatusData | null>(null);
 	const [tab, setTab] = useState<Tab>("SESSION");
 	const { connected, send, subscribe } = useWebSocket(
 		`ws://${location.host}/ws`,
@@ -313,6 +315,7 @@ function App() {
 		if (msg.type === "state") setState(msg.data);
 		else if (msg.type === "patch")
 			setState((prev) => deepMerge(prev, msg.data as Partial<AppState>));
+		else if (msg.type === "external") setExternal(msg.data);
 	}, []);
 
 	useEffect(() => subscribe(handleMessage), [subscribe, handleMessage]);
@@ -514,7 +517,11 @@ function App() {
 						<ReplayPanel state={state} send={sendPatch} />
 					)}
 					{tab === "EXTERNAL" && (
-						<ExternalPanel state={state} send={sendPatch} />
+						<ExternalPanel
+							state={state}
+							send={sendPatch}
+							external={external}
+						/>
 					)}
 					{tab === "LOG" && <LogPanel subscribe={subscribe} />}
 				</div>

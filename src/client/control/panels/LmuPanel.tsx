@@ -1,27 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+// Pure type file — safe to import in browser bundle
+import type { LmuStatus } from "../../../server/external/lmu-types";
 import type { AppState, DeepPartial } from "../../shared/types";
-
-// ── Types ──────────────────────────────────────────────────────────────────
-
-interface LmuStatus {
-	connected: boolean;
-	config: {
-		wsUrl: string;
-		httpBase: string;
-		pollIntervalMs: number;
-		standingsMinIntervalMs: number;
-		perDriverMinIntervalMs: number;
-		autoApply: boolean;
-	};
-	sessionName: string | null;
-	sessionType: string | null;
-	trackName: string | null;
-	driverCount: number;
-	yellowFlagState: string | null;
-	sectorFlags: string[];
-	isRecording: boolean;
-	recordingStats: { drivers: number; checkpoints: number };
-}
 
 // ── Styles ─────────────────────────────────────────────────────────────────
 
@@ -117,42 +97,26 @@ async function apiPatch(path: string, body: unknown) {
 export function LmuPanel({
 	state: _state,
 	send: _send,
+	status,
 }: {
 	state: AppState;
 	send: (p: DeepPartial<AppState>) => void;
+	status: LmuStatus | null;
 }) {
-	const [status, setStatus] = useState<LmuStatus | null>(null);
 	const [wsUrl, setWsUrl] = useState(
 		"ws://localhost:6398/websocket/controlpanel",
 	);
 	const [httpBase, setHttpBase] = useState("http://localhost:6397");
 	const [error, setError] = useState("");
-	const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+	const initialised = useRef(false);
 
-	const fetchStatus = useCallback(async () => {
-		try {
-			const res = await apiGet("/external/lmu/status");
-			if (res.ok) {
-				const data = (await res.json()) as LmuStatus;
-				setStatus(data);
-				// Sync local URL fields with server config (once)
-				if (!status) {
-					setWsUrl(data.config.wsUrl);
-					setHttpBase(data.config.httpBase);
-				}
-			}
-		} catch {
-			// server may not be ready yet
-		}
-	}, [status]);
-
+	// Sync local URL fields with server config (once, when status first arrives)
 	useEffect(() => {
-		fetchStatus();
-		pollRef.current = setInterval(fetchStatus, 1500);
-		return () => {
-			if (pollRef.current) clearInterval(pollRef.current);
-		};
-	}, [fetchStatus]);
+		if (!status || initialised.current) return;
+		initialised.current = true;
+		setWsUrl(status.config.wsUrl);
+		setHttpBase(status.config.httpBase);
+	}, [status]);
 
 	async function handleConnect() {
 		setError("");

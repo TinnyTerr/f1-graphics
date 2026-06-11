@@ -1,20 +1,38 @@
 import { useState } from "react";
-import type { AppState, DeepPartial } from "../../shared/types";
+import type {
+	AppState,
+	DeepPartial,
+	ExternalStatusData,
+} from "../../shared/types";
 import { LmuPanel } from "./LmuPanel";
 import { OpenF1Panel } from "./OpenF1Panel";
 import { UdpPanel } from "./UdpPanel";
 
-const EXTERNAL_TABS = ["LMU", "OpenF1", "UDP"] as const;
-type ExternalTab = (typeof EXTERNAL_TABS)[number];
-
 export function ExternalPanel({
 	state,
 	send,
+	external,
 }: {
 	state: AppState;
 	send: (p: DeepPartial<AppState>) => void;
+	external: ExternalStatusData | null;
 }) {
-	const [tab, setTab] = useState<ExternalTab>("LMU");
+	const [tab, setTab] = useState("LMU");
+
+	// Built-in connectors plus one tab per UDP game registered on the server
+	const udpGames = external?.udp ?? [];
+	const tabs = [
+		{ id: "LMU", label: "LMU" },
+		{ id: "OpenF1", label: "OpenF1" },
+		...udpGames.map((s) => ({
+			id: `udp:${s.game.id}`,
+			label: `${s.game.label} (UDP)`,
+		})),
+	];
+
+	const activeUdp = tab.startsWith("udp:")
+		? udpGames.find((s) => `udp:${s.game.id}` === tab)
+		: undefined;
 
 	return (
 		<div>
@@ -26,20 +44,23 @@ export function ExternalPanel({
 					marginBottom: 14,
 					borderBottom: "1px solid #1e1e1e",
 					paddingBottom: 0,
+					flexWrap: "wrap",
 				}}
 			>
-				{EXTERNAL_TABS.map((t) => (
+				{tabs.map((t) => (
 					<button
 						type="button"
-						key={t}
-						onClick={() => setTab(t)}
+						key={t.id}
+						onClick={() => setTab(t.id)}
 						style={{
 							padding: "7px 14px",
 							border: "none",
 							background: "none",
 							borderBottom:
-								tab === t ? "2px solid #4488ff" : "2px solid transparent",
-							color: tab === t ? "#4488ff" : "#555",
+								tab === t.id
+									? "2px solid #4488ff"
+									: "2px solid transparent",
+							color: tab === t.id ? "#4488ff" : "#555",
 							fontFamily: "Titillium Web, Arial, sans-serif",
 							fontSize: 10,
 							fontWeight: 700,
@@ -48,14 +69,24 @@ export function ExternalPanel({
 							marginBottom: -1,
 						}}
 					>
-						{t}
+						{t.label}
 					</button>
 				))}
 			</div>
 
-			{tab === "LMU" && <LmuPanel state={state} send={send} />}
-			{tab === "OpenF1" && <OpenF1Panel state={state} send={send} />}
-			{tab === "UDP" && <UdpPanel state={state} send={send} />}
+			{tab === "LMU" && (
+				<LmuPanel state={state} send={send} status={external?.lmu ?? null} />
+			)}
+			{tab === "OpenF1" && (
+				<OpenF1Panel
+					state={state}
+					send={send}
+					serverStatus={external?.openf1 ?? null}
+				/>
+			)}
+			{activeUdp && (
+				<UdpPanel key={activeUdp.game.id} status={activeUdp} />
+			)}
 		</div>
 	);
 }
