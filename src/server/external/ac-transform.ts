@@ -5,7 +5,7 @@ import type {
 	TyreCompound,
 } from "../../client/shared/types";
 import type { AcCarSnapshot, AcSnapshot } from "./ac-types";
-import { classColor, driverCode, formatLapTime } from "./lmu-transform";
+import { classColor, formatLapTime } from "./lmu-transform";
 
 /** Map AC's numeric `ac.SessionType` to the overlay's session category. */
 export function acSessionType(
@@ -71,8 +71,15 @@ function emptySectors(): SectorTime[] {
  * Build overlay `Driver` rows from an AC snapshot. Cars are ordered by their
  * reported `position`; gap is taken from `gapToLeaderMs` (falling back to a
  * leader-relative computation), and interval is the delta to the car ahead.
+ *
+ * `codeFor` maps a car's stable `index` to a unique driver code — the connector
+ * owns this so codes never collide (AC grids routinely repeat surnames), which
+ * would otherwise duplicate code-keyed overlay rows and thrash React.
  */
-export function snapshotToDrivers(snapshot: AcSnapshot): Driver[] {
+export function snapshotToDrivers(
+	snapshot: AcSnapshot,
+	codeFor: (car: AcCarSnapshot) => string,
+): Driver[] {
 	const cars = snapshot.cars
 		.filter((c) => c.connected)
 		.slice()
@@ -123,7 +130,7 @@ export function snapshotToDrivers(snapshot: AcSnapshot): Driver[] {
 
 		return {
 			position: c.position,
-			code: driverCode(c.driverName),
+			code: codeFor(c),
 			number: c.number,
 			firstName,
 			lastName,

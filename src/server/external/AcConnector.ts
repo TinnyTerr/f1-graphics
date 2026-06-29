@@ -39,7 +39,18 @@ interface RecordingState {
 export class AcConnector {
 	private lastSnapshot: AcSnapshot | null = null;
 	private lastSnapshotAt = 0;
+	private lastApplyAt = 0;
 	private driverCount = 0;
+	/** True while a WebSocket from the in-game app is open. */
+	private wsConnected = false;
+
+	// Stable driver identity. AC car `index` is the durable key for a slot; we
+	// assign each one a unique code once and reuse it, so codes never collide
+	// (which would duplicate code-keyed overlay rows) and identity stays put
+	// even as positions shuffle. Reset when the session changes.
+	private codeByIndex = new Map<number, string>();
+	private usedCodes = new Set<string>();
+	private sessionKey = "";
 
 	private recording: RecordingState | null = null;
 	private _isRecording = false;
@@ -48,12 +59,50 @@ export class AcConnector {
 	config: AcConfig = {
 		autoApply: true,
 		checkpointIntervalSec: 10,
+		applyMinIntervalMs: 200,
 	};
 
 	constructor(private sm: StateManager) {}
 
 	get connected(): boolean {
-		return Date.now() - this.lastSnapshotAt < STALE_MS;
+		// Trust the live socket; fall back to snapshot staleness for HTTP ingest.
+		return this.wsConnected || Date.now() - this.lastSnapshotAt < STALE_MS;
+	}
+
+	/** Called when the in-game app opens / closes its WebSocket. */
+	handleWsOpen(): void {
+		this.wsConnected = true;
+		log.info("AcConnector: in-game socket connected");
+	}
+
+	handleWsClose(): void {
+		this.wsConnected = false;
+		log.info("AcConnector: in-game socket disconnected");
+	}
+
+	/**
+	 * Resolve a car's stable, unique driver code. Disambiguates collisions by
+	 * trimming the base and appending a counter (e.g. VER, VE2, VE3).
+	 */
+	private codeFor(index: number, name: string): string {
+		const existing = this.codeByIndex.get(index);
+		if (existing) return existing;
+		const base = driverCode(name);
+		let code = base;
+		let n = 2;
+		while (this.usedCodes.has(code)) {
+			code = `${base.slice(0, 2)}${n}`;
+			n++;
+		}
+		this.codeByIndex.set(index, code);
+		this.usedCodes.add(code);
+		return code;
+	}
+
+	/** Drop all assigned identities (new session / track / connect). */
+	private resetIdentities(): void {
+		this.codeByIndex.clear();
+		this.usedCodes.clear();
 	}
 
 	get status(): AcStatus {
@@ -73,12 +122,20 @@ export class AcConnector {
 		};
 	}
 
-	/** Entry point for `POST /api/external/ac/ingest`. */
+	/** Entry point for both the WebSocket feed and `POST /api/external/ac/ingest`. */
 	ingest(snapshot: AcSnapshot): void {
 		if (!snapshot || typeof snapshot !== "object" || !snapshot.session) {
 			log.warn("AcConnector: malformed snapshot ignored");
 			return;
 		}
+
+		// New session/track invalidates assigned identities.
+		const key = `${snapshot.session.trackId}|${snapshot.session.sessionType}`;
+		if (key !== this.sessionKey) {
+			this.sessionKey = key;
+			this.resetIdentities();
+		}
+
 		this.lastSnapshot = snapshot;
 		this.lastSnapshotAt = Date.now();
 		this.driverCount = snapshot.cars.filter((c) => c.connected).length;
@@ -90,8 +147,16 @@ export class AcConnector {
 	private applyLive(snapshot: AcSnapshot): void {
 		if (!this.config.autoApply) return;
 
+		// Throttle live applies so a high snapshot rate can't flood every client
+		// with full driver-array patches.
+		const now = Date.now();
+		if (now - this.lastApplyAt < this.config.applyMinIntervalMs) return;
+		this.lastApplyAt = now;
+
 		const s = snapshot.session;
-		const drivers = snapshotToDrivers(snapshot);
+		const drivers = snapshotToDrivers(snapshot, (c) =>
+			this.codeFor(c.index, c.driverName),
+		);
 		const isLaps = acSessionType(s.sessionType, s.isTimedRace) === "laps";
 
 		const patch: DeepPartial<AppState> = {
@@ -187,7 +252,7 @@ export class AcConnector {
 					parts.length > 1 ? parts.slice(0, -1).join(" ") : "";
 				const lastName = parts[parts.length - 1] ?? c.driverName;
 				rec.driverInfo.set(c.index, {
-					code: driverCode(c.driverName),
+					code: this.codeFor(c.index, c.driverName),
 					number: c.number || c.index,
 					firstName,
 					lastName,

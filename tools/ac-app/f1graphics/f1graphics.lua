@@ -1,13 +1,15 @@
 -- F1 Graphics Bridge — Assetto Corsa CSP Lua app.
 --
--- Reads session + leaderboard + timing data from AC each tick and POSTs a JSON
--- snapshot to the f1-graphics server, which transforms it into live overlay
--- state and (optionally) records it to a replay file.
+-- Reads session + leaderboard + timing data from AC each tick and streams a JSON
+-- snapshot over a WebSocket to the f1-graphics server, which transforms it into
+-- live overlay state and (optionally) records it to a replay file.
 --
--- Configure SERVER_URL / API_KEY below to match your f1-graphics deployment.
+-- A persistent WebSocket avoids the per-frame HTTP request limit (CSP only allows
+-- two concurrent web requests) and lets the server own driver identity.
+--
+-- Configure SERVER_WS below to match your f1-graphics deployment.
 
-local SERVER_URL = "http://localhost:3000/api/external/ac/ingest"
-local API_KEY = "f1graphics"
+local SERVER_WS = "ws://localhost:3000/ac-ws"
 local SEND_INTERVAL = 0.33 -- seconds between snapshots (~3 Hz)
 
 -- ── Flag mapping (ac.FlagType → overlay colour) ──────────────────────────────
@@ -25,7 +27,8 @@ end
 
 -- ── State ────────────────────────────────────────────────────────────────────
 local timeSinceSend = 0
-local inFlight = false
+local socket = nil -- web.Socket handle (callable to send, .close to shut down)
+local socketOpen = false
 local lastStatus = "starting…"
 local lastError = nil
 local sentCount = 0
@@ -116,10 +119,31 @@ local function collectSnapshot()
 	}
 end
 
-local function send()
-	if inFlight then
+-- Open the persistent WebSocket (CSP reconnects automatically via `reconnect`).
+local function ensureSocket()
+	if socket then
 		return
 	end
+	lastStatus = "connecting…"
+	socket = web.socket(SERVER_WS, {}, function(_data)
+		-- Server stream is one-way; nothing to read back.
+	end, {
+		encoding = "utf8",
+		reconnect = true,
+		onError = function(err)
+			socketOpen = false
+			lastError = tostring(err)
+			lastStatus = "ws error"
+		end,
+		onClose = function(_reason)
+			socketOpen = false
+			lastStatus = "ws closed — reconnecting"
+		end,
+	})
+	socketOpen = true
+end
+
+local function send()
 	local ok, snapshot = pcall(collectSnapshot)
 	if not ok then
 		lastError = tostring(snapshot)
@@ -127,22 +151,19 @@ local function send()
 		return
 	end
 
-	inFlight = true
-	web.post(SERVER_URL, { ["X-API-Key"] = API_KEY, ["Content-Type"] = "application/json" }, JSON.stringify(snapshot), function(err, response)
-		inFlight = false
-		if err then
-			lastError = tostring(err)
-			lastStatus = "send failed"
-		else
-			lastError = nil
-			sentCount = sentCount + 1
-			lastStatus = string.format("streaming (%d sent)", sentCount)
-		end
+	local sent = pcall(function()
+		socket(JSON.stringify(snapshot))
 	end)
+	if sent then
+		lastError = nil
+		sentCount = sentCount + 1
+		lastStatus = string.format("streaming (%d sent)", sentCount)
+	end
 end
 
 -- ── App lifecycle ────────────────────────────────────────────────────────────
 function script.update(dt)
+	ensureSocket()
 	timeSinceSend = timeSinceSend + dt
 	if timeSinceSend >= SEND_INTERVAL then
 		timeSinceSend = 0
@@ -153,7 +174,7 @@ end
 -- Small status window so the operator can confirm the bridge is alive.
 function script.windowMain(dt)
 	ui.text("F1 Graphics Bridge")
-	ui.text("Target: " .. SERVER_URL)
+	ui.text("Target: " .. SERVER_WS)
 	ui.text("Status: " .. lastStatus)
 	if lastError then
 		ui.textColored("Error: " .. lastError, rgbm(1, 0.4, 0.4, 1))

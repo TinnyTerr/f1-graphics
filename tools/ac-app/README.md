@@ -5,8 +5,16 @@ session, leaderboard and timing data to the f1-graphics server, which renders it
 on the broadcast overlay and can record it to a replay file.
 
 It is the AC equivalent of the LMU connector: the in-game script collects data
-each tick and POSTs a JSON snapshot to `POST /api/external/ac/ingest`, and the
-server-side `AcConnector` transforms it into live overlay state.
+each tick and streams a JSON snapshot over a **WebSocket** (`ws://…/ac-ws`), and
+the server-side `AcConnector` transforms it into live overlay state.
+
+The WebSocket transport avoids CSP's two-concurrent-request HTTP limit (which
+made per-frame POSTing unreliable). The **server owns driver identity** — each
+AC car index is assigned a stable, unique driver code, so colliding surnames on
+the grid never duplicate rows or thrash the overlay. Live applies are throttled
+(`applyMinIntervalMs`, default 200 ms) so a high snapshot rate can't flood
+clients. A matching **AC** tab in the control panel’s EXTERNAL section shows
+status and drives recording.
 
 ## Files
 
@@ -26,12 +34,12 @@ server-side `AcConnector` transforms it into live overlay state.
 3. Open `f1graphics/f1graphics.lua` and set the connection constants at the top:
 
    ```lua
-   local SERVER_URL = "http://localhost:3000/api/external/ac/ingest"
-   local API_KEY    = "f1graphics"   -- must match the server's API_KEY env var
+   local SERVER_WS = "ws://localhost:3000/ac-ws"
    local SEND_INTERVAL = 0.33        -- seconds between snapshots (~3 Hz)
    ```
 
-   Use the LAN IP of the machine running f1-graphics if AC runs on a different PC.
+   Use the LAN IP of the machine running f1-graphics if AC runs on a different
+   PC. The WebSocket reconnects automatically if the server restarts.
 4. Launch AC, then enable the **F1 Graphics Bridge** app from the in-game apps
    sidebar. Its small window shows the live status (`streaming (N sent)`).
 
@@ -46,18 +54,21 @@ Each snapshot (`AcSnapshot`, see `src/server/external/ac-types.ts`) contains:
 
 ## Server endpoints
 
-The bridge is managed through the same external-connector API as LMU:
+The app streams over the WebSocket; everything else is managed through the same
+external-connector REST API as LMU (and via the **AC** control-panel tab):
 
 | Method | Path | Purpose |
 | ------ | ---- | ------- |
-| `POST` | `/api/external/ac/ingest` | Receive a telemetry snapshot (called by the app) |
+| WS     | `/ac-ws` | Telemetry snapshot stream (opened by the in-game app) |
+| `POST` | `/api/external/ac/ingest` | One-off snapshot ingest (HTTP fallback / testing) |
 | `GET`  | `/api/external/ac/status` | Connection + recording status |
-| `PATCH`| `/api/external/ac/config` | `{ autoApply?, checkpointIntervalSec? }` |
+| `PATCH`| `/api/external/ac/config` | `{ autoApply?, checkpointIntervalSec?, applyMinIntervalMs? }` |
 | `POST` | `/api/external/ac/recording/start` | Begin capturing replay checkpoints |
 | `POST` | `/api/external/ac/recording/stop` | Stop capturing |
 | `GET`  | `/api/external/ac/recording/export` | Download a replay JSON file |
 
-All requests require the `X-API-Key` header.
+The REST endpoints require the `X-API-Key` header. The `/ac-ws` WebSocket does
+not (it carries no mutating control commands, only telemetry).
 
 ## Recording a replay file
 

@@ -4,6 +4,7 @@ import type {
 	DeepPartial,
 	ExternalStatusData,
 } from "../../shared/types";
+import { AcPanel } from "./AcPanel";
 import { LmuPanel } from "./LmuPanel";
 import { OpenF1Panel } from "./OpenF1Panel";
 import { UdpPanel } from "./UdpPanel";
@@ -23,6 +24,7 @@ export function ExternalPanel({
 	const udpGames = external?.udp ?? [];
 	const tabs = [
 		{ id: "LMU", label: "LMU" },
+		{ id: "AC", label: "AC" },
 		{ id: "OpenF1", label: "OpenF1" },
 		...udpGames.map((s) => ({
 			id: `udp:${s.game.id}`,
@@ -75,8 +77,13 @@ export function ExternalPanel({
 			</div>
 
 			{tab === "LMU" && (
-				<LmuPanel state={state} send={send} status={external?.lmu ?? null} />
+				<LmuPanel
+					state={state}
+					send={send}
+					status={external?.lmu ?? null}
+				/>
 			)}
+			{tab === "AC" && <AcPanel status={external?.ac ?? null} />}
 			{tab === "OpenF1" && (
 				<OpenF1Panel
 					state={state}

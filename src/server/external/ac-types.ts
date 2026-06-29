@@ -66,6 +66,8 @@ export interface AcConfig {
 	autoApply: boolean;
 	/** Seconds of sim time between recorded replay checkpoints. */
 	checkpointIntervalSec: number;
+	/** Minimum wall-clock ms between live-state applies (throttles high-rate snapshots). 0 = every snapshot. */
+	applyMinIntervalMs: number;
 }
 
 export interface AcStatus {

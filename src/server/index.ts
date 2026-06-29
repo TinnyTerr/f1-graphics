@@ -17,6 +17,7 @@ export { log };
 // Tags burned into ws.data so handlers can distinguish connection types
 type WsTag =
 	| { mode: "control" }
+	| { mode: "ac" }
 	| { mode: "lmu"; lmuUrl: string; lmuOrigin: string };
 
 // Outgoing LMU WebSocket connections keyed by the browser-side server socket
@@ -101,6 +102,16 @@ export async function createServer(
 				});
 			}
 
+			// Assetto Corsa telemetry WebSocket — the in-game CSP app connects
+			// here and streams JSON snapshots into the AC connector.
+			if (pathname === "/ac-ws") {
+				log.debug("WS upgrade requested (AC telemetry)");
+				if (srv.upgrade(req, { data: { mode: "ac" } as WsTag })) return;
+				return new Response("WebSocket upgrade failed", {
+					status: 400,
+				});
+			}
+
 			// LMU proxy WebSocket — browser connects here, we forward to LMU
 			if (pathname === "/lmu-ws") {
 				log.debug("WS upgrade requested (LMU bridge)");
@@ -134,6 +145,11 @@ export async function createServer(
 						ws as unknown as ServerWebSocket<unknown>,
 						gatherExternalStatus(),
 					);
+					return;
+				}
+
+				if (ws.data.mode === "ac") {
+					ac.handleWsOpen();
 					return;
 				}
 
@@ -186,6 +202,17 @@ export async function createServer(
 					log.silly("LMU bridge: ignoring message from browser");
 					return;
 				}
+				if (ws.data.mode === "ac") {
+					// In-game telemetry snapshot → AC connector
+					try {
+						ac.ingest(JSON.parse(message as string));
+					} catch (err) {
+						log.warn("AC WS: snapshot parse failed", {
+							err: String(err),
+						});
+					}
+					return;
+				}
 				try {
 					const msg = JSON.parse(message as string) as ClientMessage;
 					log.debug("WS message received", {
@@ -211,6 +238,10 @@ export async function createServer(
 						lmuWs.close();
 						lmuBridges.delete(ws);
 					}
+					return;
+				}
+				if (ws.data.mode === "ac") {
+					ac.handleWsClose();
 					return;
 				}
 				cm.disconnect(ws as unknown as ServerWebSocket<unknown>);

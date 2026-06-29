@@ -2,8 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { AcConnector } from "../server/external/AcConnector";
 import { snapshotToDrivers } from "../server/external/ac-transform";
 import type { AcCarSnapshot, AcSnapshot } from "../server/external/ac-types";
+import { driverCode } from "../server/external/lmu-transform";
 import { INITIAL_STATE } from "../server/state/initialState";
 import { StateManager } from "../server/state/StateManager";
+
+// Most transform tests don't care about uniqueness — use the raw name code.
+const rawCode = (c: AcCarSnapshot) => driverCode(c.driverName);
 
 function makeCar(over: Partial<AcCarSnapshot>): AcCarSnapshot {
 	return {
@@ -69,7 +73,7 @@ describe("ac-transform", () => {
 				gapToLeaderMs: 4000,
 			}),
 		]);
-		const drivers = snapshotToDrivers(snap);
+		const drivers = snapshotToDrivers(snap, rawCode);
 		expect(drivers.map((d) => d.position)).toEqual([1, 2, 3]);
 		expect(drivers[0]?.gap).toBe("LEADER");
 		expect(drivers[1]?.gap).toBe("+2.500");
@@ -94,7 +98,7 @@ describe("ac-transform", () => {
 				compound: "Medium",
 			}),
 		]);
-		const drivers = snapshotToDrivers(snap);
+		const drivers = snapshotToDrivers(snap, rawCode);
 		expect(drivers[0]?.isFastestLap).toBe(false);
 		expect(drivers[1]?.isFastestLap).toBe(true);
 		expect(drivers[0]?.tyre).toBe("hard");
@@ -106,7 +110,7 @@ describe("ac-transform", () => {
 			makeCar({ index: 0, position: 1 }),
 			makeCar({ index: 1, position: 2, connected: false }),
 		]);
-		expect(snapshotToDrivers(snap)).toHaveLength(1);
+		expect(snapshotToDrivers(snap, rawCode)).toHaveLength(1);
 	});
 });
 
@@ -187,5 +191,92 @@ describe("AcConnector", () => {
 		const sm = new StateManager(INITIAL_STATE);
 		const ac = new AcConnector(sm);
 		expect(ac.exportRecording()).toBeNull();
+	});
+
+	test("assigns unique, stable codes when surnames collide", () => {
+		const sm = new StateManager(INITIAL_STATE);
+		const ac = new AcConnector(sm);
+		ac.ingest(
+			makeSnapshot([
+				makeCar({
+					index: 0,
+					number: 47,
+					position: 1,
+					driverName: "Mick Schumacher",
+				}),
+				makeCar({
+					index: 1,
+					number: 11,
+					position: 2,
+					driverName: "Ralf Schumacher",
+				}),
+				makeCar({
+					index: 2,
+					number: 5,
+					position: 3,
+					driverName: "Michael Schumacher",
+				}),
+			]),
+		);
+		const codes = sm.state.drivers.map((d) => d.code);
+		expect(new Set(codes).size).toBe(3); // no duplicates
+		expect(codes).toContain("SCH");
+
+		// Codes are stable across snapshots even as positions shuffle.
+		const firstByNumber = new Map(
+			sm.state.drivers.map((d) => [d.number, d.code]),
+		);
+		ac.config.applyMinIntervalMs = 0;
+		ac.ingest(
+			makeSnapshot([
+				makeCar({
+					index: 2,
+					number: 5,
+					position: 1,
+					driverName: "Michael Schumacher",
+				}),
+				makeCar({
+					index: 0,
+					number: 47,
+					position: 2,
+					driverName: "Mick Schumacher",
+				}),
+				makeCar({
+					index: 1,
+					number: 11,
+					position: 3,
+					driverName: "Ralf Schumacher",
+				}),
+			]),
+		);
+		for (const d of sm.state.drivers) {
+			expect(d.code).toBe(firstByNumber.get(d.number) ?? "");
+		}
+	});
+
+	test("WebSocket open/close drives connection status", () => {
+		const sm = new StateManager(INITIAL_STATE);
+		const ac = new AcConnector(sm);
+		expect(ac.status.connected).toBe(false);
+		ac.handleWsOpen();
+		expect(ac.status.connected).toBe(true);
+		ac.handleWsClose();
+		expect(ac.status.connected).toBe(false);
+	});
+
+	test("applyMinIntervalMs throttles live applies", () => {
+		const sm = new StateManager(INITIAL_STATE);
+		const ac = new AcConnector(sm);
+		ac.config.applyMinIntervalMs = 10_000;
+		ac.ingest(makeSnapshot([makeCar({ index: 0, position: 1 })]));
+		expect(sm.state.drivers).toHaveLength(1);
+		// Second snapshot within the window must not re-apply (still 1 driver).
+		ac.ingest(
+			makeSnapshot([
+				makeCar({ index: 0, position: 1 }),
+				makeCar({ index: 1, position: 2, driverName: "Lando Norris" }),
+			]),
+		);
+		expect(sm.state.drivers).toHaveLength(1);
 	});
 });
