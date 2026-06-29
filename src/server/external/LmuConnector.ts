@@ -1,15 +1,11 @@
-import type { DeepPartial, RaceControlMessage } from "../../client/shared/types";
-import type { AppState, TrackStatus } from "../../client/shared/types";
+import type {
+	AppState,
+	DeepPartial,
+	RaceControlMessage,
+	TrackStatus,
+} from "../../client/shared/types";
 import { log } from "../logger";
 import type { StateManager } from "../state/StateManager";
-import type {
-	LmuConfig,
-	LmuRecordingDriverInfo,
-	LmuSessionInfo,
-	LmuStatus,
-	LmuVehicle,
-} from "./lmu-types";
-import type { LmuOverlayState, LmuStandingsBody } from "./lmu-types";
 import {
 	classColor,
 	driverCode,
@@ -23,6 +19,15 @@ import {
 	sessionTypeFromLmu,
 	standingsToDrivers,
 } from "./lmu-transform";
+import type {
+	LmuConfig,
+	LmuOverlayState,
+	LmuRecordingDriverInfo,
+	LmuSessionInfo,
+	LmuStandingsBody,
+	LmuStatus,
+	LmuVehicle,
+} from "./lmu-types";
 
 const DEFAULT_WS_URL = "ws://localhost:6398/websocket/controlpanel";
 const DEFAULT_HTTP_BASE = "http://localhost:6397";
@@ -224,7 +229,9 @@ export class LmuConnector {
 				count: vehicles.length,
 			});
 		} catch (err) {
-			log.warn("LmuConnector: vehicle fetch failed", { err: String(err) });
+			log.warn("LmuConnector: vehicle fetch failed", {
+				err: String(err),
+			});
 		}
 	}
 
@@ -301,7 +308,9 @@ export class LmuConnector {
 				this.trackStatusSources.sessionInfo =
 					sessionInfoToTrackStatus(info);
 				const trackStatus = mostSevereTrackStatus(
-					...(Object.values(this.trackStatusSources) as TrackStatus[]),
+					...(Object.values(
+						this.trackStatusSources,
+					) as TrackStatus[]),
 				);
 				const patch: DeepPartial<AppState> = {
 					session: {
@@ -341,7 +350,8 @@ export class LmuConnector {
 		if (this.config.perDriverMinIntervalMs > 0) {
 			applyBodies = bodies.filter((b) => {
 				const last = this.lastDriverApply.get(b.slotID) ?? 0;
-				if (now - last < this.config.perDriverMinIntervalMs) return false;
+				if (now - last < this.config.perDriverMinIntervalMs)
+					return false;
 				this.lastDriverApply.set(b.slotID, now);
 				return true;
 			});
@@ -404,9 +414,7 @@ export class LmuConnector {
 
 		const CHECKPOINT_INTERVAL = 10;
 		const elapsed =
-			currentEventTime >= 0
-				? currentEventTime - rec.startEventTime
-				: -1;
+			currentEventTime >= 0 ? currentEventTime - rec.startEventTime : -1;
 		if (
 			elapsed >= 0 &&
 			currentEventTime - rec.lastCheckpointEventTime >=

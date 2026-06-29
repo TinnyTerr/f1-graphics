@@ -343,7 +343,9 @@ export const INITIAL_STATE: AppState = {
 		wcc: [],
 	},
 	graphics: {
+		series: "F1",
 		timingTowerMode: "gap",
+		sessionLabel: null,
 		lowerThird: null,
 		popoutsEnabled: true,
 		trackMap: false,

@@ -90,7 +90,9 @@ export function parseSessionPacket(view: DataView): F1SessionData | null {
 		sessionTimeLeft: view.getUint16(o + 9, true),
 		sessionDuration: view.getUint16(o + 11, true),
 		marshalZoneFlags,
-		safetyCarStatus: view.getUint8(o + 19 + MAX_MARSHAL_ZONES * MARSHAL_ZONE_SIZE),
+		safetyCarStatus: view.getUint8(
+			o + 19 + MAX_MARSHAL_ZONES * MARSHAL_ZONE_SIZE,
+		),
 	};
 }
 
@@ -179,7 +181,9 @@ export function parseParticipantsPacket(
 	const nameLen = packetFormat >= F1_PACKET_FORMAT_2025 ? 32 : 48;
 	const numActive = view.getUint8(F1_HEADER_SIZE);
 	// Stride beyond name varies by format — derive it from the datagram size
-	const stride = Math.floor((view.byteLength - F1_HEADER_SIZE - 1) / F1_MAX_CARS);
+	const stride = Math.floor(
+		(view.byteLength - F1_HEADER_SIZE - 1) / F1_MAX_CARS,
+	);
 	if (stride < PARTICIPANT_FIXED_PREFIX + nameLen) return null;
 	const participants: F1Participant[] = [];
 	const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
@@ -209,7 +213,9 @@ export interface F1CarTelemetry {
 
 const CAR_TELEMETRY_SIZE = 60;
 
-export function parseCarTelemetryPacket(view: DataView): F1CarTelemetry[] | null {
+export function parseCarTelemetryPacket(
+	view: DataView,
+): F1CarTelemetry[] | null {
 	if (view.byteLength < F1_HEADER_SIZE + F1_MAX_CARS * CAR_TELEMETRY_SIZE)
 		return null;
 	const cars: F1CarTelemetry[] = [];

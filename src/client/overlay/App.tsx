@@ -12,8 +12,8 @@ import {
 	ReplayTransitionCard,
 	useReplayPhase,
 } from "./components/Replay/ReplayBanner";
-import { TrackMap } from "./components/TrackMap";
 import { TimingTower } from "./components/TimingTower";
+import { TrackMap } from "./components/TrackMap";
 import { useGraphicEvents } from "./hooks/useGraphicEvents";
 import { useWebSocket } from "./hooks/useWebSocket";
 
@@ -39,6 +39,7 @@ const FALLBACK_STATE: AppState = {
 	pitLane: {},
 	championship: { visible: false, wdc: [], wcc: [] },
 	graphics: {
+		series: "F1",
 		timingTowerMode: "gap",
 		lowerThird: null,
 		popoutsEnabled: true,

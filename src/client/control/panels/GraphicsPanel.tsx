@@ -4,6 +4,7 @@ import type {
 	DeepPartial,
 	Driver,
 	LowerThirdConfig,
+	Series,
 	TowerMode,
 } from "../../shared/types";
 
@@ -75,9 +76,21 @@ const TOWER_MODES: { value: TowerMode; label: string; desc: string }[] = [
 	{ value: "positions", label: "POS", desc: "Positions gained/lost" },
 	{ value: "pitStops", label: "PITS", desc: "Stop count" },
 	{ value: "names", label: "NAMES", desc: "Full driver surnames" },
-	{ value: "mini_header", label: "MINI HDR", desc: "Half-width: header only" },
-	{ value: "mini_tower", label: "MINI", desc: "Half-width: header + first page of rows" },
-	{ value: "header", label: "HEADER", desc: "Only timing tower header (full width)" },
+	{
+		value: "mini_header",
+		label: "MINI HDR",
+		desc: "Half-width: header only",
+	},
+	{
+		value: "mini_tower",
+		label: "MINI",
+		desc: "Half-width: header + first page of rows",
+	},
+	{
+		value: "header",
+		label: "HEADER",
+		desc: "Only timing tower header (full width)",
+	},
 	{ value: "hidden", label: "HIDDEN", desc: "Hides the timing tower" },
 ];
 
@@ -95,7 +108,7 @@ export function GraphicsPanel({
 	const { graphics } = state;
 	const lt = graphics.lowerThird;
 	const escDrivers: string[] = graphics.escDrivers ?? [];
-	const [ltType, setLtType] = useState<LTType>("solo");
+	const [ltType, setLtType] = useState<LTType>("simple");
 	const [ltDrivers, setLtDrivers] = useState<string[]>([]);
 
 	// Fight group state — staged locally, sent on commit
@@ -162,7 +175,9 @@ export function GraphicsPanel({
 	}
 
 	function clearEscDrivers() {
-		send({ graphics: { escDrivers: [], escActive: false, escPiPDriver: null } });
+		send({
+			graphics: { escDrivers: [], escActive: false, escPiPDriver: null },
+		});
 	}
 
 	return (
@@ -231,6 +246,69 @@ export function GraphicsPanel({
 						</button>
 					))}
 				</div>
+
+				{/* Header session-type label */}
+				<div
+					style={{
+						marginTop: 12,
+						display: "flex",
+						flexDirection: "column",
+						gap: 6,
+					}}
+				>
+					<div
+						style={{
+							fontSize: 10,
+							fontWeight: 700,
+							letterSpacing: "0.12em",
+							color: "#555",
+							textTransform: "uppercase",
+						}}
+					>
+						Header Label
+					</div>
+					<div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+						<button
+							type="button"
+							style={btn(!graphics.sessionLabel)}
+							onClick={() =>
+								send({ graphics: { sessionLabel: null } })
+							}
+						>
+							AUTO
+						</button>
+						{[
+							"RACE",
+							"QUALIFYING",
+							"HYPERPOLE",
+							"SPRINT",
+							"PRACTICE",
+						].map((l) => (
+							<button
+								type="button"
+								key={l}
+								style={btn(graphics.sessionLabel === l)}
+								onClick={() =>
+									send({ graphics: { sessionLabel: l } })
+								}
+							>
+								{l}
+							</button>
+						))}
+					</div>
+					<input
+						style={_inp}
+						placeholder="Custom label…"
+						value={graphics.sessionLabel ?? ""}
+						onChange={(e) =>
+							send({
+								graphics: {
+									sessionLabel: e.target.value || null,
+								},
+							})
+						}
+					/>
+				</div>
 			</Panel>
 
 			<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -246,11 +324,12 @@ export function GraphicsPanel({
 					>
 						{(
 							[
-								"solo",
+								"simple",
 								"battle",
-								"podium",
 								"sector",
-								"battle_full",
+								"lap",
+								"history",
+								"podium",
 							] as LTType[]
 						).map((t) => (
 							<button
@@ -266,7 +345,7 @@ export function GraphicsPanel({
 									setLtDrivers([]);
 								}}
 							>
-								{t.replace("_", " ").toUpperCase()}
+								{t.toUpperCase()}
 							</button>
 						))}
 					</div>
@@ -452,7 +531,8 @@ export function GraphicsPanel({
 					<div
 						style={{ fontSize: 10, color: "#555", marginBottom: 8 }}
 					>
-						Select drivers shown in ON BOARD tower mode. Pick a PiP driver to show their onboard.
+						Select drivers shown in ON BOARD tower mode. Pick a PiP
+						driver to show their onboard.
 					</div>
 					<div
 						style={{
@@ -493,12 +573,19 @@ export function GraphicsPanel({
 							);
 						})}
 					</div>
-					<div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+					<div
+						style={{
+							display: "flex",
+							gap: 6,
+							alignItems: "center",
+							flexWrap: "wrap",
+						}}
+					>
 						<button
 							type="button"
 							style={{
 								...btn(
-									!!(graphics.escActive),
+									!!graphics.escActive,
 									"#1a1500",
 									"#FFD700",
 								),
@@ -507,7 +594,11 @@ export function GraphicsPanel({
 							}}
 							disabled={escDrivers.length === 0}
 							onClick={() =>
-								send({ graphics: { escActive: !graphics.escActive } })
+								send({
+									graphics: {
+										escActive: !graphics.escActive,
+									},
+								})
 							}
 						>
 							ON BOARD {graphics.escActive ? "ON" : "OFF"}
@@ -538,23 +629,47 @@ export function GraphicsPanel({
 							</div>
 							{/* PiP driver selector */}
 							<div style={{ marginTop: 8 }}>
-								<div style={{ fontSize: 10, color: "#555", marginBottom: 6 }}>
+								<div
+									style={{
+										fontSize: 10,
+										color: "#555",
+										marginBottom: 6,
+									}}
+								>
 									ONBOARD PiP
 								</div>
-								<div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+								<div
+									style={{
+										display: "flex",
+										flexWrap: "wrap",
+										gap: 4,
+									}}
+								>
 									<button
 										type="button"
 										style={{
-											...btn(graphics.escPiPDriver === null, "#1a1a1a", "#333"),
+											...btn(
+												graphics.escPiPDriver === null,
+												"#1a1a1a",
+												"#333",
+											),
 											fontSize: 10,
 											padding: "3px 8px",
 										}}
-										onClick={() => send({ graphics: { escPiPDriver: null } })}
+										onClick={() =>
+											send({
+												graphics: {
+													escPiPDriver: null,
+												},
+											})
+										}
 									>
 										NONE
 									</button>
 									{sorted
-										.filter((d) => escDrivers.includes(d.code))
+										.filter((d) =>
+											escDrivers.includes(d.code),
+										)
 										.map((d) => (
 											<button
 												type="button"
@@ -562,15 +677,24 @@ export function GraphicsPanel({
 												style={
 													{
 														padding: "3px 9px",
-														border: graphics.escPiPDriver === d.code
-															? `1px solid ${d.teamColour}`
-															: "1px solid #2a2a2a",
+														border:
+															graphics.escPiPDriver ===
+															d.code
+																? `1px solid ${d.teamColour}`
+																: "1px solid #2a2a2a",
 														borderRadius: 4,
-														background: graphics.escPiPDriver === d.code
-															? `${d.teamColour}22`
-															: "#1a1a1a",
-														color: graphics.escPiPDriver === d.code ? "#fff" : "#888",
-														fontFamily: "Titillium Web, Arial, sans-serif",
+														background:
+															graphics.escPiPDriver ===
+															d.code
+																? `${d.teamColour}22`
+																: "#1a1a1a",
+														color:
+															graphics.escPiPDriver ===
+															d.code
+																? "#fff"
+																: "#888",
+														fontFamily:
+															"Titillium Web, Arial, sans-serif",
 														fontSize: 11,
 														fontWeight: 700,
 														cursor: "pointer",
@@ -580,7 +704,8 @@ export function GraphicsPanel({
 													send({
 														graphics: {
 															escPiPDriver:
-																graphics.escPiPDriver === d.code
+																graphics.escPiPDriver ===
+																d.code
 																	? null
 																	: d.code,
 														},
@@ -594,6 +719,34 @@ export function GraphicsPanel({
 							</div>
 						</>
 					)}
+				</Panel>
+
+				{/* Series selector */}
+				<Panel title="Series">
+					<div style={{ display: "flex", gap: 6 }}>
+						{(["F1", "F2", "F3"] as Series[]).map((s) => (
+							<button
+								type="button"
+								key={s}
+								style={{
+									...btn(
+										graphics.series === s,
+										"#252525",
+										"#E8002D",
+									),
+									fontSize: 11,
+									padding: "6px 14px",
+									fontWeight: 800,
+									letterSpacing: "0.08em",
+								}}
+								onClick={() =>
+									send({ graphics: { series: s } })
+								}
+							>
+								{s}
+							</button>
+						))}
+					</div>
 				</Panel>
 
 				{/* Other toggles */}

@@ -34,7 +34,9 @@ export const UDP_GAMES: UdpGameDefinition[] = [
 	{ id: "forza", label: "Forza", defaultPort: 5300 },
 ];
 
-export function createUdpConnectors(sm: StateManager): Map<string, UdpConnector> {
+export function createUdpConnectors(
+	sm: StateManager,
+): Map<string, UdpConnector> {
 	const connectors = new Map<string, UdpConnector>();
 	for (const def of UDP_GAMES) {
 		const game: UdpGameInfo = {
@@ -42,7 +44,10 @@ export function createUdpConnectors(sm: StateManager): Map<string, UdpConnector>
 			label: def.label,
 			defaultPort: def.defaultPort,
 		};
-		connectors.set(def.id, def.create?.(sm, game) ?? new UdpConnector(sm, game));
+		connectors.set(
+			def.id,
+			def.create?.(sm, game) ?? new UdpConnector(sm, game),
+		);
 	}
 	return connectors;
 }

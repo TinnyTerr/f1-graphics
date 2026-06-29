@@ -76,6 +76,7 @@ const FALLBACK_STATE: AppState = {
 	pitLane: {},
 	championship: { visible: false, wdc: [], wcc: [] },
 	graphics: {
+		series: "F1",
 		timingTowerMode: "gap",
 		lowerThird: null,
 		popoutsEnabled: true,

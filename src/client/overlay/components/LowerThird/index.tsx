@@ -2,6 +2,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import type { AppState, Driver } from "../../../shared/types";
 import { BattleCard } from "./BattleCard";
 import { DriverCard } from "./DriverCard";
+import { HistoryCard } from "./HistoryCard";
+import { LapCard } from "./LapCard";
+import { PodiumCard } from "./PodiumCard";
+import { SectorCard } from "./SectorCard";
 
 const CARD_ENTER = {
 	initial: { y: 60, opacity: 0, scale: 0.97 },
@@ -16,10 +20,7 @@ const CARD_ENTER = {
 };
 
 function cardEnter(delay = 0) {
-	return {
-		...CARD_ENTER,
-		transition: { ...CARD_ENTER.transition, delay },
-	};
+	return { ...CARD_ENTER, transition: { ...CARD_ENTER.transition, delay } };
 }
 
 export function LowerThird({ state }: { state: AppState }) {
@@ -31,7 +32,8 @@ export function LowerThird({ state }: { state: AppState }) {
 	const find = (code: string): Driver | undefined =>
 		drivers.find((d) => d.code === code);
 
-	if (config.type === "battle" || config.type === "battle_full") {
+	// ── Battle ────────────────────────────────────────────────────────────────
+	if (config.type === "battle") {
 		const [codeA, codeB] = config.drivers;
 		const dA = codeA ? find(codeA) : undefined;
 		const dB = codeB ? find(codeB) : undefined;
@@ -47,13 +49,75 @@ export function LowerThird({ state }: { state: AppState }) {
 		);
 	}
 
-	const cards: Driver[] =
-		config.type === "solo" || config.type === "sector"
-			? ([find(config.drivers[0] ?? "")].filter(Boolean) as Driver[])
-			: config.drivers
-					.map(find)
-					.filter((d): d is Driver => !!d)
-					.slice(0, 3);
+	// ── Sector ────────────────────────────────────────────────────────────────
+	if (config.type === "sector") {
+		const [codeA, codeB] = config.drivers;
+		const dA = codeA ? find(codeA) : undefined;
+		const dB = codeB ? find(codeB) : undefined;
+		if (!dA || !dB) return null;
+		const left = dA.position <= dB.position ? dA : dB;
+		const right = dA.position <= dB.position ? dB : dA;
+		return (
+			<AnimatePresence mode="wait">
+				<motion.div key={`sector-${codeA}-${codeB}`} {...CARD_ENTER}>
+					<SectorCard left={left} right={right} />
+				</motion.div>
+			</AnimatePresence>
+		);
+	}
+
+	// ── Lap ───────────────────────────────────────────────────────────────────
+	if (config.type === "lap") {
+		const [codeA, codeB] = config.drivers;
+		const dA = codeA ? find(codeA) : undefined;
+		const dB = codeB ? find(codeB) : undefined;
+		if (!dA || !dB) return null;
+		const left = dA.position <= dB.position ? dA : dB;
+		const right = dA.position <= dB.position ? dB : dA;
+		return (
+			<AnimatePresence mode="wait">
+				<motion.div key={`lap-${codeA}-${codeB}`} {...CARD_ENTER}>
+					<LapCard left={left} right={right} />
+				</motion.div>
+			</AnimatePresence>
+		);
+	}
+
+	// ── History ───────────────────────────────────────────────────────────────
+	if (config.type === "history") {
+		const cards = config.drivers
+			.map(find)
+			.filter((d): d is Driver => !!d)
+			.slice(0, 3);
+		if (cards.length === 0) return null;
+		return (
+			<AnimatePresence mode="wait">
+				<motion.div
+					key={`history-${config.drivers.join("-")}`}
+					{...CARD_ENTER}
+				>
+					<HistoryCard drivers={cards} />
+				</motion.div>
+			</AnimatePresence>
+		);
+	}
+
+	// ── Podium ────────────────────────────────────────────────────────────────
+	if (config.type === "podium") {
+		return (
+			<AnimatePresence mode="wait">
+				<motion.div key="podium" {...CARD_ENTER}>
+					<PodiumCard drivers={drivers} />
+				</motion.div>
+			</AnimatePresence>
+		);
+	}
+
+	// ── Simple (default) — up to 3 drivers ───────────────────────────────────
+	const cards = config.drivers
+		.map(find)
+		.filter((d): d is Driver => !!d)
+		.slice(0, 3);
 
 	if (cards.length === 0) return null;
 

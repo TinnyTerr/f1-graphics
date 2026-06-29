@@ -18,6 +18,7 @@ import type {
 	TowerMode,
 } from "../../../shared/types";
 import { TRACK_STATUS_ACCENT } from "../../../shared/types";
+import { PanelTexture } from "../PanelTexture";
 import { FightGroup } from "./FightGroup";
 import { OnboardPiP } from "./OnboardPiP";
 import { MiniTowerRow, ROW_HEIGHT, TowerRow } from "./Row";
@@ -25,6 +26,16 @@ import { SessionHeader } from "./SessionHeader";
 
 const TOWER_WIDTH = 280;
 const MINI_TOWER_WIDTH = 135;
+
+// Width/content transition timings (ms). Width animates over WIDTH_MS; row
+// content swaps over CONTENT_MS. Sequencing these (rather than doing both at
+// once) stops the content squishing while the panel resizes.
+const WIDTH_MS = 320;
+const CONTENT_MS = 200;
+
+function isMiniMode(m: TowerMode): boolean {
+	return m === "mini_header" || m === "mini_tower";
+}
 
 const MODE_BANNER: Partial<Record<TowerMode, string>> = {
 	tyres: "TYRE",
@@ -35,8 +46,7 @@ const MODE_BANNER: Partial<Record<TowerMode, string>> = {
 function parseLapTime(t: string | null | undefined): number {
 	if (!t || t === "NO TIME" || t === "---") return Infinity;
 	const parts = t.split(":");
-	if (parts.length === 2)
-		return Number(parts[0]) * 60 + Number(parts[1]);
+	if (parts.length === 2) return Number(parts[0]) * 60 + Number(parts[1]);
 	return Number(t) || Infinity;
 }
 
@@ -133,7 +143,7 @@ export function TimingTower({ state }: { state: AppState }) {
 	const { graphics, drivers, session, trackStatus, classes, classFilter } =
 		state;
 	const {
-		timingTowerMode: mode,
+		timingTowerMode: rawMode,
 		timingTowerLayout: layout,
 		timingTowerScroll: scrollEnabled,
 		timingTowerScrollInterval: scrollInterval,
@@ -147,6 +157,38 @@ export function TimingTower({ state }: { state: AppState }) {
 	} = graphics;
 	const escDrivers: string[] = escDriversRaw ?? [];
 	const escActive = (escActiveRaw ?? false) && escDrivers.length > 0;
+
+	// ── Sequenced width / content transition ─────────────────────────────────
+	// `renderMode` lags the real mode so content only swaps at the right moment;
+	// `boxMini` drives the panel width independently.
+	const [renderMode, setRenderMode] = useState(rawMode);
+	const [boxMini, setBoxMini] = useState(isMiniMode(rawMode));
+	const boxMiniRef = useRef(boxMini);
+	boxMiniRef.current = boxMini;
+
+	useEffect(() => {
+		// Hidden fades out at the App level — keep the current width and content
+		// so it doesn't balloon to full width on the way out.
+		if (rawMode === "hidden") return;
+		const targetMini = isMiniMode(rawMode);
+		if (targetMini === boxMiniRef.current) {
+			setRenderMode(rawMode);
+			return;
+		}
+		if (!targetMini) {
+			// Expanding: widen the box first, then reveal the full-width content.
+			setBoxMini(false);
+			const t = setTimeout(() => setRenderMode(rawMode), WIDTH_MS);
+			return () => clearTimeout(t);
+		}
+		// Collapsing: swap to the mini content first, then shrink the box.
+		setRenderMode(rawMode);
+		const t = setTimeout(() => setBoxMini(true), CONTENT_MS);
+		return () => clearTimeout(t);
+	}, [rawMode]);
+
+	// All render logic below reads the lagged mode.
+	const mode = renderMode;
 
 	const isTimed = session.type === "timed";
 	const isPerClass = layout === "per_class";
@@ -303,7 +345,9 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	// ── Dynamic tower max-height ─────────────────────────────────────────────
 	const towerBodyMaxH =
-		pinnedDrivers.length * ROW_HEIGHT + windowedRest.length * ROW_HEIGHT + 4;
+		pinnedDrivers.length * ROW_HEIGHT +
+		windowedRest.length * ROW_HEIGHT +
+		4;
 
 	// ── Render ────────────────────────────────────────────────────────────────
 
@@ -387,7 +431,7 @@ export function TimingTower({ state }: { state: AppState }) {
 	}
 
 	const isMini = mode === "mini_header" || mode === "mini_tower";
-	const towerWidth = isMini ? MINI_TOWER_WIDTH : TOWER_WIDTH;
+	const towerWidth = boxMini ? MINI_TOWER_WIDTH : TOWER_WIDTH;
 
 	const rowsVisible =
 		mode !== "header" && mode !== "mini_header" && mode !== "hidden";
@@ -398,218 +442,250 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	return (
 		<div style={{ display: "flex", alignItems: "flex-start" }}>
-		<motion.div
-			layout
-			variants={TOWER_VARIANTS.container}
-			initial="hidden"
-			animate="visible"
-			exit="exit"
-			style={{
-				width: towerWidth,
-				fontFamily: FONT_BROADCAST,
-				borderRadius: RADIUS_OUTER,
-				boxShadow: SHADOW_PANEL,
-				background: SURFACE_GRAD,
-				border: `1px solid ${BORDER_MID}`,
-				overflow: "hidden",
-			}}
-		>
-			<motion.div variants={TOWER_VARIANTS.header}>
-				<SessionHeader state={state} />
-			</motion.div>
+			<motion.div
+				layout
+				variants={TOWER_VARIANTS.container}
+				initial="hidden"
+				animate="visible"
+				exit="exit"
+				transition={{
+					layout: { duration: WIDTH_MS / 1000, ease: "easeInOut" },
+				}}
+				style={{
+					width: towerWidth,
+					fontFamily: FONT_BROADCAST,
+					borderRadius: RADIUS_OUTER,
+					boxShadow: SHADOW_PANEL,
+					background: SURFACE_GRAD,
+					border: `1px solid ${BORDER_MID}`,
+					overflow: "hidden",
+					position: "relative",
+					isolation: "isolate",
+				}}
+			>
+				<PanelTexture />
 
-			<AnimatePresence>
-				{mode !== "header" && mode !== "mini_header" && mode !== "hidden" && (
-					<motion.div
-						key="rows"
-						initial={{ opacity: 0, height: 0 }}
-						animate={{ opacity: 1, height: "auto" }}
-						exit={{ opacity: 0, height: 0 }}
-						transition={{ duration: 0.22, ease: "easeOut" }}
-						style={{ overflow: "hidden" }}
-					>
-						{/* Mode banner (mixed only) */}
-						{!isPerClass && (
-							<AnimatePresence>
-								{MODE_BANNER[mode] && (
-									<motion.div
-										key="banner"
-										initial={{ opacity: 0, height: 0 }}
-										animate={{ opacity: 1, height: 20 }}
-										exit={{ opacity: 0, height: 0 }}
-										transition={TIMING.fade}
-										style={{
-											display: "flex",
-											alignItems: "center",
-											justifyContent: "flex-end",
-											paddingRight: 9,
-											background:
-												"rgba(255,255,255,0.03)",
-											borderBottom: `1px solid ${BORDER_DIM}`,
-											overflow: "hidden",
-										}}
-									>
-										<AnimatePresence mode="wait">
-											<motion.span
-												key={mode}
-												initial={{ opacity: 0 }}
-												animate={{ opacity: 1 }}
-												exit={{ opacity: 0 }}
-												transition={{ duration: 0.15 }}
+				<motion.div variants={TOWER_VARIANTS.header}>
+					<SessionHeader state={state} mini={isMini} />
+				</motion.div>
+
+				<AnimatePresence>
+					{mode !== "header" &&
+						mode !== "mini_header" &&
+						mode !== "hidden" && (
+							<motion.div
+								key="rows"
+								initial={{ opacity: 0, height: 0 }}
+								animate={{ opacity: 1, height: "auto" }}
+								exit={{ opacity: 0, height: 0 }}
+								transition={{ duration: 0.22, ease: "easeOut" }}
+								style={{ overflow: "hidden" }}
+							>
+								{/* Mode banner (mixed only) */}
+								{!isPerClass && (
+									<AnimatePresence>
+										{MODE_BANNER[mode] && (
+											<motion.div
+												key="banner"
+												initial={{
+													opacity: 0,
+													height: 0,
+												}}
+												animate={{
+													opacity: 1,
+													height: 20,
+												}}
+												exit={{ opacity: 0, height: 0 }}
+												transition={TIMING.fade}
 												style={{
-													fontSize: 8,
-													fontWeight: 800,
-													color: accent,
-													letterSpacing: "0.22em",
-													textTransform: "uppercase",
+													display: "flex",
+													alignItems: "center",
+													justifyContent: "flex-end",
+													paddingRight: 9,
+													background:
+														"rgba(255,255,255,0.03)",
+													borderBottom: `1px solid ${BORDER_DIM}`,
+													overflow: "hidden",
 												}}
 											>
-												{MODE_BANNER[mode]}
-											</motion.span>
-										</AnimatePresence>
-									</motion.div>
+												<AnimatePresence mode="wait">
+													<motion.span
+														key={mode}
+														initial={{ opacity: 0 }}
+														animate={{ opacity: 1 }}
+														exit={{ opacity: 0 }}
+														transition={{
+															duration: 0.15,
+														}}
+														style={{
+															fontSize: 8,
+															fontWeight: 800,
+															color: accent,
+															letterSpacing:
+																"0.22em",
+															textTransform:
+																"uppercase",
+														}}
+													>
+														{MODE_BANNER[mode]}
+													</motion.span>
+												</AnimatePresence>
+											</motion.div>
+										)}
+									</AnimatePresence>
 								)}
-							</AnimatePresence>
+
+								{/* ── MIXED layout ── */}
+								{!isPerClass && (
+									<>
+										<div style={{ flexShrink: 0 }}>
+											<AnimatePresence>
+												{pinnedDrivers.map((d, i) =>
+													renderMixedRow(d, i),
+												)}
+											</AnimatePresence>
+										</div>
+
+										<div
+											style={{
+												maxHeight: towerBodyMaxH,
+												overflow: "hidden",
+												transition:
+													"max-height 0.3s ease",
+											}}
+										>
+											<AnimatePresence>
+												{(mode === "mini_tower"
+													? restDrivers.slice(0, ws)
+													: windowedRest
+												).map((d, i) =>
+													renderMixedRow(
+														d,
+														pinnedDrivers.length +
+															i,
+													),
+												)}
+											</AnimatePresence>
+										</div>
+
+										{mode !== "mini_tower" &&
+											(scrollEnabled ||
+												forcePage > 0) && (
+												<ScrollDots
+													total={totalPages}
+													current={activePage}
+												/>
+											)}
+									</>
+								)}
+
+								{/* ── PER-CLASS layout ── */}
+								{isPerClass &&
+									(() => {
+										let globalRowIdx = 0;
+										return (
+											<div
+												style={{
+													maxHeight: 760,
+													overflowY: "auto",
+													scrollbarWidth: "none",
+												}}
+											>
+												{(
+													classGroups as {
+														cls: RaceClass;
+														drivers: Driver[];
+													}[]
+												).map(
+													({
+														cls,
+														drivers: clsDrivers,
+													}) => {
+														const limit =
+															cls.driverLimit > 0
+																? cls.driverLimit
+																: clsDrivers.length;
+														const shown =
+															clsDrivers.slice(
+																0,
+																limit,
+															);
+														const leadPos =
+															clsDrivers[0]
+																?.position ?? 0;
+														return (
+															<div key={cls.name}>
+																<ClassHeader
+																	cls={cls}
+																	overallLeadPos={
+																		leadPos
+																	}
+																/>
+																<AnimatePresence>
+																	{shown.map(
+																		(
+																			d,
+																			idx,
+																		) => {
+																			const ri =
+																				globalRowIdx++;
+																			return (
+																				<motion.div
+																					key={
+																						d.number
+																					}
+																					layout
+																					variants={
+																						TOWER_VARIANTS.row
+																					}
+																					custom={
+																						ri
+																					}
+																					initial="hidden"
+																					animate="visible"
+																					exit="exit"
+																					transition={{
+																						layout: SPRING.row,
+																					}}
+																				>
+																					<TowerRow
+																						driver={classDisplayDriver(
+																							d,
+																							idx +
+																								1,
+																						)}
+																						mode={
+																							mode
+																						}
+																						isTimed={
+																							isTimed
+																						}
+																						onboard={
+																							onboardSet?.has(
+																								d.code,
+																							) ??
+																							false
+																						}
+																					/>
+																				</motion.div>
+																			);
+																		},
+																	)}
+																</AnimatePresence>
+															</div>
+														);
+													},
+												)}
+											</div>
+										);
+									})()}
+							</motion.div>
 						)}
+				</AnimatePresence>
+			</motion.div>
 
-						{/* ── MIXED layout ── */}
-						{!isPerClass && (
-							<>
-								<div style={{ flexShrink: 0 }}>
-									<AnimatePresence>
-										{pinnedDrivers.map((d, i) =>
-											renderMixedRow(d, i),
-										)}
-									</AnimatePresence>
-								</div>
-
-								<div
-									style={{
-										maxHeight: towerBodyMaxH,
-										overflow: "hidden",
-										transition: "max-height 0.3s ease",
-									}}
-								>
-									<AnimatePresence>
-										{(mode === "mini_tower"
-											? restDrivers.slice(0, ws)
-											: windowedRest
-										).map((d, i) =>
-											renderMixedRow(
-												d,
-												pinnedDrivers.length + i,
-											),
-										)}
-									</AnimatePresence>
-								</div>
-
-								{mode !== "mini_tower" &&
-									(scrollEnabled || forcePage > 0) && (
-										<ScrollDots
-											total={totalPages}
-											current={activePage}
-										/>
-									)}
-							</>
-						)}
-
-						{/* ── PER-CLASS layout ── */}
-						{isPerClass &&
-							(() => {
-								let globalRowIdx = 0;
-								return (
-									<div
-										style={{
-											maxHeight: 760,
-											overflowY: "auto",
-											scrollbarWidth: "none",
-										}}
-									>
-										{(
-											classGroups as {
-												cls: RaceClass;
-												drivers: Driver[];
-											}[]
-										).map(
-											({ cls, drivers: clsDrivers }) => {
-												const limit =
-													cls.driverLimit > 0
-														? cls.driverLimit
-														: clsDrivers.length;
-												const shown = clsDrivers.slice(
-													0,
-													limit,
-												);
-												const leadPos =
-													clsDrivers[0]?.position ??
-													0;
-												return (
-													<div key={cls.name}>
-														<ClassHeader
-															cls={cls}
-															overallLeadPos={
-																leadPos
-															}
-														/>
-														<AnimatePresence>
-															{shown.map(
-																(d, idx) => {
-																	const ri =
-																		globalRowIdx++;
-																	return (
-																		<motion.div
-																			key={
-																				d.number
-																			}
-																			layout
-																			variants={
-																				TOWER_VARIANTS.row
-																			}
-																			custom={ri}
-																			initial="hidden"
-																			animate="visible"
-																			exit="exit"
-																			transition={{
-																				layout: SPRING.row,
-																			}}
-																		>
-																			<TowerRow
-																				driver={classDisplayDriver(
-																					d,
-																					idx +
-																						1,
-																				)}
-																				mode={
-																					mode
-																				}
-																				isTimed={
-																					isTimed
-																				}
-																				onboard={
-																					onboardSet?.has(
-																						d.code,
-																					) ?? false
-																				}
-																			/>
-																		</motion.div>
-																	);
-																},
-															)}
-														</AnimatePresence>
-													</div>
-												);
-											},
-										)}
-									</div>
-								);
-							})()}
-					</motion.div>
-				)}
-			</AnimatePresence>
-		</motion.div>
-
-		{/* ── Onboard PiP — extends to the right in esc_drivers mode ── */}
-		<OnboardPiP driver={pipDriver} />
+			{/* ── Onboard PiP — extends to the right in esc_drivers mode ── */}
+			<OnboardPiP driver={pipDriver} />
 		</div>
 	);
 }

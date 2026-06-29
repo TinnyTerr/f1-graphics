@@ -90,16 +90,7 @@ function getInfoValue(
 					<span style={{ color: col, fontWeight: 800, fontSize: 10 }}>
 						{TYRE_LABEL[driver.tyre]}
 					</span>
-					{!driver.tyreIsNew && (
-						<span
-							style={{
-								color: "rgba(255,255,255,0.28)",
-								fontSize: 9,
-							}}
-						>
-							U
-						</span>
-					)}
+
 					<span
 						style={{ color: "rgba(255,255,255,0.45)", fontSize: 9 }}
 					>
@@ -158,7 +149,7 @@ function PositionChip({
 			style={{
 				width: size,
 				height: size,
-				borderRadius: 4,
+				borderRadius: 1,
 				flexShrink: 0,
 				display: "flex",
 				alignItems: "center",
@@ -188,7 +179,7 @@ function TeamPill({ colour }: { colour: string }) {
 				width: 4,
 				alignSelf: "stretch",
 				margin: "5px 0 5px 5px",
-				borderRadius: 2,
+				borderRadius: 0,
 				background: colour,
 				flexShrink: 0,
 			}}

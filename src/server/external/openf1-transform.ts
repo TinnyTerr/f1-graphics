@@ -57,18 +57,21 @@ export function openf1SessionToInfo(s: OpenF1Session): Partial<SessionInfo> {
 	};
 }
 
-export function latestPerDriver<T extends { driver_number: number; date: string }>(
-	items: T[],
-): Map<number, T> {
+export function latestPerDriver<
+	T extends { driver_number: number; date: string },
+>(items: T[]): Map<number, T> {
 	const map = new Map<number, T>();
 	for (const item of items) {
 		const existing = map.get(item.driver_number);
-		if (!existing || item.date > existing.date) map.set(item.driver_number, item);
+		if (!existing || item.date > existing.date)
+			map.set(item.driver_number, item);
 	}
 	return map;
 }
 
-export function latestStintPerDriver(stints: OpenF1Stint[]): Map<number, OpenF1Stint> {
+export function latestStintPerDriver(
+	stints: OpenF1Stint[],
+): Map<number, OpenF1Stint> {
 	const map = new Map<number, OpenF1Stint>();
 	for (const s of stints) {
 		const existing = map.get(s.driver_number);
@@ -100,7 +103,10 @@ export function lastLapPerDriver(laps: OpenF1Lap[]): Map<number, OpenF1Lap> {
 	return map;
 }
 
-function pitStopsFromStints(stints: OpenF1Stint[], driverNumber: number): number {
+function pitStopsFromStints(
+	stints: OpenF1Stint[],
+	driverNumber: number,
+): number {
 	const ds = stints.filter((s) => s.driver_number === driverNumber);
 	if (ds.length === 0) return 0;
 	return Math.max(...ds.map((s) => s.stint_number)) - 1;
@@ -142,7 +148,10 @@ export function buildDrivers(
 	let overallFastestDriver: number | null = null;
 	let overallFastestTime = Number.POSITIVE_INFINITY;
 	for (const [dn, lap] of bestLaps) {
-		if (lap.lap_duration !== null && lap.lap_duration < overallFastestTime) {
+		if (
+			lap.lap_duration !== null &&
+			lap.lap_duration < overallFastestTime
+		) {
 			overallFastestTime = lap.lap_duration;
 			overallFastestDriver = dn;
 		}
@@ -182,7 +191,9 @@ export function buildDrivers(
 			teamColour: d.team_colour ? `#${d.team_colour}` : "#666666",
 			tyre: stint ? tyreCompound(stint.compound) : "medium",
 			tyreAge: stint
-				? (stint.tyre_age_at_start + (lastLap?.lap_number ?? stint.lap_start) - stint.lap_start)
+				? stint.tyre_age_at_start +
+					(lastLap?.lap_number ?? stint.lap_start) -
+					stint.lap_start
 				: 0,
 			tyreIsNew: false,
 			gap: formatGap(intv?.gap_to_leader),
@@ -213,7 +224,7 @@ export function flagToTrackStatus(flag: string | null): TrackStatus {
 			return "yellow";
 		case "DOUBLE YELLOW":
 		case "DOUBLE_YELLOW":
-			return "double_yellow";
+			return "fcy";
 		case "RED":
 			return "red";
 		case "CHEQUERED":
@@ -229,12 +240,18 @@ export function flagToTrackStatus(flag: string | null): TrackStatus {
 	}
 }
 
-export function rcMessageFromOpenF1(msg: OpenF1RaceControl): RaceControlMessage {
+export function rcMessageFromOpenF1(
+	msg: OpenF1RaceControl,
+): RaceControlMessage {
 	const cat = msg.category?.toUpperCase() ?? "";
 	const flag = msg.flag?.toUpperCase() ?? "";
 	let priority: RaceControlMessage["priority"] = "info";
 	if (flag === "RED" || cat === "INCIDENT") priority = "critical";
-	else if (flag === "YELLOW" || flag === "DOUBLE YELLOW" || cat === "SAFETYCAR")
+	else if (
+		flag === "YELLOW" ||
+		flag === "DOUBLE YELLOW" ||
+		cat === "SAFETYCAR"
+	)
 		priority = "warning";
 
 	return {

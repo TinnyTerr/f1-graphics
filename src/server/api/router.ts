@@ -5,14 +5,13 @@ import type {
 	GraphicEvent,
 } from "../../client/shared/types";
 import jsonSchema from "../../replay.schema.json";
+import type { AcConnector } from "../external/AcConnector";
+import type { AcConfig, AcSnapshot } from "../external/ac-types";
 import type { LmuConnector } from "../external/LmuConnector";
 import type { LmuConfig } from "../external/lmu-types";
 import type { OpenF1Connector } from "../external/OpenF1Connector";
 import type { OpenF1Config } from "../external/openf1-types";
-import type {
-	UdpConfig,
-	UdpConnector,
-} from "../external/UdpConnector";
+import type { UdpConfig, UdpConnector } from "../external/UdpConnector";
 import { log } from "../logger";
 import type { ReplayManager, ReplaySchema } from "../replay/ReplayManager";
 import { INITIAL_STATE } from "../state/initialState";
@@ -37,6 +36,7 @@ export class ApiRouter {
 		private lmu: LmuConnector,
 		private openf1: OpenF1Connector,
 		private udp: Map<string, UdpConnector>,
+		private ac: AcConnector,
 	) {}
 
 	async handle(req: Request): Promise<Response> {
@@ -216,6 +216,54 @@ export class ApiRouter {
 
 		// ── External connector: LMU ──────────────────────────────────────────
 
+		// ── Assetto Corsa bridge ─────────────────────────────────────────────
+		// POST /api/external/ac/ingest — telemetry snapshot from the in-game app
+		if (path === "/external/ac/ingest" && method === "POST") {
+			const body = (await req
+				.json()
+				.catch(() => null)) as AcSnapshot | null;
+			if (!body) return jsonRes({ error: "Invalid snapshot" }, 400);
+			this.ac.ingest(body);
+			return jsonRes({ ok: true });
+		}
+
+		// GET /api/external/ac/status
+		if (path === "/external/ac/status" && method === "GET") {
+			return jsonRes(this.ac.status);
+		}
+
+		// PATCH /api/external/ac/config
+		if (path === "/external/ac/config" && method === "PATCH") {
+			const body = (await req.json()) as Partial<AcConfig>;
+			Object.assign(this.ac.config, body);
+			return jsonRes({ ok: true, config: this.ac.config });
+		}
+
+		// POST /api/external/ac/recording/start
+		if (path === "/external/ac/recording/start" && method === "POST") {
+			this.ac.startRecording();
+			return jsonRes({ ok: true });
+		}
+
+		// POST /api/external/ac/recording/stop
+		if (path === "/external/ac/recording/stop" && method === "POST") {
+			this.ac.stopRecording();
+			return jsonRes({ ok: true });
+		}
+
+		// GET /api/external/ac/recording/export — download a replay file
+		if (path === "/external/ac/recording/export" && method === "GET") {
+			const data = this.ac.exportRecording();
+			if (!data) return jsonRes({ error: "Nothing recorded" }, 404);
+			const filename = `ac-replay-${Date.now()}.json`;
+			return new Response(JSON.stringify(data, null, 2), {
+				headers: {
+					"Content-Type": "application/json",
+					"Content-Disposition": `attachment; filename="${filename}"`,
+				},
+			});
+		}
+
 		// GET /api/external/lmu/status
 		if (path === "/external/lmu/status" && method === "GET") {
 			return jsonRes(this.lmu.status);
@@ -223,7 +271,9 @@ export class ApiRouter {
 
 		// POST /api/external/lmu/connect  { wsUrl?, httpBase? }
 		if (path === "/external/lmu/connect" && method === "POST") {
-			const body = (await req.json().catch(() => ({}))) as Partial<LmuConfig>;
+			const body = (await req
+				.json()
+				.catch(() => ({}))) as Partial<LmuConfig>;
 			if (body.wsUrl) this.lmu.config.wsUrl = body.wsUrl;
 			if (body.httpBase) this.lmu.config.httpBase = body.httpBase;
 			this.lmu.connect();
@@ -269,8 +319,7 @@ export class ApiRouter {
 		}
 
 		// ── Legacy LMU HTTP proxy (kept for backwards compatibility) ─────────
-		const lmuBase =
-			new URL(req.url).searchParams.get("base") ?? LMU_BASE;
+		const lmuBase = new URL(req.url).searchParams.get("base") ?? LMU_BASE;
 
 		if (path === "/lmu/overlay-state" && method === "GET") {
 			try {
@@ -324,17 +373,28 @@ export class ApiRouter {
 			if (body.email) this.openf1.config.email = body.email;
 			if (body.password) this.openf1.config.password = body.password;
 			const data = await this.openf1.fetchToken();
-			if (!data) return jsonRes({ error: this.openf1.status.error ?? "Token fetch failed" }, 502);
-			return jsonRes({ access_token: data.access_token, expires_in: data.expires_in });
+			if (!data)
+				return jsonRes(
+					{ error: this.openf1.status.error ?? "Token fetch failed" },
+					502,
+				);
+			return jsonRes({
+				access_token: data.access_token,
+				expires_in: data.expires_in,
+			});
 		}
 
 		// POST /api/external/openf1/start  { sessionKey?, apiBase?, email?, password? }
 		if (path === "/external/openf1/start" && method === "POST") {
-			const body = (await req.json().catch(() => ({}))) as Partial<OpenF1Config>;
-			if (body.sessionKey !== undefined) this.openf1.config.sessionKey = body.sessionKey;
+			const body = (await req
+				.json()
+				.catch(() => ({}))) as Partial<OpenF1Config>;
+			if (body.sessionKey !== undefined)
+				this.openf1.config.sessionKey = body.sessionKey;
 			if (body.apiBase) this.openf1.config.apiBase = body.apiBase;
 			if (body.email !== undefined) this.openf1.config.email = body.email;
-			if (body.password !== undefined) this.openf1.config.password = body.password;
+			if (body.password !== undefined)
+				this.openf1.config.password = body.password;
 			this.openf1.start();
 			return jsonRes({ ok: true });
 		}
@@ -378,7 +438,9 @@ export class ApiRouter {
 
 			// POST /api/external/udp/:gameId/start  { port?: number, address?: string }
 			if (action === "start" && method === "POST") {
-				const body = (await req.json().catch(() => ({}))) as Partial<UdpConfig>;
+				const body = (await req
+					.json()
+					.catch(() => ({}))) as Partial<UdpConfig>;
 				if (body.port !== undefined) conn.config.port = body.port;
 				if (body.address) conn.config.address = body.address;
 				conn.start();

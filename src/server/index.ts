@@ -1,9 +1,7 @@
 import type { ServerWebSocket } from "bun";
-import type {
-	ClientMessage,
-	ExternalStatusData,
-} from "../client/shared/types";
+import type { ClientMessage, ExternalStatusData } from "../client/shared/types";
 import { ApiRouter } from "./api/router";
+import { AcConnector } from "./external/AcConnector";
 import { LmuConnector } from "./external/LmuConnector";
 import { OpenF1Connector } from "./external/OpenF1Connector";
 import { createUdpConnectors } from "./external/udp-games";
@@ -44,7 +42,16 @@ export async function createServer(
 	const lmu = new LmuConnector(sm);
 	const openf1 = new OpenF1Connector(sm);
 	const udpConnectors = createUdpConnectors(sm);
-	const router = new ApiRouter(sm, cm, replay, lmu, openf1, udpConnectors);
+	const ac = new AcConnector(sm);
+	const router = new ApiRouter(
+		sm,
+		cm,
+		replay,
+		lmu,
+		openf1,
+		udpConnectors,
+		ac,
+	);
 
 	sm.onChange((patch) => {
 		log.silly("StateManager onChange triggered — broadcasting patch");
@@ -60,6 +67,7 @@ export async function createServer(
 		lmu: lmu.status,
 		openf1: openf1.status,
 		udp: Array.from(udpConnectors.values(), (c) => c.status),
+		ac: ac.status,
 	});
 
 	let lastExternalJson = "";

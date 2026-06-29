@@ -51,29 +51,30 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 	return (
 		<div
 			style={{
-				width: 200,
-				height: 38,
+				minWidth: 260,
+				height: 56,
 				background: SURFACE_GRAD,
 				borderRadius: RADIUS_INNER,
-				borderLeft: `3px solid ${F1_RED}`,
+				borderLeft: `4px solid ${F1_RED}`,
 				display: "flex",
 				alignItems: "center",
-				padding: "0 10px",
-				gap: 6,
+				padding: "0 16px",
+				gap: 8,
 				boxSizing: "border-box",
 				overflow: "hidden",
+				boxShadow: "0 4px 20px rgba(0,0,0,0.7)",
 			}}
 		>
 			{showLap && (
 				<span
 					style={{
 						fontFamily: F1W,
-						fontSize: 9,
-						color: "rgba(255,255,255,0.65)",
-						letterSpacing: "0.12em",
+						fontSize: 11,
+						color: "rgba(255,255,255,0.55)",
+						letterSpacing: "0.18em",
 						flexShrink: 0,
 						alignSelf: "flex-start",
-						paddingTop: 4,
+						paddingTop: 6,
 					}}
 				>
 					LAP
@@ -84,10 +85,10 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 				<span
 					style={{
 						fontFamily: F1D,
-						fontSize: 18,
-						fontWeight: 700,
+						fontSize: 32,
+						fontWeight: 900,
 						color: "#fff",
-						letterSpacing: "-0.01em",
+						letterSpacing: "-0.02em",
 						fontVariantNumeric: "tabular-nums",
 						lineHeight: 1,
 					}}
@@ -100,10 +101,12 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 				<span
 					style={{
 						fontFamily: F1R,
-						fontSize: 13,
-						color: "rgba(255,255,255,0.55)",
+						fontSize: 18,
+						color: "rgba(255,255,255,0.45)",
 						fontVariantNumeric: "tabular-nums",
 						letterSpacing: "0.01em",
+						alignSelf: "flex-end",
+						paddingBottom: 3,
 					}}
 				>
 					/ {session.totalLaps}
@@ -115,12 +118,12 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 					<span
 						style={{
 							fontFamily: F1W,
-							fontSize: 9,
-							color: "rgba(255,255,255,0.65)",
-							letterSpacing: "0.10em",
+							fontSize: 11,
+							color: "rgba(255,255,255,0.55)",
+							letterSpacing: "0.15em",
 							flexShrink: 0,
 							alignSelf: "flex-start",
-							paddingTop: 4,
+							paddingTop: 6,
 						}}
 					>
 						{session.sessionSegment ?? "TIME"}
@@ -128,11 +131,11 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 					<span
 						style={{
 							fontFamily: F1D,
-							fontSize: 18,
-							fontWeight: 700,
+							fontSize: 32,
+							fontWeight: 900,
 							color: clockRunning ? "#FFD700" : "#fff",
 							fontVariantNumeric: "tabular-nums",
-							letterSpacing: "0.01em",
+							letterSpacing: "0.02em",
 							lineHeight: 1,
 						}}
 					>
@@ -145,10 +148,11 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 				<span
 					style={{
 						fontFamily: F1W,
-						fontSize: 8,
+						fontSize: 10,
 						color: "#FFD700",
-						letterSpacing: "0.14em",
+						letterSpacing: "0.18em",
 						marginLeft: "auto",
+						textShadow: "0 0 12px rgba(255,215,0,0.6)",
 					}}
 				>
 					FINAL

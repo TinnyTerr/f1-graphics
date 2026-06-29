@@ -1,24 +1,49 @@
+import { motion } from "framer-motion";
 import { BORDER_DIM, F1_RED, SURFACE_GRAD } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
 
 type OvertakeEvent = Extract<GraphicEvent, { kind: "overtake" }>;
 
-function DriverLine({ driver }: { driver: Driver | undefined }) {
+function DriverBlock({
+	driver,
+	label,
+}: {
+	driver: Driver | undefined;
+	label: "OVERTAKES" | "OVERTAKEN BY";
+}) {
 	if (!driver) return null;
 	return (
-		<div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-			<div
+		<div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+			<span
 				style={{
-					width: 4,
-					height: 16,
-					background: driver.teamColour,
-					flexShrink: 0,
-					borderRadius: 1,
+					fontSize: 8,
+					fontWeight: 800,
+					color: "rgba(255,255,255,0.35)",
+					letterSpacing: "0.2em",
+					textTransform: "uppercase",
 				}}
-			/>
-			<span style={{ fontWeight: 700, color: "#fff", fontSize: 13 }}>
-				P{driver.position} {driver.code}
+			>
+				{label}
 			</span>
+			<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+				<div
+					style={{
+						width: 5,
+						height: 36,
+						background: driver.teamColour,
+						flexShrink: 0,
+						borderRadius: 2,
+					}}
+				/>
+				<div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+					<span style={{ fontWeight: 900, color: "#fff", fontSize: 22, letterSpacing: "0.02em", lineHeight: 1 }}>
+						{driver.code}
+					</span>
+					<span style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", letterSpacing: "0.08em" }}>
+						P{driver.position}
+					</span>
+				</div>
+			</div>
 		</div>
 	);
 }
@@ -37,42 +62,93 @@ export function OvertakePopout({
 
 	return (
 		<>
+			{/* Header */}
 			<div
 				style={{
-					padding: "6px 12px",
-					background: F1_RED,
-					fontSize: 9,
-					fontWeight: 800,
-					color: "#fff",
-					letterSpacing: "0.22em",
-					textTransform: "uppercase",
-				}}
-			>
-				OVERTAKE
-			</div>
-			<div
-				style={{
-					padding: "9px 12px",
-					background: SURFACE_GRAD,
+					padding: "8px 14px",
+					background: `linear-gradient(135deg, ${F1_RED} 0%, rgba(160,0,20,1) 100%)`,
 					display: "flex",
-					flexDirection: "column",
-					gap: 5,
-					borderTop: `1px solid ${BORDER_DIM}`,
+					alignItems: "center",
+					gap: 10,
 				}}
 			>
-				<DriverLine driver={gainer} />
-				{overtaken && <DriverLine driver={overtaken} />}
+				<span style={{ fontSize: 14, lineHeight: 1 }}>⬆</span>
+				<span
+					style={{
+						fontSize: 11,
+						fontWeight: 900,
+						color: "#fff",
+						letterSpacing: "0.22em",
+						textTransform: "uppercase",
+					}}
+				>
+					OVERTAKE
+				</span>
 				{event.turn && (
-					<div
+					<span
 						style={{
-							fontSize: 9,
-							color: "rgba(255,255,255,0.35)",
-							marginTop: 2,
-							letterSpacing: "0.06em",
+							marginLeft: "auto",
+							fontSize: 10,
+							color: "rgba(255,255,255,0.5)",
+							letterSpacing: "0.1em",
+							textTransform: "uppercase",
 						}}
 					>
 						{event.turn}
-					</div>
+					</span>
+				)}
+			</div>
+
+			{/* Body */}
+			<div
+				style={{
+					padding: "12px 14px",
+					background: SURFACE_GRAD,
+					display: "flex",
+					alignItems: "center",
+					gap: 0,
+					borderTop: `1px solid ${BORDER_DIM}`,
+				}}
+			>
+				<DriverBlock driver={gainer} label="OVERTAKES" />
+
+				{overtaken && (
+					<>
+						{/* Arrow */}
+						<motion.div
+							initial={{ scale: 0.5, opacity: 0 }}
+							animate={{ scale: 1, opacity: 1 }}
+							transition={{ delay: 0.15, type: "spring", stiffness: 300, damping: 18 }}
+							style={{
+								flex: 1,
+								display: "flex",
+								alignItems: "center",
+								justifyContent: "center",
+								padding: "0 8px",
+							}}
+						>
+							<div
+								style={{
+									display: "flex",
+									alignItems: "center",
+									gap: 2,
+								}}
+							>
+								<div style={{ width: 24, height: 2, background: F1_RED, borderRadius: 1 }} />
+								<div
+									style={{
+										width: 0,
+										height: 0,
+										borderTop: "6px solid transparent",
+										borderBottom: "6px solid transparent",
+										borderLeft: `10px solid ${F1_RED}`,
+									}}
+								/>
+							</div>
+						</motion.div>
+
+						<DriverBlock driver={overtaken} label="OVERTAKEN BY" />
+					</>
 				)}
 			</div>
 		</>

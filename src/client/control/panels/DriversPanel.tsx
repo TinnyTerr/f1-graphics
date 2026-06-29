@@ -295,19 +295,6 @@ function DriverRowEditor({
 									})
 								}
 							/>
-							<button
-								type="button"
-								style={btn(
-									driver.tyreIsNew,
-									"#252525",
-									"#00C853",
-								)}
-								onClick={() =>
-									onChange({ tyreIsNew: !driver.tyreIsNew })
-								}
-							>
-								{driver.tyreIsNew ? "NEW" : "USED"}
-							</button>
 						</div>
 					</div>
 					<div>

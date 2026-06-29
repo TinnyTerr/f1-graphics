@@ -8,11 +8,16 @@ import type {
 } from "../../client/shared/types";
 import { log } from "../logger";
 import {
-	F1PacketId,
 	F1_PACKET_FORMAT_2024,
 	F1_PACKET_FORMAT_2025,
 	F1_TRACKS,
 	F1_VISUAL_TYRES,
+	type F1CarStatus,
+	type F1CarTelemetry,
+	type F1LapData,
+	F1PacketId,
+	type F1Participant,
+	type F1SessionData,
 	isRaceSession,
 	parseCarStatusPacket,
 	parseCarTelemetryPacket,
@@ -24,11 +29,6 @@ import {
 	sessionSegment,
 	sessionTypeName,
 	teamInfo,
-	type F1CarStatus,
-	type F1CarTelemetry,
-	type F1LapData,
-	type F1Participant,
-	type F1SessionData,
 } from "./f1-udp-spec";
 import { driverCode, formatGap, formatLapTime } from "./lmu-transform";
 import { UdpConnector } from "./UdpConnector";
@@ -94,8 +94,11 @@ export class F1UdpConnector extends UdpConnector {
 	// Session-wide bests for purple sectors / fastest lap
 	private overallBestLapMs: number | null = null;
 	private overallBestLapCarIdx = -1;
-	private overallBestSectorsMs: [number | null, number | null, number | null] =
-		[null, null, null];
+	private overallBestSectorsMs: [
+		number | null,
+		number | null,
+		number | null,
+	] = [null, null, null];
 
 	// Flag state driven by event packets
 	private redFlag = false;
@@ -105,7 +108,10 @@ export class F1UdpConnector extends UdpConnector {
 	private lastFlushAt = 0;
 	private badFormatLogged = false;
 
-	protected override handlePacket(msg: Buffer, _rinfo: dgram.RemoteInfo): void {
+	protected override handlePacket(
+		msg: Buffer,
+		_rinfo: dgram.RemoteInfo,
+	): void {
 		const view = new DataView(msg.buffer, msg.byteOffset, msg.byteLength);
 		const header = parseHeader(view);
 		if (!header) return;
@@ -298,7 +304,9 @@ export class F1UdpConnector extends UdpConnector {
 			? Math.max(
 					0,
 					...this.lapData
-						.filter((l) => VISIBLE_RESULT_STATUSES.has(l.resultStatus))
+						.filter((l) =>
+							VISIBLE_RESULT_STATUSES.has(l.resultStatus),
+						)
 						.map((l) => l.currentLapNum),
 				)
 			: null;
@@ -309,7 +317,9 @@ export class F1UdpConnector extends UdpConnector {
 				type: race ? "laps" : "timed",
 				lap: leaderLap,
 				totalLaps: race ? s.totalLaps : null,
-				timeRemaining: race ? null : clockFromSeconds(s.sessionTimeLeft),
+				timeRemaining: race
+					? null
+					: clockFromSeconds(s.sessionTimeLeft),
 				circuitKey: F1_TRACKS[s.trackId] ?? "",
 				sessionSegment: sessionSegment(s.sessionType),
 				isFinalLap:
@@ -345,11 +355,8 @@ export class F1UdpConnector extends UdpConnector {
 		if (s.safetyCarStatus === 2)
 			return this.safetyCarEnding ? "vsc_ending" : "vsc";
 		const zoneYellows = s.marshalZoneFlags.filter((f) => f === 3).length;
-		if (zoneYellows >= 2) return "double_yellow";
-		if (
-			zoneYellows === 1 ||
-			this.carStatus.some((c) => c.fiaFlags === 3)
-		)
+		if (zoneYellows >= 2) return "fcy";
+		if (zoneYellows === 1 || this.carStatus.some((c) => c.fiaFlags === 3))
 			return "yellow";
 		return "green";
 	}
@@ -424,7 +431,9 @@ export class F1UdpConnector extends UdpConnector {
 				penalties.push({ type: "S&G", active: true });
 
 			const nameParts = p.name.split(/\s+/).filter(Boolean);
-			const lastName = titleCase(nameParts[nameParts.length - 1] ?? p.name);
+			const lastName = titleCase(
+				nameParts[nameParts.length - 1] ?? p.name,
+			);
 			const firstName = nameParts.slice(0, -1).map(titleCase).join(" ");
 
 			return {
@@ -443,7 +452,9 @@ export class F1UdpConnector extends UdpConnector {
 				interval,
 				lastLap: formatLapTime(lap.lastLapTimeMs / 1000),
 				fastestLap:
-					t.bestLapMs !== null ? formatLapTime(t.bestLapMs / 1000) : null,
+					t.bestLapMs !== null
+						? formatLapTime(t.bestLapMs / 1000)
+						: null,
 				isFastestLap: idx === this.overallBestLapCarIdx,
 				sectors: this.buildSectors(lap, t),
 				drs: tel?.drsOpen
@@ -474,7 +485,10 @@ export class F1UdpConnector extends UdpConnector {
 		return values.map((v, s) => {
 			if (v === null) return { time: null, status: "grey" as const };
 			let status: SectorTime["status"] = "white";
-			if (this.overallBestSectorsMs[s] !== null && v <= this.overallBestSectorsMs[s]!)
+			if (
+				this.overallBestSectorsMs[s] !== null &&
+				v <= this.overallBestSectorsMs[s]!
+			)
 				status = "purple";
 			else if (t.bestSectorsMs[s] !== null && v <= t.bestSectorsMs[s]!)
 				status = "green";
