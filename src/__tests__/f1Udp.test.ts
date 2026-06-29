@@ -314,7 +314,7 @@ describe("F1UdpConnector", () => {
 		feed(makeSessionPacket({ sessionType: 15, yellowZones: [1, 4] }));
 		feed(makeLapDataPacket([{ position: 1 }]));
 		const patch = patches.at(-1)!;
-		expect(patch.trackStatus).toBe("double_yellow");
+		expect(patch.trackStatus).toBe("fcy");
 		expect(patch.miniSectorFlags?.[1]).toBe("yellow");
 		expect(patch.miniSectorFlags?.[0]).toBe("green");
 	});

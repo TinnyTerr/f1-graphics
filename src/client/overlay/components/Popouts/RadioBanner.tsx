@@ -18,81 +18,104 @@ export function RadioBanner({
 
 	return (
 		<>
+			{/* Header */}
 			<div
 				style={{
-					padding: "6px 12px",
-					background: SURFACE_GRAD,
-					borderBottom: `1px solid rgba(255,136,0,0.20)`,
+					padding: "8px 14px",
+					background: `linear-gradient(135deg, rgba(50,30,0,1) 0%, rgba(30,18,0,1) 100%)`,
+					borderBottom: `1px solid rgba(255,136,0,0.25)`,
 					display: "flex",
 					alignItems: "center",
-					gap: 10,
+					gap: 12,
 				}}
 			>
-				{driver && (
-					<>
-						<div
-							style={{
-								width: 4,
-								height: 16,
-								background: driver.teamColour,
-								flexShrink: 0,
-								borderRadius: 1,
-							}}
-						/>
-						<span
-							style={{
-								fontWeight: 700,
-								color: "#fff",
-								fontSize: 12,
-							}}
-						>
-							{driver.code}
-						</span>
-					</>
-				)}
-				<span
-					style={{
-						fontWeight: 800,
-						color: RADIO_ORANGE,
-						fontSize: 9,
-						letterSpacing: "0.22em",
-						textTransform: "uppercase",
-						flex: 1,
-						textAlign: "center",
-					}}
-				>
-					TEAM RADIO
-				</span>
+				{/* Animated audio bars */}
 				<motion.div
 					style={{ display: "flex", alignItems: "center", gap: 2 }}
-					animate={{ opacity: [1, 0.3, 1] }}
-					transition={{ duration: 0.6, repeat: Infinity }}
+					animate={{ opacity: [1, 0.4, 1] }}
+					transition={{ duration: 0.7, repeat: Infinity }}
 				>
-					{([3, 5, 3, 6, 4] as const).map((h) => (
+					{([4, 7, 5, 9, 6, 4] as const).map((h) => (
 						<div
 							key={`bar-${i++}-${h}`}
 							style={{
-								width: 2,
+								width: 3,
 								height: h,
 								background: RADIO_ORANGE,
-								borderRadius: 1,
+								borderRadius: 2,
 							}}
 						/>
 					))}
 				</motion.div>
+
+				<span
+					style={{
+						fontSize: 11,
+						fontWeight: 900,
+						color: RADIO_ORANGE,
+						letterSpacing: "0.22em",
+						textTransform: "uppercase",
+					}}
+				>
+					TEAM RADIO
+				</span>
+
+				{driver && (
+					<div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+						<div
+							style={{
+								width: 4,
+								height: 20,
+								background: driver.teamColour,
+								flexShrink: 0,
+								borderRadius: 2,
+							}}
+						/>
+						<span
+							style={{
+								fontWeight: 900,
+								color: "#fff",
+								fontSize: 18,
+								letterSpacing: "0.04em",
+							}}
+						>
+							{driver.code}
+						</span>
+					</div>
+				)}
 			</div>
+
 			{event.text && (
 				<div
 					style={{
-						padding: "7px 12px",
+						padding: "10px 14px",
 						background: SURFACE_GRAD,
-						fontSize: 11,
-						color: "rgba(255,255,255,0.65)",
+						fontSize: 14,
+						color: "rgba(255,255,255,0.75)",
 						letterSpacing: "0.02em",
+						lineHeight: 1.4,
 						borderTop: `1px solid ${BORDER_DIM}`,
 					}}
 				>
+					<span
+						style={{
+							color: RADIO_ORANGE,
+							fontWeight: 700,
+							marginRight: 6,
+						}}
+					>
+						"
+					</span>
 					{event.text}
+					<span
+						style={{
+							color: RADIO_ORANGE,
+							fontWeight: 700,
+							marginLeft: 4,
+						}}
+					>
+						"
+					</span>
 				</div>
 			)}
 		</>

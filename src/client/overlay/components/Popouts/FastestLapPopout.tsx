@@ -1,4 +1,4 @@
-import { BORDER_DIM, PURPLE, SURFACE_GRAD } from "../../../shared/colours";
+import { BORDER_DIM, FASTEST_GRAD, PURPLE, SURFACE_GRAD } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
 
 type FLEvent = Extract<GraphicEvent, { kind: "fastest_lap" }>;
@@ -13,81 +13,102 @@ export function FastestLapPopout({
 	const driver = drivers.find((d) => d.code === event.driver);
 	return (
 		<>
+			{/* Header */}
 			<div
 				style={{
-					padding: "6px 12px",
-					background: PURPLE,
-					fontSize: 9,
-					fontWeight: 800,
-					color: "#fff",
-					letterSpacing: "0.22em",
-					textTransform: "uppercase",
+					padding: "8px 14px",
+					background: `linear-gradient(135deg, ${PURPLE} 0%, rgba(80,0,120,1) 100%)`,
+					display: "flex",
+					alignItems: "center",
+					gap: 10,
 				}}
 			>
-				FASTEST LAP
+				<span style={{ fontSize: 14, lineHeight: 1 }}>⚡</span>
+				<span
+					style={{
+						fontSize: 11,
+						fontWeight: 900,
+						color: "#fff",
+						letterSpacing: "0.22em",
+						textTransform: "uppercase",
+					}}
+				>
+					FASTEST LAP
+				</span>
 			</div>
+
+			{/* Body */}
 			<div
 				style={{
-					padding: "9px 12px",
-					background: SURFACE_GRAD,
+					padding: "12px 14px",
+					background: FASTEST_GRAD,
 					display: "flex",
 					flexDirection: "column",
-					gap: 5,
-					borderTop: `1px solid ${BORDER_DIM}`,
+					gap: 8,
+					borderTop: `1px solid rgba(191,0,255,0.3)`,
 				}}
 			>
 				{driver && (
-					<div
-						style={{
-							display: "flex",
-							alignItems: "center",
-							gap: 7,
-						}}
-					>
+					<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
 						<div
 							style={{
-								width: 4,
-								height: 16,
+								width: 5,
+								height: 36,
 								background: driver.teamColour,
 								flexShrink: 0,
-								borderRadius: 1,
+								borderRadius: 2,
 							}}
 						/>
-						<span
-							style={{
-								fontWeight: 700,
-								color: "#fff",
-								fontSize: 13,
-							}}
-						>
-							P{driver.position} {driver.code}
-						</span>
+						<div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+							<span style={{ fontWeight: 900, color: "#fff", fontSize: 22, letterSpacing: "0.02em", lineHeight: 1 }}>
+								{driver.code}
+							</span>
+							<span style={{ fontSize: 10, color: "rgba(255,255,255,0.45)", letterSpacing: "0.1em", textTransform: "uppercase" }}>
+								P{driver.position} · {driver.teamName}
+							</span>
+						</div>
 					</div>
 				)}
+
+				{/* Time row */}
 				<div
-					style={{ display: "flex", alignItems: "baseline", gap: 8 }}
+					style={{
+						display: "flex",
+						alignItems: "baseline",
+						gap: 12,
+						borderTop: `1px solid rgba(191,0,255,0.2)`,
+						paddingTop: 8,
+					}}
 				>
 					<span
 						style={{
-							fontWeight: 800,
+							fontWeight: 900,
 							color: PURPLE,
-							fontSize: 20,
+							fontSize: 34,
 							fontVariantNumeric: "tabular-nums",
 							letterSpacing: "0.02em",
+							lineHeight: 1,
+							textShadow: `0 0 20px rgba(191,0,255,0.5)`,
 						}}
 					>
 						{event.time}
 					</span>
 					{event.prev && (
-						<span
-							style={{
-								fontSize: 10,
-								color: "rgba(255,255,255,0.3)",
-								letterSpacing: "0.04em",
-							}}
-						>
-							prev {event.prev}
-						</span>
+						<div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+							<span style={{ fontSize: 9, color: "rgba(255,255,255,0.3)", letterSpacing: "0.1em", textTransform: "uppercase" }}>
+								PREV
+							</span>
+							<span
+								style={{
+									fontSize: 14,
+									color: "rgba(255,255,255,0.4)",
+									fontVariantNumeric: "tabular-nums",
+									letterSpacing: "0.02em",
+								}}
+							>
+								{event.prev}
+							</span>
+						</div>
 					)}
 				</div>
 			</div>

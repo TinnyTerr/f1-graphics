@@ -1,6 +1,7 @@
 // Shared types used by both overlay and control panel
 
 // Connector status payloads — pure type files, safe in the browser bundle
+import type { AcStatus } from "../../server/external/ac-types";
 import type { LmuStatus } from "../../server/external/lmu-types";
 import type { OpenF1Status } from "../../server/external/openf1-types";
 import type { UdpStatus } from "../../server/external/udp-types";
@@ -107,7 +108,7 @@ export interface PitEntry {
 export type TrackStatus =
 	| "green"
 	| "yellow"
-	| "double_yellow"
+	| "fcy"
 	| "vsc"
 	| "vsc_ending"
 	| "safety_car"
@@ -134,7 +135,11 @@ export interface ChampionshipEntry {
 }
 
 export interface GraphicsFlags {
+	series: Series;
 	timingTowerMode: TowerMode;
+	// Manual override for the session-type label in the tower header
+	// (e.g. "HYPERPOLE"). null/undefined = auto-derive from the session name.
+	sessionLabel?: string | null;
 	lowerThird: LowerThirdConfig | null;
 	popoutsEnabled: boolean;
 	trackMap: boolean;
@@ -176,7 +181,7 @@ export type TowerMode =
 	| "hidden";
 
 export interface LowerThirdConfig {
-	type: "solo" | "battle" | "podium" | "sector" | "battle_full";
+	type: "simple" | "battle" | "sector" | "lap" | "history" | "podium";
 	drivers: string[];
 }
 
@@ -202,6 +207,7 @@ export interface ExternalStatusData {
 	lmu: LmuStatus;
 	openf1: OpenF1Status;
 	udp: UdpStatus[];
+	ac: AcStatus;
 }
 
 // Typed wire protocol
@@ -266,7 +272,7 @@ export const SERIES_LABEL: Record<Series, string> = {
 export const TRACK_STATUS_ACCENT: Record<TrackStatus, string> = {
 	green: "#00cd00",
 	yellow: "#ffd700",
-	double_yellow: "#ffd700",
+	fcy: "#ffd700",
 	vsc: "#ffd700",
 	vsc_ending: "#ffd700",
 	safety_car: "#ffd700",
@@ -278,7 +284,7 @@ export const TRACK_STATUS_ACCENT: Record<TrackStatus, string> = {
 export const TRACK_STATUS_LABEL: Record<TrackStatus, string> = {
 	green: "GREEN FLAG",
 	yellow: "YELLOW FLAG",
-	double_yellow: "FULL COURSE YELLOW",
+	fcy: "FULL COURSE YELLOW",
 	vsc: "VSC",
 	vsc_ending: "VSC ENDING",
 	safety_car: "SAFETY CAR",

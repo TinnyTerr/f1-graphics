@@ -11,7 +11,8 @@ function parseDurationToMs(s: string): number | null {
 	if (parts.length === 2) {
 		const m = parseInt(parts[0] ?? "", 10);
 		const sec = parseInt(parts[1] ?? "", 10);
-		if (!Number.isNaN(m) && !Number.isNaN(sec)) return (m * 60 + sec) * 1000;
+		if (!Number.isNaN(m) && !Number.isNaN(sec))
+			return (m * 60 + sec) * 1000;
 	}
 	if (parts.length === 1) {
 		const n = parseInt(parts[0] ?? "", 10);
@@ -94,7 +95,7 @@ function Panel({
 const FLAG_BUTTONS: { label: string; status: TrackStatus; bg: string }[] = [
 	{ label: "GREEN", status: "green", bg: "#00A651" },
 	{ label: "YELLOW", status: "yellow", bg: "#FFD700" },
-	{ label: "FCY", status: "double_yellow", bg: "#FFD700" },
+	{ label: "FCY", status: "fcy", bg: "#FFD700" },
 	{ label: "RED", status: "red", bg: "#CC0000" },
 	{ label: "SC", status: "safety_car", bg: "#FF8800" },
 	{ label: "END SC", status: "safety_car_ending", bg: "#FF8800" },
@@ -135,8 +136,7 @@ export function SessionPanel({
 	const clockRunning = session.clockStartedAt !== null;
 
 	function startClock() {
-		const ms =
-			parseDurationToMs(clockInput) ?? session.clockTotalMs ?? 0;
+		const ms = parseDurationToMs(clockInput) ?? session.clockTotalMs ?? 0;
 		send({
 			session: { clockStartedAt: Date.now(), clockTotalMs: ms },
 		});
@@ -144,7 +144,8 @@ export function SessionPanel({
 
 	function stopClock() {
 		if (session.clockStartedAt !== null && session.clockTotalMs !== null) {
-			const remaining = session.clockTotalMs - (Date.now() - session.clockStartedAt);
+			const remaining =
+				session.clockTotalMs - (Date.now() - session.clockStartedAt);
 			send({
 				session: {
 					clockStartedAt: null,
@@ -159,7 +160,14 @@ export function SessionPanel({
 
 	function adjustClock(deltaMs: number) {
 		if (clockRunning && session.clockStartedAt !== null) {
-			send({ session: { clockTotalMs: Math.max(0, (session.clockTotalMs ?? 0) + deltaMs) } });
+			send({
+				session: {
+					clockTotalMs: Math.max(
+						0,
+						(session.clockTotalMs ?? 0) + deltaMs,
+					),
+				},
+			});
 		} else {
 			const current = session.clockTotalMs ?? 0;
 			const next = Math.max(0, current + deltaMs);
@@ -246,30 +254,28 @@ export function SessionPanel({
 							>
 								Segment
 							</span>
-							{(["Q1", "Q2", "Q3", null] as const).map(
-								(seg) => (
-									<button
-										type="button"
-										key={String(seg)}
-										style={{
-											...btnBase(
-												session.sessionSegment === seg,
-											),
-											fontSize: 10,
-											padding: "4px 10px",
-										}}
-										onClick={() =>
-											send({
-												session: {
-													sessionSegment: seg,
-												},
-											})
-										}
-									>
-										{seg ?? "NONE"}
-									</button>
-								),
-							)}
+							{(["Q1", "Q2", "Q3", null] as const).map((seg) => (
+								<button
+									type="button"
+									key={String(seg)}
+									style={{
+										...btnBase(
+											session.sessionSegment === seg,
+										),
+										fontSize: 10,
+										padding: "4px 10px",
+									}}
+									onClick={() =>
+										send({
+											session: {
+												sessionSegment: seg,
+											},
+										})
+									}
+								>
+									{seg ?? "NONE"}
+								</button>
+							))}
 						</div>
 
 						{isTimed ? (
@@ -306,7 +312,8 @@ export function SessionPanel({
 														),
 													)
 												: clockInput ||
-													(session.clockTotalMs !== null
+													(session.clockTotalMs !==
+													null
 														? formatMsToDisplay(
 																session.clockTotalMs,
 															)
@@ -342,7 +349,9 @@ export function SessionPanel({
 											fontSize: 11,
 										}}
 										onClick={
-											clockRunning ? stopClock : startClock
+											clockRunning
+												? stopClock
+												: startClock
 										}
 									>
 										{clockRunning ? "STOP" : "START"}
@@ -395,7 +404,10 @@ export function SessionPanel({
 									{(
 										[
 											{ value: "position", label: "POS" },
-											{ value: "laptime", label: "LAPTIME" },
+											{
+												value: "laptime",
+												label: "LAPTIME",
+											},
 											{ value: "gap", label: "GAP" },
 										] as const
 									).map(({ value, label }) => (
@@ -405,7 +417,8 @@ export function SessionPanel({
 											style={{
 												...btnBase(
 													state.graphics
-														.timedSortMode === value,
+														.timedSortMode ===
+														value,
 												),
 												fontSize: 10,
 												padding: "4px 9px",
@@ -485,7 +498,8 @@ export function SessionPanel({
 											send({
 												session: {
 													lap: Math.min(
-														session.totalLaps ?? 999,
+														session.totalLaps ??
+															999,
 														(session.lap ?? 0) + 1,
 													),
 												},
@@ -561,7 +575,7 @@ export function SessionPanel({
 									color:
 										state.trackStatus === status
 											? status === "yellow" ||
-												status === "double_yellow" ||
+												status === "fcy" ||
 												status === "vsc" ||
 												status === "vsc_ending" ||
 												status.includes("safety")

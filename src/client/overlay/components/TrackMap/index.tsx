@@ -8,7 +8,7 @@ import type { Driver } from "../../../shared/types";
 const FLAG_COLOR: Record<string, string> = {
 	green: "#ffffff",
 	yellow: "#ffd700",
-	double_yellow: "#ffd700",
+	fcy: "#ffd700",
 	vsc: "#ffd700",
 	vsc_ending: "#ffd700",
 	safety_car: "#ffd700",
@@ -58,7 +58,10 @@ function parseTrackSvg(svgContent: string): ParsedTrack | null {
 		);
 
 		// Measure length via a temporary hidden DOM insertion
-		const tmpSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+		const tmpSvg = document.createElementNS(
+			"http://www.w3.org/2000/svg",
+			"svg",
+		);
 		const tmpPath = document.createElementNS(
 			"http://www.w3.org/2000/svg",
 			"path",
@@ -72,7 +75,14 @@ function parseTrackSvg(svgContent: string): ParsedTrack | null {
 		document.body.removeChild(tmpSvg);
 		if (!totalLength) return null;
 
-		return { pathD: d, viewBox, nativeWidth: nw, nativeHeight: nh, strokeWidth, totalLength };
+		return {
+			pathD: d,
+			viewBox,
+			nativeWidth: nw,
+			nativeHeight: nh,
+			strokeWidth,
+			totalLength,
+		};
 	} catch {
 		return null;
 	}
@@ -148,7 +158,11 @@ export function TrackMap({
 	const sectorProps = useMemo(
 		() =>
 			parsed
-				? buildSectorProps(miniSectorFlags, parsed.totalLength, sectorOffset)
+				? buildSectorProps(
+						miniSectorFlags,
+						parsed.totalLength,
+						sectorOffset,
+					)
 				: [],
 		[parsed, miniSectorFlags, sectorOffset],
 	);
@@ -178,7 +192,8 @@ export function TrackMap({
 	if (!parsed) return null;
 
 	// Scale displayed size while keeping the path's native aspect ratio
-	const scale = displaySize / Math.max(parsed.nativeWidth, parsed.nativeHeight);
+	const scale =
+		displaySize / Math.max(parsed.nativeWidth, parsed.nativeHeight);
 	const dispW = parsed.nativeWidth * scale;
 	const dispH = parsed.nativeHeight * scale;
 
@@ -263,7 +278,8 @@ export function TrackMap({
 									fill: "#fff",
 									fontSize: labelSize,
 									fontWeight: 800,
-									fontFamily: "Titillium Web, Arial, sans-serif",
+									fontFamily:
+										"Titillium Web, Arial, sans-serif",
 									letterSpacing: "0.04em",
 									paintOrder: "stroke",
 									stroke: "rgba(0,0,0,0.75)",

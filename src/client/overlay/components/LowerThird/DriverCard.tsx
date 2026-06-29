@@ -7,77 +7,71 @@ import {
 	SURFACE_GRAD,
 } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
-import { TYRE_COLOUR, TYRE_LABEL } from "../../../shared/colours";
+import { PanelTexture } from "../PanelTexture";
 
-export function DriverCard({
-	driver,
-	mirrored = false,
-	rounded = true,
-}: {
-	driver: Driver;
-	mirrored?: boolean;
-	rounded?: boolean;
-}) {
+export function DriverCard({ driver }: { driver: Driver }) {
 	const showFastest = driver.isFastestLap;
 	const teamCol = driver.teamColour;
 
-	const posBlock = (
+	return (
 		<div
 			style={{
-				width: 64,
-				flexShrink: 0,
-				background: teamCol,
+				width: 300,
+				height: 96,
 				display: "flex",
-				flexDirection: "column",
-				alignItems: "center",
-				justifyContent: "center",
-				gap: 0,
-				position: "relative",
+				overflow: "hidden",
+				borderRadius: RADIUS_OUTER,
+				fontFamily: FONT_BROADCAST,
+				boxShadow: SHADOW_PANEL,
 			}}
 		>
-			<span
-				style={{
-					fontSize: 36,
-					fontWeight: 900,
-					color: "#fff",
-					lineHeight: 1,
-					letterSpacing: "-0.03em",
-					textShadow: "0 2px 8px rgba(0,0,0,0.35)",
-				}}
-			>
-				{driver.position}
-			</span>
-		</div>
-	);
-
-	const nameBlock = (
-		<div
-			style={{
-				flex: 1,
-				background: showFastest ? FASTEST_GRAD : SURFACE_GRAD,
-				padding: "0 16px",
-				display: "flex",
-				flexDirection: "column",
-				justifyContent: "center",
-				alignItems: mirrored ? "flex-end" : "flex-start",
-				gap: 3,
-				minWidth: 0,
-				borderTop: `2px solid ${showFastest ? PURPLE : teamCol}`,
-			}}
-		>
+			{/* Position block */}
 			<div
 				style={{
+					width: 72,
+					flexShrink: 0,
+					background: teamCol,
 					display: "flex",
-					flexDirection: "column",
-					alignItems: mirrored ? "flex-end" : "flex-start",
-					gap: 1,
+					alignItems: "center",
+					justifyContent: "center",
 				}}
 			>
 				<span
 					style={{
+						fontSize: 44,
+						fontWeight: 900,
+						color: "#fff",
+						lineHeight: 1,
+						letterSpacing: "-0.03em",
+						textShadow: "0 2px 10px rgba(0,0,0,0.4)",
+					}}
+				>
+					{driver.position}
+				</span>
+			</div>
+
+			{/* Name + team block */}
+			<div
+				style={{
+					flex: 1,
+					background: showFastest ? FASTEST_GRAD : SURFACE_GRAD,
+					padding: "0 14px",
+					display: "flex",
+					flexDirection: "column",
+					justifyContent: "center",
+					gap: 2,
+					minWidth: 0,
+					borderTop: `3px solid ${showFastest ? PURPLE : teamCol}`,
+					position: "relative",
+					isolation: "isolate",
+				}}
+			>
+				{!showFastest && <PanelTexture />}
+				<span
+					style={{
 						fontSize: 10,
 						fontWeight: 600,
-						color: showFastest ? PURPLE : "rgba(255,255,255,0.5)",
+						color: showFastest ? PURPLE : "rgba(255,255,255,0.45)",
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -87,7 +81,7 @@ export function DriverCard({
 				</span>
 				<span
 					style={{
-						fontSize: 26,
+						fontSize: 28,
 						fontWeight: 900,
 						color: "#fff",
 						lineHeight: 1,
@@ -100,65 +94,20 @@ export function DriverCard({
 				>
 					{driver.lastName.toUpperCase()}
 				</span>
-			</div>
-			<div
-				style={{
-					display: "flex",
-					alignItems: "center",
-					gap: 8,
-					flexDirection: mirrored ? "row-reverse" : "row",
-				}}
-			>
 				<span
 					style={{
-						fontSize: 9,
+						fontSize: 10,
 						fontWeight: 700,
-						color: showFastest ? PURPLE : "rgba(255,255,255,0.4)",
-						letterSpacing: "0.12em",
+						color: showFastest ? PURPLE : "rgba(255,255,255,0.38)",
+						letterSpacing: "0.14em",
 						textTransform: "uppercase",
+						lineHeight: 1,
+						marginTop: 2,
 					}}
 				>
 					{driver.teamName.toUpperCase()}
 				</span>
-				{driver.tyre && (
-					<span
-						style={{
-							fontSize: 9,
-							fontWeight: 800,
-							color: TYRE_COLOUR[driver.tyre],
-							letterSpacing: "0.06em",
-						}}
-					>
-						{TYRE_LABEL[driver.tyre]}
-					</span>
-				)}
 			</div>
-		</div>
-	);
-
-	return (
-		<div
-			style={{
-				width: 320,
-				height: 80,
-				display: "flex",
-				overflow: "hidden",
-				borderRadius: rounded ? RADIUS_OUTER : 0,
-				fontFamily: FONT_BROADCAST,
-				boxShadow: rounded ? SHADOW_PANEL : "none",
-			}}
-		>
-			{mirrored ? (
-				<>
-					{nameBlock}
-					{posBlock}
-				</>
-			) : (
-				<>
-					{posBlock}
-					{nameBlock}
-				</>
-			)}
 		</div>
 	);
 }

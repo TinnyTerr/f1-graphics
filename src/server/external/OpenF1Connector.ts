@@ -1,7 +1,21 @@
 // REST polling only — MQTT live streaming is handled browser-side in OpenF1Panel.tsx
-import type { AppState, DeepPartial, TrackStatus } from "../../client/shared/types";
+import type {
+	AppState,
+	DeepPartial,
+	TrackStatus,
+} from "../../client/shared/types";
 import { log } from "../logger";
 import type { StateManager } from "../state/StateManager";
+import {
+	bestLapPerDriver,
+	buildDrivers,
+	flagToTrackStatus,
+	lastLapPerDriver,
+	latestPerDriver,
+	latestStintPerDriver,
+	openf1SessionToInfo,
+	rcMessageFromOpenF1,
+} from "./openf1-transform";
 import type {
 	OpenF1Config,
 	OpenF1Driver,
@@ -13,16 +27,6 @@ import type {
 	OpenF1Status,
 	OpenF1Stint,
 } from "./openf1-types";
-import {
-	bestLapPerDriver,
-	buildDrivers,
-	flagToTrackStatus,
-	lastLapPerDriver,
-	latestPerDriver,
-	latestStintPerDriver,
-	openf1SessionToInfo,
-	rcMessageFromOpenF1,
-} from "./openf1-transform";
 
 const DEFAULT_API_BASE = "https://api.openf1.org/v1";
 const DEFAULT_TOKEN_URL = "https://api.openf1.org/token";
@@ -61,7 +65,10 @@ export class OpenF1Connector {
 	get status(): OpenF1Status {
 		return {
 			polling: this._polling,
-			config: { ...this.config, password: this.config.password ? "••••••" : "" },
+			config: {
+				...this.config,
+				password: this.config.password ? "••••••" : "",
+			},
 			sessionKey: this.sessionKey,
 			sessionName: this.sessionInfo?.session_name ?? null,
 			trackName: this.sessionInfo
@@ -75,27 +82,41 @@ export class OpenF1Connector {
 	}
 
 	/** Fetch an OAuth2 token and return it, for use by external callers (e.g. browser token proxy). */
-	async fetchToken(): Promise<{ access_token: string; expires_in: number } | null> {
+	async fetchToken(): Promise<{
+		access_token: string;
+		expires_in: number;
+	} | null> {
 		try {
 			const params = new URLSearchParams();
 			params.append("username", this.config.email);
 			params.append("password", this.config.password);
 			const res = await fetch(this.config.tokenUrl, {
 				method: "POST",
-				headers: { "Content-Type": "application/x-www-form-urlencoded" },
+				headers: {
+					"Content-Type": "application/x-www-form-urlencoded",
+				},
 				body: params,
 			});
 			if (!res.ok) {
 				this.error = `Token fetch failed: HTTP ${res.status}`;
-				log.warn("OpenF1Connector: token fetch failed", { status: res.status });
+				log.warn("OpenF1Connector: token fetch failed", {
+					status: res.status,
+				});
 				return null;
 			}
-			const data = (await res.json()) as { access_token: string; expires_in: number };
-			log.info("OpenF1Connector: token obtained", { expiresIn: data.expires_in });
+			const data = (await res.json()) as {
+				access_token: string;
+				expires_in: number;
+			};
+			log.info("OpenF1Connector: token obtained", {
+				expiresIn: data.expires_in,
+			});
 			return data;
 		} catch (err) {
 			this.error = `Token fetch error: ${String(err)}`;
-			log.warn("OpenF1Connector: token fetch error", { err: String(err) });
+			log.warn("OpenF1Connector: token fetch error", {
+				err: String(err),
+			});
 			return null;
 		}
 	}
@@ -149,7 +170,9 @@ export class OpenF1Connector {
 
 		this._poll().catch((err) => {
 			this.error = String(err);
-			log.warn("OpenF1Connector: initial poll failed", { err: String(err) });
+			log.warn("OpenF1Connector: initial poll failed", {
+				err: String(err),
+			});
 		});
 		this.pollTimer = setInterval(() => {
 			this._poll().catch((err) => {
@@ -162,7 +185,8 @@ export class OpenF1Connector {
 	private async _get<T>(path: string): Promise<T> {
 		const url = `${this.config.apiBase}${path}`;
 		const headers: Record<string, string> = {};
-		if (this.accessToken) headers.Authorization = `Bearer ${this.accessToken}`;
+		if (this.accessToken)
+			headers.Authorization = `Bearer ${this.accessToken}`;
 		const res = await fetch(url, { headers });
 		if (!res.ok) throw new Error(`OpenF1 ${path} → HTTP ${res.status}`);
 		return res.json() as Promise<T>;
@@ -252,7 +276,8 @@ export class OpenF1Connector {
 			const latestSc = scMsgs[scMsgs.length - 1];
 			const scMsg = latestSc?.message?.toUpperCase() ?? "";
 			if (scMsg.includes("DEPLOYED")) trackStatus = "safety_car";
-			else if (scMsg.includes("IN THIS LAP")) trackStatus = "safety_car_ending";
+			else if (scMsg.includes("IN THIS LAP"))
+				trackStatus = "safety_car_ending";
 			else if (scMsg.includes("VIRTUAL SAFETY CAR")) trackStatus = "vsc";
 		}
 
@@ -286,7 +311,8 @@ export class OpenF1Connector {
 	}
 
 	private _scheduleTokenRefresh(expiresIn: number): void {
-		if (this.tokenRefreshTimer !== null) clearTimeout(this.tokenRefreshTimer);
+		if (this.tokenRefreshTimer !== null)
+			clearTimeout(this.tokenRefreshTimer);
 		const refreshInMs = Math.max(60_000, (expiresIn - 120) * 1000);
 		this.tokenRefreshTimer = setTimeout(async () => {
 			log.info("OpenF1Connector: refreshing token");

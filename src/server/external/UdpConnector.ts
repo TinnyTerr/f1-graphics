@@ -1,5 +1,5 @@
 import dgram from "node:dgram";
-import type { DeepPartial, AppState } from "../../client/shared/types";
+import type { AppState, DeepPartial } from "../../client/shared/types";
 import { log } from "../logger";
 import type { StateManager } from "../state/StateManager";
 import type { UdpConfig, UdpGameInfo, UdpStatus } from "./udp-types";
@@ -71,7 +71,9 @@ export class UdpConnector {
 			try {
 				this.handlePacket(msg, rinfo);
 			} catch (err) {
-				log.warn("UdpConnector: handlePacket threw", { err: String(err) });
+				log.warn("UdpConnector: handlePacket threw", {
+					err: String(err),
+				});
 			}
 		});
 
@@ -128,9 +130,12 @@ export class UdpConnector {
 	 * Reference: https://answers.ea.com/t5/General-Discussion/F1-24-UDP-Specification/m-p/13745511
 	 */
 	protected handlePacket(msg: Buffer, rinfo: dgram.RemoteInfo): void {
-		log.silly("UdpConnector: packet received — override handlePacket() to process", {
-			bytes: msg.length,
-			from: `${rinfo.address}:${rinfo.port}`,
-		});
+		log.silly(
+			"UdpConnector: packet received — override handlePacket() to process",
+			{
+				bytes: msg.length,
+				from: `${rinfo.address}:${rinfo.port}`,
+			},
+		);
 	}
 }

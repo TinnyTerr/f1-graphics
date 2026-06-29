@@ -1,4 +1,8 @@
-import type { Driver, DriverStatus, TrackStatus } from "../../client/shared/types";
+import type {
+	Driver,
+	DriverStatus,
+	TrackStatus,
+} from "../../client/shared/types";
 import type {
 	LmuOverlayState,
 	LmuSessionInfo,
@@ -48,9 +52,7 @@ export function formatTimeRemaining(
 	return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-export function sessionTypeFromLmu(
-	lmuSession: string,
-): "laps" | "timed" {
+export function sessionTypeFromLmu(lmuSession: string): "laps" | "timed" {
 	const s = lmuSession.toLowerCase();
 	if (s.includes("race") && !s.includes("timed")) return "laps";
 	return "timed";
@@ -79,7 +81,7 @@ export function overlayStateToTrackStatus(
 
 export function sessionInfoToTrackStatus(info: LmuSessionInfo): TrackStatus {
 	const yf = info.yellowFlagState;
-	if (yf === "DOUBLE_YELLOW") return "double_yellow";
+	if (yf === "DOUBLE_YELLOW") return "fcy";
 	if (
 		yf === "PENDING" ||
 		yf === "CAUTION" ||
@@ -126,7 +128,7 @@ const TRACK_STATUS_PRIORITY: TrackStatus[] = [
 	"safety_car_ending",
 	"vsc",
 	"vsc_ending",
-	"double_yellow",
+	"fcy",
 	"yellow",
 	"chequered",
 	"green",
@@ -194,8 +196,7 @@ export function standingsToDrivers(
 		} else {
 			const gapToClassLeader =
 				b.timeBehindLeader - (classLeaderTime[cls] ?? 0);
-			const gapToPrev =
-				b.timeBehindLeader - (classPrevTime[cls] ?? 0);
+			const gapToPrev = b.timeBehindLeader - (classPrevTime[cls] ?? 0);
 			classPrevTime[cls] = b.timeBehindLeader;
 			cGap = formatGap(Math.max(0, gapToClassLeader), false);
 			cInterval = formatGap(Math.max(0, gapToPrev), false);

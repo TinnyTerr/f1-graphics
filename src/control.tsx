@@ -1647,23 +1647,6 @@ function NotificationsPanel({
 									}))}
 								/>
 							</div>
-							<div>
-								<div
-									style={{
-										fontSize: 10,
-										color: "#555",
-										marginBottom: 3,
-									}}
-								>
-									NEW?
-								</div>
-								<Btn
-									label={tyreNew ? "NEW" : "USED"}
-									active={tyreNew}
-									onClick={() => setTyreNew(!tyreNew)}
-									activeBg="#00C853"
-								/>
-							</div>
 						</div>
 						<div>
 							<div
@@ -2931,14 +2914,6 @@ function DriverDetailPanel({
 								const n = parseInt(e.target.value, 10);
 								if (!Number.isNaN(n)) onUpdate({ tyreLaps: n });
 							}}
-						/>
-						<Btn
-							label={driver.tyreNew === false ? "USED" : "NEW"}
-							active={driver.tyreNew !== false}
-							onClick={() =>
-								onUpdate({ tyreNew: driver.tyreNew === false })
-							}
-							activeBg="#00C853"
 						/>
 					</div>
 				</div>

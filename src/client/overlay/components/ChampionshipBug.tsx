@@ -9,6 +9,7 @@ import {
 	TEXT_MID,
 } from "../../shared/colours";
 import type { ChampionshipEntry, ChampionshipState } from "../../shared/types";
+import { PanelTexture } from "./PanelTexture";
 
 const FONT = "'Titillium Web', 'Arial Narrow', Arial, sans-serif";
 const AUTO_ROTATE_MS = 9000;
@@ -29,19 +30,19 @@ function StandingsRow({
 			style={{
 				display: "flex",
 				alignItems: "center",
-				height: 28,
-				background: isLead ? "rgba(255,255,255,0.05)" : "transparent",
+				height: 38,
+				background: isLead ? "rgba(255,255,255,0.06)" : "transparent",
 				borderBottom: `1px solid ${BORDER_DIM}`,
 			}}
 		>
 			{/* Position */}
 			<div
 				style={{
-					width: 24,
+					width: 32,
 					textAlign: "center",
 					fontFamily: FONT,
-					fontSize: 10,
-					fontWeight: isLead ? 800 : 400,
+					fontSize: 13,
+					fontWeight: isLead ? 900 : 500,
 					color: isLead ? "#fff" : TEXT_DIM,
 					flexShrink: 0,
 				}}
@@ -52,11 +53,11 @@ function StandingsRow({
 			{/* Team color strip */}
 			<div
 				style={{
-					width: 3,
+					width: 4,
 					alignSelf: "stretch",
 					background: entry.colour,
 					flexShrink: 0,
-					marginRight: 8,
+					marginRight: 10,
 				}}
 			/>
 
@@ -65,7 +66,7 @@ function StandingsRow({
 				style={{
 					flex: 1,
 					fontFamily: FONT,
-					fontSize: 11,
+					fontSize: 14,
 					fontWeight: isLead ? 700 : 400,
 					color: isLead ? "#fff" : TEXT_MID,
 					letterSpacing: "0.03em",
@@ -82,13 +83,13 @@ function StandingsRow({
 			<div
 				style={{
 					fontFamily: FONT,
-					fontSize: 11,
-					fontWeight: isLead ? 700 : 400,
+					fontSize: isLead ? 16 : 13,
+					fontWeight: isLead ? 900 : 500,
 					color: isLead ? "#fff" : TEXT_MID,
 					fontVariantNumeric: "tabular-nums",
 					flexShrink: 0,
-					paddingRight: 10,
-					minWidth: 36,
+					paddingRight: 14,
+					minWidth: 52,
 					textAlign: "right",
 					letterSpacing: "0.02em",
 				}}
@@ -137,19 +138,23 @@ export function ChampionshipBug({
 	return (
 		<div
 			style={{
-				width: 340,
+				width: 390,
 				background: SURFACE_GRAD,
 				border: `1px solid ${BORDER_DIM}`,
 				borderRadius: RADIUS_OUTER,
-				boxShadow: "0 -4px 24px rgba(0,0,0,0.75)",
+				boxShadow: "0 8px 36px rgba(0,0,0,0.85)",
 				overflow: "hidden",
 				fontFamily: FONT,
+				position: "relative",
+				isolation: "isolate",
 			}}
 		>
+			<PanelTexture />
+
 			{/* Header bar */}
 			<div
 				style={{
-					padding: "6px 10px",
+					padding: "8px 14px",
 					background: F1_RED,
 					display: "flex",
 					alignItems: "center",
@@ -160,7 +165,7 @@ export function ChampionshipBug({
 				<span
 					style={{
 						fontFamily: FONT,
-						fontSize: 8,
+						fontSize: 10,
 						fontWeight: 800,
 						color: "#fff",
 						letterSpacing: "0.22em",

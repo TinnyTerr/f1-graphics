@@ -2168,13 +2168,6 @@ function NotificationCard({
 										{TYRE_FULL[comp] ?? comp}
 									</span>
 								)}
-								{notification.tyreNew !== undefined && (
-									<span
-										style={{ fontSize: 10, color: "#888" }}
-									>
-										{notification.tyreNew ? "NEW" : "USED"}
-									</span>
-								)}
 								{notification.stopTime && (
 									<span
 										style={{

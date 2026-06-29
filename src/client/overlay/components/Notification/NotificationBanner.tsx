@@ -42,37 +42,60 @@ function RCBanner({ message }: { message: RaceControlMessage }) {
 			style={{
 				background: style.bg,
 				border: `1px solid ${BORDER_DIM}`,
-				borderLeft: `4px solid ${style.border}`,
+				borderLeft: `5px solid ${style.border}`,
 				borderRadius: RADIUS_OUTER,
-				padding: "10px 20px",
+				padding: "12px 28px",
 				display: "flex",
 				alignItems: "center",
-				gap: 14,
+				gap: 20,
 				fontFamily: FONT_BROADCAST,
 				whiteSpace: "nowrap",
-				boxShadow: "0 6px 28px rgba(0,0,0,0.75)",
+				boxShadow: `0 8px 36px rgba(0,0,0,0.8), 0 0 0 1px ${style.border}22`,
 			}}
 		>
-			<span
+			<div
 				style={{
-					fontSize: 9,
-					fontWeight: 800,
-					color: style.colour,
-					letterSpacing: "0.22em",
-					textTransform: "uppercase",
-					borderRight: `1px solid rgba(255,255,255,0.1)`,
-					paddingRight: 14,
-					lineHeight: 1,
+					display: "flex",
+					flexDirection: "column",
+					alignItems: "center",
+					gap: 2,
+					borderRight: `1px solid rgba(255,255,255,0.12)`,
+					paddingRight: 20,
+					flexShrink: 0,
 				}}
 			>
-				{style.label}
-			</span>
+				<span
+					style={{
+						fontSize: 8,
+						fontWeight: 800,
+						color: style.colour,
+						letterSpacing: "0.28em",
+						textTransform: "uppercase",
+						lineHeight: 1,
+						opacity: 0.75,
+					}}
+				>
+					RACE CONTROL
+				</span>
+				<span
+					style={{
+						fontSize: 12,
+						fontWeight: 900,
+						color: style.colour,
+						letterSpacing: "0.18em",
+						textTransform: "uppercase",
+						lineHeight: 1,
+					}}
+				>
+					{style.label}
+				</span>
+			</div>
 			<span
 				style={{
-					fontSize: 14,
-					fontWeight: 600,
+					fontSize: 18,
+					fontWeight: 700,
 					color: "#fff",
-					letterSpacing: "0.04em",
+					letterSpacing: "0.03em",
 				}}
 			>
 				{message.message}

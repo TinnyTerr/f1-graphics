@@ -61,21 +61,21 @@ export function PopoutStack({
 				{queue.map((item) => (
 					<motion.div
 						key={item.id}
-						initial={{ x: 360, opacity: 0 }}
+						initial={{ x: 400, opacity: 0 }}
 						animate={{ x: 0, opacity: 1 }}
 						exit={{
-							x: 360,
+							x: 400,
 							opacity: 0,
 							transition: { duration: 0.2, ease: "easeIn" },
 						}}
 						transition={{ duration: 0.28, ease: "easeOut" }}
 						style={{
-							width: 340,
+							width: 380,
 							fontFamily: FONT_BROADCAST,
 							overflow: "hidden",
 							borderRadius: RADIUS_OUTER,
 							border: `1px solid ${BORDER_MID}`,
-							boxShadow: "0 8px 28px rgba(0,0,0,0.7)",
+							boxShadow: "0 8px 36px rgba(0,0,0,0.8)",
 						}}
 					>
 						<PopoutCard item={item} drivers={drivers} />
