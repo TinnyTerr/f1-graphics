@@ -154,7 +154,7 @@ export function FightGroup({
 			</div>
 			{drivers.map((d) => (
 				<div
-					key={d.number}
+					key={d.code}
 					style={{
 						display: "flex",
 						alignItems: "center",

@@ -366,7 +366,7 @@ export function TimingTower({ state }: { state: AppState }) {
 		if (isMini) {
 			return (
 				<motion.div
-					key={driver.number}
+					key={driver.code}
 					layout
 					variants={TOWER_VARIANTS.row}
 					custom={rowIndex}
@@ -411,7 +411,7 @@ export function TimingTower({ state }: { state: AppState }) {
 			return null;
 		return (
 			<motion.div
-				key={driver.number}
+				key={driver.code}
 				layout
 				variants={TOWER_VARIANTS.row}
 				custom={rowIndex}
@@ -632,7 +632,7 @@ export function TimingTower({ state }: { state: AppState }) {
 																			return (
 																				<motion.div
 																					key={
-																						d.number
+																						d.code
 																					}
 																					layout
 																					variants={
