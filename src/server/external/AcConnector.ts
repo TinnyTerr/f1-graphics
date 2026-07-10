@@ -1,5 +1,6 @@
 import type { AppState, DeepPartial } from "../../client/shared/types";
 import { log } from "../logger";
+import type { ReplayEvent } from "../replay/ReplayManager";
 import type { StateManager } from "../state/StateManager";
 import {
 	acFlagToTrackStatus,
@@ -29,6 +30,11 @@ interface RecordingState {
 	driverCheckpoints: Map<number, string[]>;
 	startEventTimeMs: number;
 	lastCheckpointEventTimeMs: number;
+	events: ReplayEvent[];
+	lastFlag: string | null;
+	lastLap: number | null;
+	inPitByIndex: Map<number, boolean>;
+	retiredByIndex: Map<number, boolean>;
 }
 
 /**
@@ -186,6 +192,11 @@ export class AcConnector {
 			driverCheckpoints: new Map(),
 			startEventTimeMs,
 			lastCheckpointEventTimeMs: startEventTimeMs,
+			events: [],
+			lastFlag: null,
+			lastLap: null,
+			inPitByIndex: new Map(),
+			retiredByIndex: new Map(),
 		};
 		this._isRecording = true;
 		this.recordingStats = { drivers: 0, checkpoints: 0 };
@@ -236,13 +247,16 @@ export class AcConnector {
 				checkpoints: rec.driverCheckpoints.get(index) ?? [],
 			}));
 
-		return { sessionName: rec.sessionName, cars };
+		return { sessionName: rec.sessionName, cars, events: rec.events };
 	}
 
 	private handleRecording(snapshot: AcSnapshot): void {
 		if (!this._isRecording || !this.recording) return;
 		const rec = this.recording;
 		const eventTimeMs = snapshot.session.eventTimeMs;
+		const elapsedMs = eventTimeMs - rec.startEventTimeMs;
+		const timeStr = () =>
+			formatCheckpointTime(Math.max(0, elapsedMs / 1000));
 
 		for (const c of snapshot.cars) {
 			if (!c.connected || !c.driverName?.trim()) continue;
@@ -263,8 +277,67 @@ export class AcConnector {
 			}
 		}
 
+		if (elapsedMs >= 0) {
+			// Track status / flag changes (covers safety car, VSC, red/yellow, etc.)
+			const flag = acFlagToTrackStatus(snapshot.session.flagColor);
+			if (flag !== rec.lastFlag) {
+				rec.lastFlag = flag;
+				rec.events.push({ time: timeStr(), flag });
+				log.debug("AcConnector: recorded flag change", { flag });
+			}
+
+			// Pit / retired transitions per car.
+			for (const c of snapshot.cars) {
+				if (!c.connected || !c.driverName?.trim()) continue;
+				const code = this.codeFor(c.index, c.driverName);
+
+				const wasInPit = rec.inPitByIndex.get(c.index);
+				if (wasInPit === undefined) {
+					rec.inPitByIndex.set(c.index, c.isInPit);
+				} else if (wasInPit !== c.isInPit) {
+					rec.inPitByIndex.set(c.index, c.isInPit);
+					rec.events.push({
+						time: timeStr(),
+						car: code,
+						inPit: c.isInPit,
+					});
+				}
+
+				const wasRetired = rec.retiredByIndex.get(c.index);
+				if (wasRetired === undefined) {
+					rec.retiredByIndex.set(c.index, c.isRetired);
+				} else if (wasRetired !== c.isRetired) {
+					rec.retiredByIndex.set(c.index, c.isRetired);
+					rec.events.push({
+						time: timeStr(),
+						car: code,
+						retired: c.isRetired,
+					});
+				}
+			}
+
+			// Leader lap changes (session progress).
+			if (
+				rec.lastLap !== null &&
+				snapshot.session.leaderLap !== rec.lastLap
+			) {
+				rec.events.push({
+					time: timeStr(),
+					state: {
+						session: {
+							lap: snapshot.session.leaderLap,
+							totalLaps:
+								snapshot.session.totalLaps > 0
+									? snapshot.session.totalLaps
+									: null,
+						},
+					},
+				});
+			}
+			rec.lastLap = snapshot.session.leaderLap;
+		}
+
 		const intervalMs = this.config.checkpointIntervalSec * 1000;
-		const elapsedMs = eventTimeMs - rec.startEventTimeMs;
 		if (
 			elapsedMs >= 0 &&
 			eventTimeMs - rec.lastCheckpointEventTimeMs >= intervalMs
@@ -278,6 +351,21 @@ export class AcConnector {
 				rec.driverCheckpoints
 					.get(c.index)
 					?.push(formatCheckpointTime(cpSec));
+			}
+			// Sample time-remaining alongside checkpoints — cheap and gives the
+			// replay a periodic clock update without an event per snapshot.
+			if (snapshot.session.timeLeftMs >= 0) {
+				rec.events.push({
+					time: timeStr(),
+					state: {
+						session: {
+							timeRemaining: formatTimeRemaining(
+								0,
+								snapshot.session.timeLeftMs / 1000,
+							),
+						},
+					},
+				});
 			}
 		}
 

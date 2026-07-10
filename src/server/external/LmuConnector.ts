@@ -5,6 +5,7 @@ import type {
 	TrackStatus,
 } from "../../client/shared/types";
 import { log } from "../logger";
+import type { ReplayEvent } from "../replay/ReplayManager";
 import type { StateManager } from "../state/StateManager";
 import {
 	classColor,
@@ -38,6 +39,11 @@ interface RecordingState {
 	driverCheckpoints: Map<number, string[]>;
 	startEventTime: number;
 	lastCheckpointEventTime: number;
+	events: ReplayEvent[];
+	lastFlag: string | null;
+	lastLap: number | null;
+	pittingBySlot: Map<number, boolean>;
+	retiredBySlot: Map<number, boolean>;
 }
 
 export class LmuConnector {
@@ -151,6 +157,11 @@ export class LmuConnector {
 			driverCheckpoints: new Map(),
 			startEventTime,
 			lastCheckpointEventTime: startEventTime,
+			events: [],
+			lastFlag: null,
+			lastLap: null,
+			pittingBySlot: new Map(),
+			retiredBySlot: new Map(),
 		};
 		this._isRecording = true;
 		this.recordingStats = { drivers: 0, checkpoints: 0 };
@@ -203,7 +214,7 @@ export class LmuConnector {
 				checkpoints: rec.driverCheckpoints.get(slotID) ?? [],
 			}));
 
-		return { sessionName: rec.sessionName, cars };
+		return { sessionName: rec.sessionName, cars, events: rec.events };
 	}
 
 	private applyPatch(patch: DeepPartial<AppState>): void {
@@ -297,8 +308,8 @@ export class LmuConnector {
 				const bodies = packet.body as LmuStandingsBody[];
 				if (!Array.isArray(bodies)) return;
 
-				this.handleRecording(bodies);
 				this.handleStandings(bodies);
+				this.handleRecording(bodies);
 				break;
 			}
 
@@ -388,6 +399,9 @@ export class LmuConnector {
 		if (!this._isRecording || !this.recording) return;
 		const rec = this.recording;
 		const currentEventTime = this.sessionInfo?.currentEventTime ?? -1;
+		const elapsed =
+			currentEventTime >= 0 ? currentEventTime - rec.startEventTime : -1;
+		const timeStr = () => formatCheckpointTime(Math.max(0, elapsed));
 
 		for (const b of bodies) {
 			if (!b.driverName?.trim()) continue;
@@ -412,9 +426,66 @@ export class LmuConnector {
 			}
 		}
 
+		if (elapsed >= 0) {
+			// Track status / flag changes — combines standings gamePhase and the
+			// latest sessionInfo/overlay sources, same as the live-applied status.
+			const flag = mostSevereTrackStatus(
+				...(Object.values(this.trackStatusSources) as TrackStatus[]),
+			);
+			if (flag !== rec.lastFlag) {
+				rec.lastFlag = flag;
+				rec.events.push({ time: timeStr(), flag });
+				log.debug("LmuConnector: recorded flag change", { flag });
+			}
+
+			// Pit / retired transitions per car.
+			for (const b of bodies) {
+				if (!b.driverName?.trim()) continue;
+				const code = driverCode(b.driverName);
+
+				const wasPitting = rec.pittingBySlot.get(b.slotID);
+				if (wasPitting === undefined) {
+					rec.pittingBySlot.set(b.slotID, b.pitting);
+				} else if (wasPitting !== b.pitting) {
+					rec.pittingBySlot.set(b.slotID, b.pitting);
+					rec.events.push({
+						time: timeStr(),
+						car: code,
+						inPit: b.pitting,
+					});
+				}
+
+				const isRetired =
+					b.finishStatus === "FSTAT_DNF" ||
+					b.finishStatus === "FSTAT_DQ";
+				const wasRetired = rec.retiredBySlot.get(b.slotID);
+				if (wasRetired === undefined) {
+					rec.retiredBySlot.set(b.slotID, isRetired);
+				} else if (wasRetired !== isRetired) {
+					rec.retiredBySlot.set(b.slotID, isRetired);
+					rec.events.push({
+						time: timeStr(),
+						car: code,
+						retired: isRetired,
+					});
+				}
+			}
+
+			// Leader lap changes (session progress).
+			const leaderLap = bodies.reduce(
+				(max, b) => Math.max(max, b.lapsCompleted ?? 0),
+				0,
+			);
+			if (rec.lastLap !== null && leaderLap !== rec.lastLap) {
+				rec.events.push({
+					time: timeStr(),
+					state: { session: { lap: leaderLap } },
+				});
+			}
+			rec.lastLap = leaderLap;
+		}
+
 		const CHECKPOINT_INTERVAL = 10;
-		const elapsed =
-			currentEventTime >= 0 ? currentEventTime - rec.startEventTime : -1;
 		if (
 			elapsed >= 0 &&
 			currentEventTime - rec.lastCheckpointEventTime >=
@@ -427,6 +498,21 @@ export class LmuConnector {
 				rec.driverCheckpoints
 					.get(b.slotID)
 					?.push(formatCheckpointTime(cpTime));
+			}
+			// Sample time-remaining alongside checkpoints — cheap and gives the
+			// replay a periodic clock update without an event per snapshot.
+			if (this.sessionInfo) {
+				rec.events.push({
+					time: timeStr(),
+					state: {
+						session: {
+							timeRemaining: formatTimeRemaining(
+								this.sessionInfo.currentEventTime,
+								this.sessionInfo.endEventTime,
+							),
+						},
+					},
+				});
 			}
 		}
 

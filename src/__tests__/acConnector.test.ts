@@ -187,6 +187,57 @@ describe("AcConnector", () => {
 		expect(leader?.teamColor).toBeTruthy();
 	});
 
+	test("recording captures pit, retired, flag, and lap state changes", () => {
+		const sm = new StateManager(INITIAL_STATE);
+		const ac = new AcConnector(sm);
+		ac.config.checkpointIntervalSec = 10;
+
+		const t = (ms: number, over: Partial<AcCarSnapshot> = {}): AcSnapshot => {
+			const s = makeSnapshot([
+				makeCar({ index: 0, position: 1, gapToLeaderMs: 0, ...over }),
+			]);
+			s.session.eventTimeMs = ms;
+			return s;
+		};
+
+		ac.startRecording();
+		ac.ingest(t(60000)); // baseline: green, not in pit, lap 5
+		ac.ingest({
+			...t(61000, { isInPit: true }),
+			session: { ...t(61000).session, flagColor: "yellow" },
+		});
+		ac.ingest(t(62000, { isInPit: false }));
+		ac.ingest(t(63000, { isRetired: true }));
+		const later = t(64000, { isRetired: true });
+		later.session.leaderLap = 6;
+		ac.ingest(later);
+		ac.stopRecording();
+
+		const replay = ac.exportRecording() as {
+			events: Array<Record<string, unknown>>;
+		} | null;
+		expect(replay).not.toBeNull();
+		if (!replay) return;
+
+		const flagEvents = replay.events.filter((e) => "flag" in e);
+		expect(flagEvents.some((e) => e.flag === "yellow")).toBe(true);
+
+		const pitEvents = replay.events.filter((e) => "inPit" in e);
+		expect(pitEvents.some((e) => e.inPit === true)).toBe(true);
+		expect(pitEvents.some((e) => e.inPit === false)).toBe(true);
+
+		const retiredEvents = replay.events.filter((e) => "retired" in e);
+		expect(retiredEvents.some((e) => e.retired === true)).toBe(true);
+
+		const stateEvents = replay.events.filter((e) => "state" in e);
+		expect(
+			stateEvents.some(
+				(e) =>
+					(e.state as { session?: { lap?: number } }).session?.lap === 6,
+			),
+		).toBe(true);
+	});
+
 	test("exportRecording returns null when nothing recorded", () => {
 		const sm = new StateManager(INITIAL_STATE);
 		const ac = new AcConnector(sm);

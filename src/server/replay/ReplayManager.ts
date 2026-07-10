@@ -6,11 +6,13 @@ import { ReplayTimeline } from "./ReplayTimeline";
 type Flag =
 	| "green"
 	| "yellow"
+	| "fcy"
 	| "red"
 	| "safety_car"
 	| "safety_car_ending"
 	| "vsc"
-	| "vsc_ending";
+	| "vsc_ending"
+	| "chequered";
 
 interface ReplayCar {
 	number: number;
@@ -22,7 +24,7 @@ interface ReplayCar {
 	checkpoints: string[];
 }
 
-type ReplayEvent =
+export type ReplayEvent =
 	| { time: string; flag: Flag }
 	| { time: string; car: string; retired: boolean }
 	| { time: string; car: string; inPit: boolean }
@@ -58,11 +60,13 @@ function formatGap(ms: number): string {
 const FLAG_TO_TRACK_STATUS: Record<string, string> = {
 	green: "green",
 	yellow: "yellow",
+	fcy: "fcy",
 	red: "red",
 	safety_car: "safety_car",
 	safety_car_ending: "safety_car_ending",
 	vsc: "vsc",
 	vsc_ending: "vsc_ending",
+	chequered: "chequered",
 };
 
 export class ReplayManager {
