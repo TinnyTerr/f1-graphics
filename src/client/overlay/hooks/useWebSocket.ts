@@ -66,6 +66,11 @@ export function useWebSocket(url: string) {
 							: {}),
 					});
 					for (const fn of listeners.current) fn(msg);
+					// Message counter polled by the offline video renderer to
+					// know when server patches have reached the page.
+					(window as unknown as { __wsMsgSeq?: number }).__wsMsgSeq =
+						((window as unknown as { __wsMsgSeq?: number })
+							.__wsMsgSeq ?? 0) + 1;
 				} catch (err) {
 					warn("message parse failed", err);
 				}

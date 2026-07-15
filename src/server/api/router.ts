@@ -182,6 +182,25 @@ export class ApiRouter {
 			return jsonRes({ ok: true });
 		}
 
+		// POST /api/replay/start-stepped — no timers; driven via /replay/advance
+		if (path === "/replay/start-stepped" && method === "POST") {
+			if (!this.replay.stored) {
+				log.warn("API POST /replay/start-stepped — no schema stored");
+				return jsonRes({ error: "No replay stored" }, 400);
+			}
+			log.info("API POST /replay/start-stepped");
+			this.replay.startStepped(this.sm);
+			return jsonRes({ ok: true, durationMs: this.replay.durationMs });
+		}
+
+		// POST /api/replay/advance — fire events up to timeMs synchronously
+		if (path === "/replay/advance" && method === "POST") {
+			const { timeMs } = (await req.json()) as { timeMs: number };
+			log.silly("API POST /replay/advance", { timeMs });
+			const fired = this.replay.advanceTo(timeMs);
+			return jsonRes({ ok: true, fired });
+		}
+
 		// POST /api/replay/stop
 		if (path === "/replay/stop" && method === "POST") {
 			log.info("API POST /replay/stop");

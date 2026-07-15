@@ -100,8 +100,34 @@ export class ReplayManager {
 	}
 
 	start(sm: StateManager): void {
+		const { events, speed } = this._prepare(sm, "start");
+		this._timeline.play(events, speed);
+	}
+
+	/**
+	 * Load the replay without any timers; playback is driven externally via
+	 * advanceTo(). Used by the offline video renderer for deterministic,
+	 * frame-accurate stepping.
+	 */
+	startStepped(sm: StateManager): void {
+		const { events } = this._prepare(sm, "startStepped");
+		this._timeline.startPaused(events);
+	}
+
+	advanceTo(timeMs: number): number {
+		return this._timeline.advanceTo(timeMs);
+	}
+
+	get durationMs(): number {
+		return this._timeline.durationMs;
+	}
+
+	private _prepare(
+		sm: StateManager,
+		via: string,
+	): { events: import("./ReplayTimeline").TimedEvent[]; speed: number } {
 		if (!this._schema) throw new Error("No replay stored");
-		log.info("ReplayManager.start", {
+		log.info(`ReplayManager.${via}`, {
 			session: this._schema.sessionName,
 			cars: this._schema.cars.length,
 		});
@@ -146,10 +172,18 @@ export class ReplayManager {
 		});
 
 		sm.patch({
-			session: { name: schema.sessionName ?? "REPLAY" },
+			session: {
+				name: schema.sessionName ?? "REPLAY",
+				// Clear any live-connector clock so replayed `session.timeRemaining`
+				// values in the events array aren't overridden by a stale countdown.
+				clockStartedAt: null,
+				clockTotalMs: null,
+			},
 			drivers: initialDrivers,
 			replay: {
-				active: true,
+				// Stepped playback feeds the overlay as if live — don't raise
+				// the on-air REPLAY bug (which suppresses the other overlays).
+				active: via !== "startStepped",
 				label: "REPLAY",
 				subLabel: null,
 				speedMultiplier: speed,
@@ -372,11 +406,11 @@ export class ReplayManager {
 			});
 		}
 
-		log.debug("ReplayManager.start — timeline events built", {
+		log.debug(`ReplayManager.${via} — timeline events built`, {
 			total: events.length,
 			speed,
 		});
-		this._timeline.play(events, speed);
+		return { events, speed };
 	}
 
 	stop(): void {

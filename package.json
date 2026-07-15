@@ -21,6 +21,7 @@
 		"@biomejs/biome": "^2.4.13",
 		"@types/bun": "latest",
 		"@types/react": "^19",
-		"@types/react-dom": "^19"
+		"@types/react-dom": "^19",
+		"playwright": "^1.61.1"
 	}
 }

@@ -178,7 +178,7 @@
 					},
 					{
 						"title": "StateEvent",
-						"description": "Apply any partial AppState patch — lap, totalLaps, timingMode, lowerThird, fastestLap, raceControlMessage, sessionName, flag, yellowSectors, etc.",
+						"description": "Apply any partial AppState patch, matching the nested AppState shape (see src/client/shared/types.ts) — e.g. { \"session\": { \"lap\": 12, \"timeRemaining\": \"01:23:45\" } }, { \"trackStatus\": \"yellow\" }, { \"graphics\": { \"timingTowerMode\": \"gap\" } }.",
 						"type": "object",
 						"required": ["time", "state"],
 						"additionalProperties": false,
@@ -189,138 +189,109 @@
 							},
 							"state": {
 								"type": "object",
-								"description": "Any subset of AppState fields to merge into the live state",
+								"description": "Any subset of AppState fields (nested, not flattened) to merge into the live state",
+								"additionalProperties": false,
 								"properties": {
-									"lap": {
-										"type": "integer",
-										"minimum": 0
+									"session": {
+										"type": "object",
+										"description": "Partial SessionInfo",
+										"additionalProperties": false,
+										"properties": {
+											"name": { "type": "string" },
+											"type": {
+												"type": "string",
+												"enum": ["laps", "timed"]
+											},
+											"round": { "type": "integer" },
+											"lap": {
+												"type": ["integer", "null"],
+												"minimum": 0
+											},
+											"totalLaps": {
+												"type": ["integer", "null"],
+												"minimum": 0
+											},
+											"timeRemaining": {
+												"type": ["string", "null"],
+												"description": "Countdown display, e.g. '01:23:45'"
+											},
+											"clockStartedAt": {
+												"type": ["integer", "null"],
+												"description": "Leave null/omit — the replay clock is driven by timeRemaining, not a live countdown"
+											},
+											"clockTotalMs": {
+												"type": ["integer", "null"]
+											},
+											"circuitKey": { "type": "string" },
+											"sessionSegment": {
+												"type": ["string", "null"],
+												"enum": ["Q1", "Q2", "Q3", null]
+											},
+											"isFinalLap": { "type": "boolean" }
+										}
 									},
-									"totalLaps": {
-										"type": "integer",
-										"minimum": 0
-									},
-									"sessionName": {
-										"type": "string"
-									},
-									"sessionType": {
-										"type": "string",
-										"enum": ["race", "qualifying", "practice", "stage", "rally"]
-									},
-									"replayActive": {
-										"type": "boolean",
-										"description": "True while a race replay is playing back"
-									},
-									"replayOverlay": {
-										"type": "boolean",
-										"description": "True while the REPLAY overlay bug is shown on screen"
-									},
-									"sessionTimeRemaining": {
-										"type": "string"
-									},
-									"flag": {
+									"trackStatus": {
 										"type": "string",
 										"enum": [
 											"green",
 											"yellow",
+											"fcy",
 											"red",
 											"safety_car",
-											"safety_car_end",
+											"safety_car_ending",
 											"vsc",
-											"vsc_end"
+											"vsc_ending",
+											"chequered"
 										]
 									},
-									"yellowSectors": {
+									"classes": {
 										"type": "array",
+										"description": "Multi-class definitions",
 										"items": {
-											"type": "integer",
-											"enum": [1, 2, 3]
+											"type": "object",
+											"properties": {
+												"name": { "type": "string" },
+												"color": { "type": "string" },
+												"driverLimit": { "type": "integer" }
+											}
 										}
-									},
-									"timingMode": {
-										"type": "string",
-										"enum": [
-											"gap",
-											"interval",
-											"tyres",
-											"positions",
-											"pitStops",
-											"names",
-											"top3",
-											"hidden"
-										]
-									},
-									"timingTowerLayout": {
-										"type": "string",
-										"enum": ["overall", "split"],
-										"description": "overall = flat list; split = per-class sections"
-									},
-									"classDriverLimit": {
-										"type": "integer",
-										"minimum": 0,
-										"description": "Max drivers shown per class section in split layout (0 = all)"
-									},
-									"classStatsVisible": {
-										"type": "boolean",
-										"description": "Show the per-class standings panel below the timing tower"
 									},
 									"classFilter": {
 										"type": ["string", "null"],
-										"description": "Show only this class in the timing tower (overall layout)"
+										"description": "Show only this class in the timing tower (mixed layout)"
 									},
-									"lowerThird": {
+									"graphics": {
 										"type": "object",
+										"description": "Partial GraphicsFlags — see GraphicsFlags in types.ts for the full field list",
 										"properties": {
-											"visible": {
-												"type": "boolean"
-											},
-											"type": {
+											"timingTowerMode": {
 												"type": "string",
-												"enum": ["driver", "fastest_lap", "battle", "multi"]
+												"enum": [
+													"gap",
+													"interval",
+													"tyres",
+													"positions",
+													"pitStops",
+													"names",
+													"header",
+													"mini_header",
+													"mini_tower",
+													"hidden"
+												]
 											},
-											"primaryDriver": {
-												"type": "string"
+											"timingTowerLayout": {
+												"type": "string",
+												"enum": ["mixed", "per_class"]
 											},
-											"secondaryDriver": {
-												"type": "string"
-											},
-											"drivers": {
-												"type": "array",
-												"items": {
-													"type": "string"
-												}
-											},
-											"title": {
-												"type": "string"
+											"lowerThird": {
+												"type": ["object", "null"],
+												"description": "LowerThirdConfig — see types.ts"
 											}
 										}
 									},
-									"fastestLap": {
-										"type": "object",
-										"properties": {
-											"visible": {
-												"type": "boolean"
-											},
-											"driverCode": {
-												"type": "string"
-											},
-											"time": {
-												"type": "string"
-											},
-											"lap": {
-												"type": "integer"
-											}
-										}
-									},
-									"raceControlMessage": {
-										"type": "object",
-										"properties": {
-											"visible": {
-												"type": "boolean"
-											},
-											"text": {
-												"type": "string"
-											}
-										}
+									"raceControl": {
+										"type": "array",
+										"description": "Full RaceControlMessage list (state patches replace arrays, they don't append)"
 									}
 								}
 							}

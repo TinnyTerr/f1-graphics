@@ -11,6 +11,42 @@ export class ReplayTimeline {
 	private _multiplier = 1;
 	private _handles = new Map<string, ReturnType<typeof setTimeout>>();
 	private _events: TimedEvent[] = [];
+	private _steppedCursorMs = -1;
+
+	/**
+	 * Load events without scheduling any timers. Playback is then driven
+	 * externally via advanceTo() — used by the offline video renderer.
+	 */
+	startPaused(events: TimedEvent[]): void {
+		this.stop();
+		this._events = [...events].sort((a, b) => a.timeMs - b.timeMs);
+		this._steppedCursorMs = -1;
+		log.debug("ReplayTimeline.startPaused", {
+			events: this._events.length,
+			durationMs: this._events.at(-1)?.timeMs ?? 0,
+		});
+	}
+
+	/**
+	 * Fire only the events in (cursor, timeMs] synchronously. No timers are
+	 * involved, so repeated calls step the replay deterministically.
+	 */
+	advanceTo(timeMs: number): number {
+		let fired = 0;
+		for (const ev of this._events) {
+			if (ev.timeMs <= this._steppedCursorMs) continue;
+			if (ev.timeMs > timeMs) break;
+			ev.fire();
+			fired++;
+		}
+		this._steppedCursorMs = Math.max(this._steppedCursorMs, timeMs);
+		log.silly("ReplayTimeline.advanceTo", { timeMs, fired });
+		return fired;
+	}
+
+	get durationMs(): number {
+		return this._events.at(-1)?.timeMs ?? 0;
+	}
 
 	play(events: TimedEvent[], multiplier = 1): void {
 		this.stop();
