@@ -1,21 +1,26 @@
 import type { TyreCompound } from "./types";
 
 // ── Design tokens ──────────────────────────────────────────────────────────────
+// All colours are fully opaque. The overlay is keyed/composited over video, so
+// no rendered element may carry alpha — only the empty root canvas is
+// transparent. Former rgba() values are precomposited over the panel base.
 
 export const F1_RED = "#E8002D";
 
-/** Panel backgrounds */
-export const SURFACE_DEEP = "rgba(4,4,6,0.99)";
-export const SURFACE_PANEL = "rgba(9,9,12,0.98)";
-export const PANEL_BG_88 = "rgba(8,8,11,0.92)";
+/** Panel backgrounds — solid */
+export const SURFACE_DEEP = "#050507";
+export const SURFACE_PANEL = "#0B0B0F";
+export const PANEL_BG_88 = "#0A0A0D";
+/** Lifted surface for headers, chips and banners */
+export const SURFACE_RAISED = "#15151B";
 
 /** Borders — crisp, slightly brighter for sharp boxy edges */
-export const BORDER_DIM = "rgba(255,255,255,0.09)";
-export const BORDER_MID = "rgba(255,255,255,0.18)";
+export const BORDER_DIM = "#212127";
+export const BORDER_MID = "#37373E";
 
 /** Text */
-export const TEXT_DIM = "rgba(255,255,255,0.35)";
-export const TEXT_MID = "rgba(255,255,255,0.6)";
+export const TEXT_DIM = "#63636B";
+export const TEXT_MID = "#9C9CA4";
 
 // ── Compounds ──────────────────────────────────────────────────────────────────
 
@@ -52,7 +57,7 @@ export const SECTOR_COLOUR: Record<string, string> = {
 };
 
 export const PURPLE = "#BF00FF";
-export const FASTEST_LAP_BG = "rgba(20,0,32,0.97)";
+export const FASTEST_LAP_BG = "#140020";
 
 // ── Broadcast design system ────────────────────────────────────────────────────
 
@@ -61,29 +66,38 @@ export const FONT_BROADCAST =
 	"'Titillium Web', 'DIN', 'Arial Narrow', Arial, sans-serif";
 
 /** Flat, near-black vertical gradient for panel bodies */
-export const SURFACE_GRAD =
-	"linear-gradient(180deg, rgba(14,15,19,0.98) 0%, rgba(5,5,8,0.99) 100%)";
+export const SURFACE_GRAD = "linear-gradient(180deg, #0E0F13 0%, #050508 100%)";
 
 /** Slightly lifted flat gradient for headers / title bars */
-export const HEADER_GRAD =
-	"linear-gradient(180deg, rgba(22,23,29,0.99) 0%, rgba(9,10,13,0.99) 100%)";
+export const HEADER_GRAD = "linear-gradient(180deg, #16171D 0%, #090A0D 100%)";
 
 /** Purple gradient for fastest-lap rows */
-export const FASTEST_GRAD =
-	"linear-gradient(90deg, rgba(58,0,88,0.5) 0%, rgba(18,0,32,0.98) 60%)";
+export const FASTEST_GRAD = "linear-gradient(90deg, #3A0058 0%, #120020 60%)";
 
-/** Corner radii — minimal for a boxy, broadcast look */
-export const RADIUS_OUTER = 2;
-export const RADIUS_INNER = 1;
-
-/** Drop shadow shared by floating panels — tight + crisp 1px keyline */
-export const SHADOW_PANEL =
-	"0 10px 36px rgba(0,0,0,0.92), 0 0 0 1px rgba(0,0,0,0.7)";
+/** Corner radii — square, boxy broadcast look */
+export const RADIUS_OUTER = 0;
+export const RADIUS_INNER = 0;
 
 /** Status / semantic colours */
 export const GOLD = "#FFD700";
 export const GREEN = "#00C853";
 export const RED = "#FF3B30";
 
-/** Alternating row tint */
-export const ROW_ALT = "rgba(255,255,255,0.025)";
+/** Row backgrounds */
+export const ROW_ODD = "#0B0B0F";
+export const ROW_EVEN = "#111116";
+/** @deprecated use ROW_EVEN */
+export const ROW_ALT = ROW_EVEN;
+
+/** Position chip background (non-leader) */
+export const CHIP_BG = "#1F1F25";
+
+/** Position-change flash row backgrounds (green/red precomposited on panel) */
+export const FLASH_UP = "#0A2A18";
+export const FLASH_DOWN = "#2C0B0D";
+
+/** Faded / DNF row background (replaces opacity fades) */
+export const FADED_BG = "#08080B";
+
+/** Accent strip thickness used on all panel headers */
+export const ACCENT_STRIP = 4;

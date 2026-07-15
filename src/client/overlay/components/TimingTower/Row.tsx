@@ -3,12 +3,19 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { SPRING } from "../../../shared/animations";
 import {
 	BORDER_DIM,
+	CHIP_BG,
+	FADED_BG,
 	FASTEST_GRAD,
+	FLASH_DOWN,
+	FLASH_UP,
 	GOLD,
 	GREEN,
 	PURPLE,
 	RED,
-	ROW_ALT,
+	ROW_EVEN,
+	ROW_ODD,
+	TEXT_DIM,
+	TEXT_MID,
 	TYRE_COLOUR,
 	TYRE_LABEL,
 } from "../../../shared/colours";
@@ -30,7 +37,7 @@ function getInfoValue(
 		return (
 			<span
 				style={{
-					color: "rgba(255,255,255,0.3)",
+					color: TEXT_DIM,
 					letterSpacing: "0.04em",
 				}}
 			>
@@ -91,9 +98,7 @@ function getInfoValue(
 						{TYRE_LABEL[driver.tyre]}
 					</span>
 
-					<span
-						style={{ color: "rgba(255,255,255,0.45)", fontSize: 9 }}
-					>
+					<span style={{ color: "#7B7B83", fontSize: 9 }}>
 						+{driver.tyreAge}L
 					</span>
 				</span>
@@ -101,10 +106,7 @@ function getInfoValue(
 		}
 		case "positions": {
 			const pg = driver.positionChange ?? 0;
-			if (pg === 0)
-				return (
-					<span style={{ color: "rgba(255,255,255,0.28)" }}>—</span>
-				);
+			if (pg === 0) return <span style={{ color: "#52525A" }}>—</span>;
 			return (
 				<span
 					style={{
@@ -118,9 +120,7 @@ function getInfoValue(
 		}
 		case "pitStops":
 			return (
-				<span style={{ color: "rgba(255,255,255,0.6)" }}>
-					{driver.pitStops ?? 0}
-				</span>
+				<span style={{ color: TEXT_MID }}>{driver.pitStops ?? 0}</span>
 			);
 		case "names":
 		case "mini_header":
@@ -149,17 +149,13 @@ function PositionChip({
 			style={{
 				width: size,
 				height: size,
-				borderRadius: 1,
+				borderRadius: 0,
 				flexShrink: 0,
 				display: "flex",
 				alignItems: "center",
 				justifyContent: "center",
-				background: isLeader ? "#fff" : "rgba(255,255,255,0.08)",
-				color: isLeader
-					? "#0a0a10"
-					: faded
-						? "rgba(255,255,255,0.3)"
-						: "#fff",
+				background: isLeader ? "#fff" : CHIP_BG,
+				color: isLeader ? "#0a0a10" : faded ? TEXT_DIM : "#fff",
 				fontSize: 13,
 				fontWeight: 800,
 				letterSpacing: "-0.03em",
@@ -180,6 +176,21 @@ function TeamPill({ colour }: { colour: string }) {
 				alignSelf: "stretch",
 				margin: "5px 0 5px 5px",
 				borderRadius: 0,
+				background: colour,
+				flexShrink: 0,
+			}}
+		/>
+	);
+}
+
+/** Thin class-colour stripe, only rendered in multi-class sessions */
+function ClassPill({ colour }: { colour: string }) {
+	return (
+		<div
+			style={{
+				width: 3,
+				alignSelf: "stretch",
+				margin: "5px 0",
 				background: colour,
 				flexShrink: 0,
 			}}
@@ -222,22 +233,24 @@ export function TowerRow({
 	const showTyreBadge = !isFullName && mode !== "tyres" && !!driver.tyre;
 	const faded = isDnf || isOut;
 
-	const flashOverlay =
-		flashDir === "up"
-			? "rgba(0,200,80,0.16)"
-			: flashDir === "down"
-				? "rgba(220,0,0,0.16)"
-				: null;
-
-	const rowBg = isFastest
+	const baseBg = isFastest
 		? FASTEST_GRAD
 		: onboard
-			? "rgba(255,200,0,0.07)"
+			? "#1C1808"
 			: faded
-				? "rgba(10,10,14,0.55)"
+				? FADED_BG
 				: driver.position % 2 === 0
-					? ROW_ALT
-					: "transparent";
+					? ROW_EVEN
+					: ROW_ODD;
+
+	// Position-change flash replaces the row background outright — the flash
+	// colours are precomposited solids so nothing translucent is rendered.
+	const rowBg =
+		flashDir === "up"
+			? FLASH_UP
+			: flashDir === "down"
+				? FLASH_DOWN
+				: baseBg;
 
 	const infoValue = getInfoValue(driver, mode, isTimed);
 
@@ -245,12 +258,12 @@ export function TowerRow({
 		isFastest && isTimed
 			? PURPLE
 			: faded
-				? "rgba(255,255,255,0.28)"
+				? "#52525A"
 				: driver.gap === "LEADER" && mode === "gap"
 					? "#fff"
-					: "rgba(255,255,255,0.72)";
+					: "#C4C4CA";
 
-	const teamCol = faded ? "rgba(255,255,255,0.2)" : driver.teamColour;
+	const teamCol = faded ? "#3B3B41" : driver.teamColour;
 
 	return (
 		<div style={{ position: "relative" }}>
@@ -266,26 +279,16 @@ export function TowerRow({
 					maxHeight: rowHeight,
 					background: rowBg,
 					borderBottom: `1px solid ${BORDER_DIM}`,
-					opacity: faded ? 0.6 : 1,
 					overflow: "hidden",
 					flexShrink: 0,
 					position: "relative",
 					transition: "height 0.25s ease, max-height 0.25s ease",
 				}}
 			>
-				{/* Flash overlay */}
-				{flashOverlay && (
-					<div
-						style={{
-							position: "absolute",
-							inset: 0,
-							background: flashOverlay,
-							pointerEvents: "none",
-						}}
-					/>
-				)}
-
 				<TeamPill colour={teamCol} />
+				{driver.classColor && (
+					<ClassPill colour={faded ? "#3B3B41" : driver.classColor} />
+				)}
 
 				<PositionChip
 					position={driver.position}
@@ -297,11 +300,7 @@ export function TowerRow({
 				<div
 					style={{
 						width: isFullName ? 106 : 48,
-						color: faded
-							? "rgba(255,255,255,0.4)"
-							: isFastest
-								? PURPLE
-								: "#fff",
+						color: faded ? TEXT_DIM : isFastest ? PURPLE : "#fff",
 						fontSize: isFullName ? 11 : 13,
 						fontWeight: 700,
 						letterSpacing: isFullName ? "0.01em" : "0.06em",
@@ -416,7 +415,7 @@ export function MiniTowerRow({ driver }: { driver: Driver }) {
 		driver.status === "dns";
 	const isOut = driver.status === "out";
 	const faded = isDnf || isOut;
-	const teamCol = faded ? "rgba(255,255,255,0.2)" : driver.teamColour;
+	const teamCol = faded ? "#3B3B41" : driver.teamColour;
 
 	return (
 		<div
@@ -425,18 +424,23 @@ export function MiniTowerRow({ driver }: { driver: Driver }) {
 				alignItems: "center",
 				gap: 7,
 				height: ROW_HEIGHT,
-				background:
-					driver.position % 2 === 0 ? ROW_ALT : "transparent",
+				background: faded
+					? FADED_BG
+					: driver.position % 2 === 0
+						? ROW_EVEN
+						: ROW_ODD,
 				borderBottom: `1px solid ${BORDER_DIM}`,
-				opacity: faded ? 0.6 : 1,
 				flexShrink: 0,
 			}}
 		>
 			<TeamPill colour={teamCol} />
+			{driver.classColor && (
+				<ClassPill colour={faded ? "#3B3B41" : driver.classColor} />
+			)}
 			<PositionChip position={driver.position} faded={faded} />
 			<div
 				style={{
-					color: faded ? "rgba(255,255,255,0.4)" : "#fff",
+					color: faded ? TEXT_DIM : "#fff",
 					fontSize: 13,
 					fontWeight: 700,
 					letterSpacing: "0.06em",

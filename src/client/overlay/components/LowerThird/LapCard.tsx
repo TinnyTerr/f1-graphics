@@ -5,11 +5,9 @@ import {
 	PURPLE,
 	RADIUS_OUTER,
 	RED,
-	SHADOW_PANEL,
 	SURFACE_GRAD,
 } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
-import { PanelTexture } from "../PanelTexture";
 
 const CARD_WIDTH = 960;
 const DRIVER_WIDTH = 360;
@@ -79,12 +77,11 @@ function DriverBlock({
 					isolation: "isolate",
 				}}
 			>
-				<PanelTexture />
 				<span
 					style={{
 						fontSize: 10,
 						fontWeight: 600,
-						color: "rgba(255,255,255,0.45)",
+						color: "#79797B",
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -112,9 +109,7 @@ function DriverBlock({
 						style={{
 							fontSize: driver.isFastestLap ? 16 : 14,
 							fontWeight: 800,
-							color: driver.isFastestLap
-								? PURPLE
-								: "rgba(255,255,255,0.55)",
+							color: driver.isFastestLap ? PURPLE : "#919193",
 							fontVariantNumeric: "tabular-nums",
 							letterSpacing: "0.04em",
 							marginTop: 3,
@@ -146,7 +141,6 @@ export function LapCard({ left, right }: { left: Driver; right: Driver }) {
 				fontFamily: FONT_BROADCAST,
 				borderRadius: RADIUS_OUTER,
 				overflow: "hidden",
-				boxShadow: SHADOW_PANEL,
 			}}
 		>
 			<DriverBlock driver={left} mirrored={false} />
@@ -162,17 +156,16 @@ export function LapCard({ left, right }: { left: Driver; right: Driver }) {
 					justifyContent: "center",
 					flexShrink: 0,
 					gap: 6,
-					borderTop: "3px solid rgba(255,255,255,0.1)",
+					borderTop: "3px solid #232327",
 					position: "relative",
 					isolation: "isolate",
 				}}
 			>
-				<PanelTexture />
 				<span
 					style={{
 						fontSize: 9,
 						fontWeight: 800,
-						color: "rgba(255,255,255,0.3)",
+						color: "#545457",
 						letterSpacing: "0.28em",
 						textTransform: "uppercase",
 					}}

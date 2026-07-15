@@ -3,11 +3,9 @@ import {
 	GREEN,
 	PURPLE,
 	RADIUS_OUTER,
-	SHADOW_PANEL,
 	SURFACE_GRAD,
 } from "../../../shared/colours";
 import type { Driver, SectorTime } from "../../../shared/types";
-import { PanelTexture } from "../PanelTexture";
 
 const CARD_WIDTH = 960;
 const DRIVER_WIDTH = 320;
@@ -18,7 +16,7 @@ const STATUS_COLOUR: Record<SectorTime["status"], string> = {
 	green: GREEN,
 	yellow: "#FFD700",
 	white: "#fff",
-	grey: "rgba(255,255,255,0.3)",
+	grey: "#545457",
 };
 
 function DriverBlock({
@@ -77,12 +75,11 @@ function DriverBlock({
 					isolation: "isolate",
 				}}
 			>
-				<PanelTexture />
 				<span
 					style={{
 						fontSize: 9,
 						fontWeight: 600,
-						color: "rgba(255,255,255,0.45)",
+						color: "#79797B",
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -109,7 +106,7 @@ function DriverBlock({
 					style={{
 						fontSize: 9,
 						fontWeight: 700,
-						color: "rgba(255,255,255,0.38)",
+						color: "#68686A",
 						letterSpacing: "0.14em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -132,10 +129,8 @@ function SectorCol({
 	left: SectorTime | undefined;
 	right: SectorTime | undefined;
 }) {
-	const leftCol = left ? STATUS_COLOUR[left.status] : "rgba(255,255,255,0.2)";
-	const rightCol = right
-		? STATUS_COLOUR[right.status]
-		: "rgba(255,255,255,0.2)";
+	const leftCol = left ? STATUS_COLOUR[left.status] : "#3C3C3F";
+	const rightCol = right ? STATUS_COLOUR[right.status] : "#3C3C3F";
 
 	return (
 		<div
@@ -151,7 +146,7 @@ function SectorCol({
 				style={{
 					fontSize: 8,
 					fontWeight: 800,
-					color: "rgba(255,255,255,0.3)",
+					color: "#545457",
 					letterSpacing: "0.22em",
 					textTransform: "uppercase",
 				}}
@@ -174,7 +169,7 @@ function SectorCol({
 				style={{
 					width: "60%",
 					height: 1,
-					background: "rgba(255,255,255,0.08)",
+					background: "#1F1F22",
 				}}
 			/>
 			<span
@@ -203,7 +198,6 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 				fontFamily: FONT_BROADCAST,
 				borderRadius: RADIUS_OUTER,
 				overflow: "hidden",
-				boxShadow: SHADOW_PANEL,
 			}}
 		>
 			<DriverBlock driver={left} mirrored={false} />
@@ -217,13 +211,12 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 					flexDirection: "column",
 					alignItems: "stretch",
 					justifyContent: "center",
-					borderTop: "3px solid rgba(255,255,255,0.1)",
+					borderTop: "3px solid #232327",
 					padding: "12px 8px",
 					position: "relative",
 					isolation: "isolate",
 				}}
 			>
-				<PanelTexture />
 				<div style={{ display: "flex", alignItems: "center" }}>
 					<SectorCol
 						label="S1"
@@ -234,7 +227,7 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 						style={{
 							width: 1,
 							alignSelf: "stretch",
-							background: "rgba(255,255,255,0.07)",
+							background: "#1C1C20",
 						}}
 					/>
 					<SectorCol
@@ -246,7 +239,7 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 						style={{
 							width: 1,
 							alignSelf: "stretch",
-							background: "rgba(255,255,255,0.07)",
+							background: "#1C1C20",
 						}}
 					/>
 					<SectorCol

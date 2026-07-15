@@ -75,7 +75,6 @@ export function PopoutStack({
 							overflow: "hidden",
 							borderRadius: RADIUS_OUTER,
 							border: `1px solid ${BORDER_MID}`,
-							boxShadow: "0 8px 36px rgba(0,0,0,0.8)",
 						}}
 					>
 						<PopoutCard item={item} drivers={drivers} />

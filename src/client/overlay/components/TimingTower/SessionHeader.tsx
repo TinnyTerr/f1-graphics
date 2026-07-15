@@ -244,7 +244,7 @@ export function SessionHeader({
 					alignItems: "center",
 					gap: 8,
 					padding: "5px 10px 5px 12px",
-					background: "rgba(0,0,0,0.35)",
+					background: "#0E0F13",
 					borderBottom: `1px solid ${BORDER_DIM}`,
 					fontFamily: FONT_BROADCAST,
 				}}
@@ -407,7 +407,7 @@ export function SessionHeader({
 					{!showTime && !showLap && (
 						<span
 							style={{
-								color: "rgba(255,255,255,0.2)",
+								color: "#3B3B41",
 								fontSize: 18,
 								fontWeight: 700,
 							}}

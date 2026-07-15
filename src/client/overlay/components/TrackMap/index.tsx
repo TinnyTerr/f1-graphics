@@ -258,7 +258,7 @@ export function TrackMap({
 							cx={dot.x}
 							cy={dot.y}
 							r={dotR + 1.5}
-							fill="rgba(0,0,0,0.6)"
+							fill="#050507"
 						/>
 						{/* Team colour dot */}
 						<circle
@@ -282,7 +282,7 @@ export function TrackMap({
 										"Titillium Web, Arial, sans-serif",
 									letterSpacing: "0.04em",
 									paintOrder: "stroke",
-									stroke: "rgba(0,0,0,0.75)",
+									stroke: "#050507",
 									strokeWidth: labelSize * 0.3,
 								}}
 							>

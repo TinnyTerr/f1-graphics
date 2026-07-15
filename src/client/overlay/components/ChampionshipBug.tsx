@@ -9,7 +9,6 @@ import {
 	TEXT_MID,
 } from "../../shared/colours";
 import type { ChampionshipEntry, ChampionshipState } from "../../shared/types";
-import { PanelTexture } from "./PanelTexture";
 
 const FONT = "'Titillium Web', 'Arial Narrow', Arial, sans-serif";
 const AUTO_ROTATE_MS = 9000;
@@ -31,7 +30,7 @@ function StandingsRow({
 				display: "flex",
 				alignItems: "center",
 				height: 38,
-				background: isLead ? "rgba(255,255,255,0.06)" : "transparent",
+				background: isLead ? "#1A1A1D" : "#0B0B0F",
 				borderBottom: `1px solid ${BORDER_DIM}`,
 			}}
 		>
@@ -142,15 +141,12 @@ export function ChampionshipBug({
 				background: SURFACE_GRAD,
 				border: `1px solid ${BORDER_DIM}`,
 				borderRadius: RADIUS_OUTER,
-				boxShadow: "0 8px 36px rgba(0,0,0,0.85)",
 				overflow: "hidden",
 				fontFamily: FONT,
 				position: "relative",
 				isolation: "isolate",
 			}}
 		>
-			<PanelTexture />
-
 			{/* Header bar */}
 			<div
 				style={{
@@ -183,7 +179,7 @@ export function ChampionshipBug({
 								width: displayMode === m ? 12 : 4,
 								height: 3,
 								borderRadius: 2,
-								background: "rgba(255,255,255,0.8)",
+								background: "#CFCFD1",
 								transition: "width 0.3s",
 							}}
 						/>

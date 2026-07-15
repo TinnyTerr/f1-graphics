@@ -22,8 +22,8 @@ export function RadioBanner({
 			<div
 				style={{
 					padding: "8px 14px",
-					background: `linear-gradient(135deg, rgba(50,30,0,1) 0%, rgba(30,18,0,1) 100%)`,
-					borderBottom: `1px solid rgba(255,136,0,0.25)`,
+					background: `linear-gradient(135deg, #321E00 0%, #1E1200 100%)`,
+					borderBottom: "1px solid #653900",
 					display: "flex",
 					alignItems: "center",
 					gap: 12,
@@ -61,7 +61,14 @@ export function RadioBanner({
 				</span>
 
 				{driver && (
-					<div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+					<div
+						style={{
+							marginLeft: "auto",
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+						}}
+					>
 						<div
 							style={{
 								width: 4,
@@ -91,7 +98,7 @@ export function RadioBanner({
 						padding: "10px 14px",
 						background: SURFACE_GRAD,
 						fontSize: 14,
-						color: "rgba(255,255,255,0.75)",
+						color: "#C2C2C3",
 						letterSpacing: "0.02em",
 						lineHeight: 1.4,
 						borderTop: `1px solid ${BORDER_DIM}`,

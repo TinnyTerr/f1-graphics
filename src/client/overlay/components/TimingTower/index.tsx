@@ -6,9 +6,9 @@ import {
 	BORDER_MID,
 	FONT_BROADCAST,
 	RADIUS_OUTER,
-	SHADOW_PANEL,
 	SURFACE_DEEP,
 	SURFACE_GRAD,
+	SURFACE_RAISED,
 	TEXT_DIM,
 } from "../../../shared/colours";
 import type {
@@ -18,7 +18,6 @@ import type {
 	TowerMode,
 } from "../../../shared/types";
 import { TRACK_STATUS_ACCENT } from "../../../shared/types";
-import { PanelTexture } from "../PanelTexture";
 import { FightGroup } from "./FightGroup";
 import { OnboardPiP } from "./OnboardPiP";
 import { MiniTowerRow, ROW_HEIGHT, TowerRow } from "./Row";
@@ -66,7 +65,7 @@ function ClassHeader({
 				alignItems: "center",
 				gap: 7,
 				padding: "5px 10px",
-				background: "rgba(255,255,255,0.045)",
+				background: SURFACE_RAISED,
 				borderTop: `1px solid ${BORDER_DIM}`,
 				borderBottom: `2px solid ${cls.color}`,
 			}}
@@ -126,9 +125,8 @@ function ScrollDots({ total, current }: { total: number; current: number }) {
 					style={{
 						width: i === current ? 14 : 4,
 						height: 3,
-						borderRadius: 2,
-						background:
-							i === current ? "#fff" : "rgba(255,255,255,0.2)",
+						borderRadius: 0,
+						background: i === current ? "#fff" : "#3A3A42",
 						transition: "width 0.25s, background 0.25s",
 					}}
 				/>
@@ -194,6 +192,15 @@ export function TimingTower({ state }: { state: AppState }) {
 	const isPerClass = layout === "per_class";
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
 
+	function classDisplayDriver(d: Driver, classPos: number): Driver {
+		return {
+			...d,
+			position: classPos,
+			gap: d.classGap ?? d.gap,
+			interval: d.classInterval ?? d.interval,
+		};
+	}
+
 	const sorted = useMemo(() => {
 		const arr = [...drivers];
 		if (isTimed && timedSortMode === "laptime") {
@@ -216,7 +223,9 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	const filtered = useMemo(() => {
 		if (!classFilter || isPerClass) return sorted;
-		return sorted.filter((d) => d.class === classFilter);
+		return sorted
+			.filter((d) => d.class === classFilter)
+			.map((d, i) => classDisplayDriver(d, d.classPosition ?? i + 1));
 	}, [sorted, classFilter, isPerClass]);
 
 	const fightGroups = useMemo(() => {
@@ -351,15 +360,6 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	// ── Render ────────────────────────────────────────────────────────────────
 
-	function classDisplayDriver(d: Driver, classPos: number): Driver {
-		return {
-			...d,
-			position: classPos,
-			gap: d.classGap ?? d.gap,
-			interval: d.classInterval ?? d.interval,
-		};
-	}
-
 	const renderedFights = new Set<string>();
 
 	function renderMixedRow(driver: Driver, rowIndex: number) {
@@ -455,7 +455,6 @@ export function TimingTower({ state }: { state: AppState }) {
 					width: towerWidth,
 					fontFamily: FONT_BROADCAST,
 					borderRadius: RADIUS_OUTER,
-					boxShadow: SHADOW_PANEL,
 					background: SURFACE_GRAD,
 					border: `1px solid ${BORDER_MID}`,
 					overflow: "hidden",
@@ -463,8 +462,6 @@ export function TimingTower({ state }: { state: AppState }) {
 					isolation: "isolate",
 				}}
 			>
-				<PanelTexture />
-
 				<motion.div variants={TOWER_VARIANTS.header}>
 					<SessionHeader state={state} mini={isMini} />
 				</motion.div>
@@ -502,8 +499,7 @@ export function TimingTower({ state }: { state: AppState }) {
 													alignItems: "center",
 													justifyContent: "flex-end",
 													paddingRight: 9,
-													background:
-														"rgba(255,255,255,0.03)",
+													background: SURFACE_RAISED,
 													borderBottom: `1px solid ${BORDER_DIM}`,
 													overflow: "hidden",
 												}}

@@ -3,11 +3,9 @@ import {
 	FONT_BROADCAST,
 	PURPLE,
 	RADIUS_OUTER,
-	SHADOW_PANEL,
 	SURFACE_GRAD,
 } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
-import { PanelTexture } from "../PanelTexture";
 
 export function DriverCard({ driver }: { driver: Driver }) {
 	const showFastest = driver.isFastestLap;
@@ -22,7 +20,6 @@ export function DriverCard({ driver }: { driver: Driver }) {
 				overflow: "hidden",
 				borderRadius: RADIUS_OUTER,
 				fontFamily: FONT_BROADCAST,
-				boxShadow: SHADOW_PANEL,
 			}}
 		>
 			{/* Position block */}
@@ -43,7 +40,6 @@ export function DriverCard({ driver }: { driver: Driver }) {
 						color: "#fff",
 						lineHeight: 1,
 						letterSpacing: "-0.03em",
-						textShadow: "0 2px 10px rgba(0,0,0,0.4)",
 					}}
 				>
 					{driver.position}
@@ -66,12 +62,11 @@ export function DriverCard({ driver }: { driver: Driver }) {
 					isolation: "isolate",
 				}}
 			>
-				{!showFastest && <PanelTexture />}
 				<span
 					style={{
 						fontSize: 10,
 						fontWeight: 600,
-						color: showFastest ? PURPLE : "rgba(255,255,255,0.45)",
+						color: showFastest ? PURPLE : "#79797B",
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -98,7 +93,7 @@ export function DriverCard({ driver }: { driver: Driver }) {
 					style={{
 						fontSize: 10,
 						fontWeight: 700,
-						color: showFastest ? PURPLE : "rgba(255,255,255,0.38)",
+						color: showFastest ? PURPLE : "#68686A",
 						letterSpacing: "0.14em",
 						textTransform: "uppercase",
 						lineHeight: 1,

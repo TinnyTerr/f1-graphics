@@ -60,7 +60,7 @@ export function ReplayTransitionCard() {
 				position: "absolute",
 				inset: 0,
 				zIndex: 500,
-				background: "rgba(0,0,0,0.82)",
+				background: "#050507",
 				display: "flex",
 				alignItems: "center",
 				justifyContent: "center",
@@ -81,7 +81,6 @@ export function ReplayTransitionCard() {
 					height: 2,
 					background: ACCENT,
 					transformOrigin: "left center",
-					boxShadow: `0 0 24px ${ACCENT}`,
 				}}
 				initial={{ scaleX: 0 }}
 				animate={{ scaleX: 1 }}
@@ -99,7 +98,6 @@ export function ReplayTransitionCard() {
 					height: 2,
 					background: ACCENT,
 					transformOrigin: "right center",
-					boxShadow: `0 0 24px ${ACCENT}`,
 				}}
 				initial={{ scaleX: 0 }}
 				animate={{ scaleX: 1 }}
@@ -233,7 +231,7 @@ export function ReplayBug({
 					<span
 						style={{
 							fontSize: 9,
-							color: "rgba(255,255,255,0.45)",
+							color: "#79797B",
 							letterSpacing: "0.12em",
 							textTransform: "uppercase",
 							paddingLeft: 13,
@@ -257,10 +255,10 @@ export function LivePiP({ visible }: { visible: boolean }) {
 				zIndex: 390,
 				width: 480,
 				height: 270,
-				border: "2px solid rgba(255,255,255,0.15)",
+				border: "2px solid #303033",
 				borderRadius: 10,
 				overflow: "hidden",
-				background: "rgba(0,0,0,0.45)",
+				background: "#060608",
 				display: "flex",
 				alignItems: "flex-start",
 				justifyContent: "flex-end",

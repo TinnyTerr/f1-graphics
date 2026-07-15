@@ -5,11 +5,9 @@ import {
 	GREEN,
 	RADIUS_OUTER,
 	RED,
-	SHADOW_PANEL,
 	SURFACE_GRAD,
 } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
-import { PanelTexture } from "../PanelTexture";
 
 const CARD_WIDTH = 960;
 const DRIVER_WIDTH = 380;
@@ -57,7 +55,6 @@ function DriverBlock({
 						color: "#fff",
 						lineHeight: 1,
 						letterSpacing: "-0.03em",
-						textShadow: "0 2px 10px rgba(0,0,0,0.4)",
 					}}
 				>
 					{driver.position}
@@ -81,12 +78,11 @@ function DriverBlock({
 					isolation: "isolate",
 				}}
 			>
-				<PanelTexture />
 				<span
 					style={{
 						fontSize: 10,
 						fontWeight: 600,
-						color: "rgba(255,255,255,0.45)",
+						color: "#79797B",
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -113,7 +109,7 @@ function DriverBlock({
 					style={{
 						fontSize: 10,
 						fontWeight: 700,
-						color: "rgba(255,255,255,0.38)",
+						color: "#68686A",
 						letterSpacing: "0.14em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -150,11 +146,7 @@ export function BattleCard({
 	}, [behind.interval]);
 
 	const trendColor =
-		trend === "gaining"
-			? GREEN
-			: trend === "losing"
-				? RED
-				: "rgba(255,255,255,0.85)";
+		trend === "gaining" ? GREEN : trend === "losing" ? RED : "#DADADB";
 	const trendArrow =
 		trend === "gaining" ? "▲" : trend === "losing" ? "▼" : null;
 
@@ -167,7 +159,6 @@ export function BattleCard({
 				fontFamily: FONT_BROADCAST,
 				borderRadius: RADIUS_OUTER,
 				overflow: "hidden",
-				boxShadow: SHADOW_PANEL,
 			}}
 		>
 			<DriverBlock driver={ahead} mirrored={false} />
@@ -183,13 +174,12 @@ export function BattleCard({
 					justifyContent: "center",
 					flexShrink: 0,
 					gap: 6,
-					borderTop: "3px solid rgba(255,255,255,0.1)",
+					borderTop: "3px solid #232327",
 					position: "relative",
 					overflow: "hidden",
 					isolation: "isolate",
 				}}
 			>
-				<PanelTexture />
 				<div
 					style={{
 						position: "absolute",
@@ -197,7 +187,7 @@ export function BattleCard({
 						bottom: 0,
 						left: 0,
 						width: 1,
-						background: "rgba(255,255,255,0.07)",
+						background: "#1C1C20",
 					}}
 				/>
 				<div
@@ -207,14 +197,14 @@ export function BattleCard({
 						bottom: 0,
 						right: 0,
 						width: 1,
-						background: "rgba(255,255,255,0.07)",
+						background: "#1C1C20",
 					}}
 				/>
 				<span
 					style={{
 						fontSize: 9,
 						fontWeight: 800,
-						color: "rgba(255,255,255,0.3)",
+						color: "#545457",
 						letterSpacing: "0.28em",
 						textTransform: "uppercase",
 					}}

@@ -1,4 +1,9 @@
-import { BORDER_DIM, FASTEST_GRAD, PURPLE, SURFACE_GRAD } from "../../../shared/colours";
+import {
+	BORDER_DIM,
+	FASTEST_GRAD,
+	PURPLE,
+	SURFACE_GRAD,
+} from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
 
 type FLEvent = Extract<GraphicEvent, { kind: "fastest_lap" }>;
@@ -17,7 +22,7 @@ export function FastestLapPopout({
 			<div
 				style={{
 					padding: "8px 14px",
-					background: `linear-gradient(135deg, ${PURPLE} 0%, rgba(80,0,120,1) 100%)`,
+					background: `linear-gradient(135deg, ${PURPLE} 0%, #500078 100%)`,
 					display: "flex",
 					alignItems: "center",
 					gap: 10,
@@ -45,11 +50,17 @@ export function FastestLapPopout({
 					display: "flex",
 					flexDirection: "column",
 					gap: 8,
-					borderTop: `1px solid rgba(191,0,255,0.3)`,
+					borderTop: "1px solid #470063",
 				}}
 			>
 				{driver && (
-					<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+					<div
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 10,
+						}}
+					>
 						<div
 							style={{
 								width: 5,
@@ -59,11 +70,32 @@ export function FastestLapPopout({
 								borderRadius: 2,
 							}}
 						/>
-						<div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-							<span style={{ fontWeight: 900, color: "#fff", fontSize: 22, letterSpacing: "0.02em", lineHeight: 1 }}>
+						<div
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								gap: 2,
+							}}
+						>
+							<span
+								style={{
+									fontWeight: 900,
+									color: "#fff",
+									fontSize: 22,
+									letterSpacing: "0.02em",
+									lineHeight: 1,
+								}}
+							>
 								{driver.code}
 							</span>
-							<span style={{ fontSize: 10, color: "rgba(255,255,255,0.45)", letterSpacing: "0.1em", textTransform: "uppercase" }}>
+							<span
+								style={{
+									fontSize: 10,
+									color: "#79797B",
+									letterSpacing: "0.1em",
+									textTransform: "uppercase",
+								}}
+							>
 								P{driver.position} · {driver.teamName}
 							</span>
 						</div>
@@ -76,7 +108,7 @@ export function FastestLapPopout({
 						display: "flex",
 						alignItems: "baseline",
 						gap: 12,
-						borderTop: `1px solid rgba(191,0,255,0.2)`,
+						borderTop: "1px solid #340047",
 						paddingTop: 8,
 					}}
 				>
@@ -88,20 +120,32 @@ export function FastestLapPopout({
 							fontVariantNumeric: "tabular-nums",
 							letterSpacing: "0.02em",
 							lineHeight: 1,
-							textShadow: `0 0 20px rgba(191,0,255,0.5)`,
 						}}
 					>
 						{event.time}
 					</span>
 					{event.prev && (
-						<div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-							<span style={{ fontSize: 9, color: "rgba(255,255,255,0.3)", letterSpacing: "0.1em", textTransform: "uppercase" }}>
+						<div
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								gap: 2,
+							}}
+						>
+							<span
+								style={{
+									fontSize: 9,
+									color: "#545457",
+									letterSpacing: "0.1em",
+									textTransform: "uppercase",
+								}}
+							>
 								PREV
 							</span>
 							<span
 								style={{
 									fontSize: 14,
-									color: "rgba(255,255,255,0.4)",
+									color: "#6D6D6F",
 									fontVariantNumeric: "tabular-nums",
 									letterSpacing: "0.02em",
 								}}

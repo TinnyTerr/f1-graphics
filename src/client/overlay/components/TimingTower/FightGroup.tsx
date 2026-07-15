@@ -74,9 +74,9 @@ export function FightGroup({
 				<div
 					style={{
 						padding: "4px 10px",
-						background: "rgba(255,200,0,0.07)",
-						borderTop: `1px solid rgba(255,200,0,0.22)`,
-						borderBottom: `1px solid rgba(255,200,0,0.12)`,
+						background: "#1C180E",
+						borderTop: "1px solid #41350C",
+						borderBottom: "1px solid #28220D",
 						fontSize: 8,
 						fontWeight: 800,
 						color: "#FFD700",
@@ -91,8 +91,8 @@ export function FightGroup({
 				{/* Fight block */}
 				<div
 					style={{
-						background: "rgba(255,200,0,0.03)",
-						borderLeft: "3px solid rgba(255,200,0,0.20)",
+						background: "#12110F",
+						borderLeft: "3px solid #3C310C",
 					}}
 				>
 					<FullNameRow driver={d1} />
@@ -101,7 +101,7 @@ export function FightGroup({
 					<div
 						style={{
 							height: ROW_HEIGHT * 2,
-							background: "rgba(0,0,0,0.55)",
+							background: "#050507",
 							display: "flex",
 							alignItems: "center",
 							justifyContent: "center",
@@ -139,9 +139,9 @@ export function FightGroup({
 			<div
 				style={{
 					padding: "4px 10px",
-					background: "rgba(255,200,0,0.07)",
-					borderTop: `1px solid rgba(255,200,0,0.22)`,
-					borderBottom: `1px solid rgba(255,200,0,0.12)`,
+					background: "#1C180E",
+					borderTop: "1px solid #41350C",
+					borderBottom: "1px solid #28220D",
 					fontSize: 8,
 					fontWeight: 800,
 					color: "#FFD700",
@@ -159,9 +159,9 @@ export function FightGroup({
 						display: "flex",
 						alignItems: "center",
 						height: ROW_HEIGHT,
-						background: "rgba(255,200,0,0.05)",
+						background: "#17140E",
 						borderLeft: `5px solid ${d.teamColour}`,
-						outline: "1px solid rgba(255,200,0,0.15)",
+						outline: "1px solid #30270D",
 						outlineOffset: -1,
 						borderBottom: `1px solid ${BORDER_DIM}`,
 						paddingRight: 9,
@@ -193,7 +193,7 @@ export function FightGroup({
 					<div
 						style={{
 							fontSize: 11,
-							color: "rgba(255,255,255,0.7)",
+							color: "#B6B6B7",
 							fontVariantNumeric: "tabular-nums",
 							letterSpacing: "0.02em",
 						}}

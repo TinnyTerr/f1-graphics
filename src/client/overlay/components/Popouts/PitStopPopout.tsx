@@ -9,7 +9,7 @@ import type { Driver, GraphicEvent } from "../../../shared/types";
 type PitOutEvent = Extract<GraphicEvent, { kind: "pit_out" }>;
 type PitInEvent = Extract<GraphicEvent, { kind: "pit_in" }>;
 
-const HEADER_BG = "linear-gradient(135deg, rgba(60,62,80,1) 0%, rgba(40,42,58,1) 100%)";
+const HEADER_BG = "linear-gradient(135deg, #3C3E50 0%, #282A3A 100%)";
 const PIT_AMBER = "#FF9500";
 
 function DriverLine({ driver }: { driver: Driver | undefined }) {
@@ -26,10 +26,25 @@ function DriverLine({ driver }: { driver: Driver | undefined }) {
 				}}
 			/>
 			<div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-				<span style={{ fontWeight: 900, color: "#fff", fontSize: 22, letterSpacing: "0.02em", lineHeight: 1 }}>
+				<span
+					style={{
+						fontWeight: 900,
+						color: "#fff",
+						fontSize: 22,
+						letterSpacing: "0.02em",
+						lineHeight: 1,
+					}}
+				>
 					{driver.code}
 				</span>
-				<span style={{ fontSize: 10, color: "rgba(255,255,255,0.45)", letterSpacing: "0.1em", textTransform: "uppercase" }}>
+				<span
+					style={{
+						fontSize: 10,
+						color: "#79797B",
+						letterSpacing: "0.1em",
+						textTransform: "uppercase",
+					}}
+				>
 					P{driver.position} · {driver.teamName}
 				</span>
 			</div>
@@ -47,14 +62,23 @@ function TyreCircle({ compound }: { compound: string }) {
 				height: 52,
 				borderRadius: "50%",
 				border: `3px solid ${col}`,
-				background: "rgba(0,0,0,0.4)",
+				background: "#070709",
 				display: "flex",
 				alignItems: "center",
 				justifyContent: "center",
 				flexShrink: 0,
 			}}
 		>
-			<span style={{ fontSize: 20, fontWeight: 900, color: col, lineHeight: 1 }}>{letter}</span>
+			<span
+				style={{
+					fontSize: 20,
+					fontWeight: 900,
+					color: col,
+					lineHeight: 1,
+				}}
+			>
+				{letter}
+			</span>
 		</div>
 	);
 }
@@ -84,7 +108,6 @@ export function PitInPopout({
 						height: 8,
 						borderRadius: "50%",
 						background: PIT_AMBER,
-						boxShadow: `0 0 8px ${PIT_AMBER}`,
 					}}
 				/>
 				<span
@@ -102,7 +125,7 @@ export function PitInPopout({
 					style={{
 						marginLeft: "auto",
 						fontSize: 10,
-						color: "rgba(255,255,255,0.4)",
+						color: "#6D6D6F",
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 					}}
@@ -121,8 +144,25 @@ export function PitInPopout({
 				}}
 			>
 				<DriverLine driver={driver} />
-				<div style={{ marginLeft: "auto", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-					<span style={{ fontSize: 11, color: PIT_AMBER, fontWeight: 700, letterSpacing: "0.08em" }}>PITTING…</span>
+				<div
+					style={{
+						marginLeft: "auto",
+						display: "flex",
+						flexDirection: "column",
+						alignItems: "flex-end",
+						gap: 4,
+					}}
+				>
+					<span
+						style={{
+							fontSize: 11,
+							color: PIT_AMBER,
+							fontWeight: 700,
+							letterSpacing: "0.08em",
+						}}
+					>
+						PITTING…
+					</span>
 				</div>
 			</div>
 		</>
@@ -137,8 +177,11 @@ export function PitOutPopout({
 	drivers: Driver[];
 }) {
 	const driver = drivers.find((d) => d.code === event.driver);
-	const tyreName = TYRE_FULL[event.tyre as keyof typeof TYRE_FULL] ?? event.tyre.toUpperCase();
-	const tyreCol = TYRE_COLOUR[event.tyre as keyof typeof TYRE_COLOUR] ?? "#888";
+	const tyreName =
+		TYRE_FULL[event.tyre as keyof typeof TYRE_FULL] ??
+		event.tyre.toUpperCase();
+	const tyreCol =
+		TYRE_COLOUR[event.tyre as keyof typeof TYRE_COLOUR] ?? "#888";
 
 	return (
 		<>
@@ -157,7 +200,6 @@ export function PitOutPopout({
 						height: 8,
 						borderRadius: "50%",
 						background: PIT_AMBER,
-						boxShadow: `0 0 8px ${PIT_AMBER}`,
 					}}
 				/>
 				<span
@@ -175,7 +217,7 @@ export function PitOutPopout({
 					style={{
 						marginLeft: "auto",
 						fontSize: 10,
-						color: "rgba(255,255,255,0.4)",
+						color: "#6D6D6F",
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 					}}
@@ -219,9 +261,22 @@ export function PitOutPopout({
 					</span>
 
 					{/* Tyre row */}
-					<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+					<div
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+						}}
+					>
 						<TyreCircle compound={event.tyre} />
-						<span style={{ fontSize: 14, fontWeight: 800, color: tyreCol, letterSpacing: "0.06em" }}>
+						<span
+							style={{
+								fontSize: 14,
+								fontWeight: 800,
+								color: tyreCol,
+								letterSpacing: "0.06em",
+							}}
+						>
 							{tyreName}
 						</span>
 					</div>

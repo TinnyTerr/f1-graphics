@@ -4,11 +4,9 @@ import {
 	FONT_BROADCAST,
 	GOLD,
 	RADIUS_OUTER,
-	SHADOW_PANEL,
 	SURFACE_GRAD,
 } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
-import { PanelTexture } from "../PanelTexture";
 
 const PODIUM_WIDTH = 300;
 
@@ -43,7 +41,6 @@ function PodiumDriverCard({
 				overflow: "hidden",
 				borderRadius: RADIUS_OUTER,
 				fontFamily: FONT_BROADCAST,
-				boxShadow: SHADOW_PANEL,
 			}}
 		>
 			{/* Main card */}
@@ -74,9 +71,6 @@ function PodiumDriverCard({
 							color: isFirst ? "#000" : "#fff",
 							lineHeight: 1,
 							letterSpacing: "-0.03em",
-							textShadow: isFirst
-								? "none"
-								: "0 2px 10px rgba(0,0,0,0.4)",
 						}}
 					>
 						{driver.position}
@@ -85,9 +79,7 @@ function PodiumDriverCard({
 						style={{
 							fontSize: 8,
 							fontWeight: 900,
-							color: isFirst
-								? "rgba(0,0,0,0.55)"
-								: "rgba(255,255,255,0.6)",
+							color: isFirst ? "#3A3A3A" : "#9D9D9F",
 							letterSpacing: "0.12em",
 						}}
 					>
@@ -111,12 +103,11 @@ function PodiumDriverCard({
 						isolation: "isolate",
 					}}
 				>
-					<PanelTexture />
 					<span
 						style={{
 							fontSize: 10,
 							fontWeight: 600,
-							color: "rgba(255,255,255,0.45)",
+							color: "#79797B",
 							letterSpacing: "0.1em",
 							textTransform: "uppercase",
 							lineHeight: 1,
@@ -168,7 +159,7 @@ function PodiumDriverCard({
 								style={{
 									fontSize: 7,
 									fontWeight: 800,
-									color: "rgba(255,255,255,0.65)",
+									color: "#AAAAAB",
 									letterSpacing: "0.24em",
 									textTransform: "uppercase",
 									lineHeight: 1,

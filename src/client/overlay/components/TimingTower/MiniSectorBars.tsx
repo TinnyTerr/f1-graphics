@@ -21,7 +21,7 @@ export function MiniSectorBars({ sectors }: { sectors: SectorTime[] }) {
 					style={{
 						width: 8,
 						height: 4,
-						borderRadius: 1,
+						borderRadius: 0,
 						background: SECTOR_COLOUR[s.status] ?? "#444",
 						flexShrink: 0,
 						transition: "background 0.3s",

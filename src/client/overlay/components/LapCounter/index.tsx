@@ -1,9 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-	F1_RED,
-	RADIUS_INNER,
-	SURFACE_GRAD,
-} from "../../../shared/colours";
+import { F1_RED, RADIUS_INNER, SURFACE_GRAD } from "../../../shared/colours";
 import type { SessionInfo } from "../../../shared/types";
 
 const F1D = "'F1Display', 'Arial Narrow', Arial, sans-serif";
@@ -30,7 +26,8 @@ function useCountdown(session: SessionInfo): string | null {
 	}, [session.clockStartedAt]);
 
 	if (session.clockStartedAt !== null && session.clockTotalMs !== null) {
-		const remaining = session.clockTotalMs - (Date.now() - session.clockStartedAt);
+		const remaining =
+			session.clockTotalMs - (Date.now() - session.clockStartedAt);
 		void tick;
 		return formatMs(remaining);
 	}
@@ -62,7 +59,6 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 				gap: 8,
 				boxSizing: "border-box",
 				overflow: "hidden",
-				boxShadow: "0 4px 20px rgba(0,0,0,0.7)",
 			}}
 		>
 			{showLap && (
@@ -70,7 +66,7 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 					style={{
 						fontFamily: F1W,
 						fontSize: 11,
-						color: "rgba(255,255,255,0.55)",
+						color: "#919193",
 						letterSpacing: "0.18em",
 						flexShrink: 0,
 						alignSelf: "flex-start",
@@ -102,7 +98,7 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 					style={{
 						fontFamily: F1R,
 						fontSize: 18,
-						color: "rgba(255,255,255,0.45)",
+						color: "#79797B",
 						fontVariantNumeric: "tabular-nums",
 						letterSpacing: "0.01em",
 						alignSelf: "flex-end",
@@ -119,7 +115,7 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 						style={{
 							fontFamily: F1W,
 							fontSize: 11,
-							color: "rgba(255,255,255,0.55)",
+							color: "#919193",
 							letterSpacing: "0.15em",
 							flexShrink: 0,
 							alignSelf: "flex-start",
@@ -152,7 +148,6 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 						color: "#FFD700",
 						letterSpacing: "0.18em",
 						marginLeft: "auto",
-						textShadow: "0 0 12px rgba(255,215,0,0.6)",
 					}}
 				>
 					FINAL

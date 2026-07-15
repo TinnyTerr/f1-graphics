@@ -18,7 +18,7 @@ function DriverBlock({
 				style={{
 					fontSize: 8,
 					fontWeight: 800,
-					color: "rgba(255,255,255,0.35)",
+					color: "#616164",
 					letterSpacing: "0.2em",
 					textTransform: "uppercase",
 				}}
@@ -35,11 +35,27 @@ function DriverBlock({
 						borderRadius: 2,
 					}}
 				/>
-				<div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-					<span style={{ fontWeight: 900, color: "#fff", fontSize: 22, letterSpacing: "0.02em", lineHeight: 1 }}>
+				<div
+					style={{ display: "flex", flexDirection: "column", gap: 2 }}
+				>
+					<span
+						style={{
+							fontWeight: 900,
+							color: "#fff",
+							fontSize: 22,
+							letterSpacing: "0.02em",
+							lineHeight: 1,
+						}}
+					>
 						{driver.code}
 					</span>
-					<span style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", letterSpacing: "0.08em" }}>
+					<span
+						style={{
+							fontSize: 10,
+							color: "#6D6D6F",
+							letterSpacing: "0.08em",
+						}}
+					>
 						P{driver.position}
 					</span>
 				</div>
@@ -66,7 +82,7 @@ export function OvertakePopout({
 			<div
 				style={{
 					padding: "8px 14px",
-					background: `linear-gradient(135deg, ${F1_RED} 0%, rgba(160,0,20,1) 100%)`,
+					background: `linear-gradient(135deg, ${F1_RED} 0%, #A00014 100%)`,
 					display: "flex",
 					alignItems: "center",
 					gap: 10,
@@ -89,7 +105,7 @@ export function OvertakePopout({
 						style={{
 							marginLeft: "auto",
 							fontSize: 10,
-							color: "rgba(255,255,255,0.5)",
+							color: "#858589",
 							letterSpacing: "0.1em",
 							textTransform: "uppercase",
 						}}
@@ -118,7 +134,12 @@ export function OvertakePopout({
 						<motion.div
 							initial={{ scale: 0.5, opacity: 0 }}
 							animate={{ scale: 1, opacity: 1 }}
-							transition={{ delay: 0.15, type: "spring", stiffness: 300, damping: 18 }}
+							transition={{
+								delay: 0.15,
+								type: "spring",
+								stiffness: 300,
+								damping: 18,
+							}}
 							style={{
 								flex: 1,
 								display: "flex",
@@ -134,7 +155,14 @@ export function OvertakePopout({
 									gap: 2,
 								}}
 							>
-								<div style={{ width: 24, height: 2, background: F1_RED, borderRadius: 1 }} />
+								<div
+									style={{
+										width: 24,
+										height: 2,
+										background: F1_RED,
+										borderRadius: 1,
+									}}
+								/>
 								<div
 									style={{
 										width: 0,

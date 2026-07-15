@@ -299,26 +299,26 @@ export const RC_SOURCE_STYLES: Record<
 	{ bg: string; border: string; colour: string; label: string }
 > = {
 	race_control: {
-		bg: "rgba(4,8,30,0.96)",
-		border: "rgba(80,120,255,0.25)",
+		bg: "#04081E",
+		border: "#17264F",
 		colour: "#4477ff",
 		label: "RACE CONTROL",
 	},
 	stewards: {
-		bg: "rgba(30,12,4,0.96)",
-		border: "rgba(255,120,40,0.25)",
+		bg: "#1E0C04",
+		border: "#44230F",
 		colour: "#FF8800",
 		label: "STEWARDS",
 	},
 	race_director: {
-		bg: "rgba(4,20,4,0.96)",
-		border: "rgba(40,200,60,0.25)",
+		bg: "#041404",
+		border: "#0D3A13",
 		colour: "#22CC44",
 		label: "RACE DIRECTOR",
 	},
 	fia: {
-		bg: "rgba(20,4,30,0.96)",
-		border: "rgba(150,60,255,0.25)",
+		bg: "#14041E",
+		border: "#2C1349",
 		colour: "#9944ff",
 		label: "FIA",
 	},

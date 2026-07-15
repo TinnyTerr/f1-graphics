@@ -3,11 +3,9 @@ import {
 	GREEN,
 	RADIUS_OUTER,
 	RED,
-	SHADOW_PANEL,
 	SURFACE_GRAD,
 } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
-import { PanelTexture } from "../PanelTexture";
 
 function HistoryDriverCard({ driver }: { driver: Driver }) {
 	const teamCol = driver.teamColour;
@@ -15,7 +13,7 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 	const startPos = driver.position + change;
 	const gained = change > 0;
 	const lost = change < 0;
-	const changeColor = gained ? GREEN : lost ? RED : "rgba(255,255,255,0.4)";
+	const changeColor = gained ? GREEN : lost ? RED : "#6D6D6F";
 	const arrow = gained ? "▲" : lost ? "▼" : "—";
 
 	return (
@@ -27,7 +25,6 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 				overflow: "hidden",
 				borderRadius: RADIUS_OUTER,
 				fontFamily: FONT_BROADCAST,
-				boxShadow: SHADOW_PANEL,
 			}}
 		>
 			{/* Team colour bar */}
@@ -49,7 +46,6 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 					isolation: "isolate",
 				}}
 			>
-				<PanelTexture />
 				{/* Name row */}
 				<div
 					style={{ display: "flex", flexDirection: "column", gap: 1 }}
@@ -58,7 +54,7 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 						style={{
 							fontSize: 9,
 							fontWeight: 600,
-							color: "rgba(255,255,255,0.45)",
+							color: "#79797B",
 							letterSpacing: "0.1em",
 							textTransform: "uppercase",
 							lineHeight: 1,
@@ -96,7 +92,7 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 							style={{
 								fontSize: 8,
 								fontWeight: 700,
-								color: "rgba(255,255,255,0.3)",
+								color: "#545457",
 								letterSpacing: "0.16em",
 								textTransform: "uppercase",
 							}}
@@ -107,7 +103,7 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 							style={{
 								fontSize: 26,
 								fontWeight: 900,
-								color: "rgba(255,255,255,0.55)",
+								color: "#919193",
 								lineHeight: 1,
 								fontVariantNumeric: "tabular-nums",
 							}}
@@ -137,7 +133,7 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 							style={{
 								fontSize: 8,
 								fontWeight: 700,
-								color: "rgba(255,255,255,0.3)",
+								color: "#545457",
 								letterSpacing: "0.16em",
 								textTransform: "uppercase",
 							}}

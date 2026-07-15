@@ -50,7 +50,6 @@ function RCBanner({ message }: { message: RaceControlMessage }) {
 				gap: 20,
 				fontFamily: FONT_BROADCAST,
 				whiteSpace: "nowrap",
-				boxShadow: `0 8px 36px rgba(0,0,0,0.8), 0 0 0 1px ${style.border}22`,
 			}}
 		>
 			<div
@@ -59,7 +58,7 @@ function RCBanner({ message }: { message: RaceControlMessage }) {
 					flexDirection: "column",
 					alignItems: "center",
 					gap: 2,
-					borderRight: `1px solid rgba(255,255,255,0.12)`,
+					borderRight: "1px solid #28282C",
 					paddingRight: 20,
 					flexShrink: 0,
 				}}
@@ -72,7 +71,6 @@ function RCBanner({ message }: { message: RaceControlMessage }) {
 						letterSpacing: "0.28em",
 						textTransform: "uppercase",
 						lineHeight: 1,
-						opacity: 0.75,
 					}}
 				>
 					RACE CONTROL
