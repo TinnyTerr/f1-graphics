@@ -11,7 +11,6 @@ import {
 import type { AppState, TrackStatus } from "../../../shared/types";
 import {
 	SERIES_ACCENT,
-	SERIES_LABEL,
 	TRACK_STATUS_ACCENT,
 	TRACK_STATUS_LABEL,
 } from "../../../shared/types";
@@ -82,7 +81,6 @@ export function SessionHeader({
 	const { session, trackStatus, graphics } = state;
 	const series = graphics.series ?? "F1";
 	const seriesAccent = SERIES_ACCENT[series];
-	const seriesLabel = SERIES_LABEL[series];
 
 	const isTimed = session.type === "timed";
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
@@ -236,64 +234,6 @@ export function SessionHeader({
 				transition={{ duration: 0.35 }}
 				style={{ height: 4, width: "100%" }}
 			/>
-
-			{/* Series strip */}
-			<div
-				style={{
-					display: "flex",
-					alignItems: "center",
-					gap: 8,
-					padding: "5px 10px 5px 12px",
-					background: "#0E0F13",
-					borderBottom: `1px solid ${BORDER_DIM}`,
-					fontFamily: FONT_BROADCAST,
-				}}
-			>
-				{/* Series pill */}
-				<div
-					style={{
-						background: seriesAccent,
-						borderRadius: 1,
-						padding: "2px 6px",
-						flexShrink: 0,
-					}}
-				>
-					<span
-						style={{
-							fontSize: 9,
-							fontWeight: 900,
-							color: "#fff",
-							letterSpacing: "0.1em",
-						}}
-					>
-						{series}
-					</span>
-				</div>
-				<span
-					style={{
-						fontSize: 9,
-						fontWeight: 700,
-						color: TEXT_MID,
-						letterSpacing: "0.18em",
-						textTransform: "uppercase",
-						flex: 1,
-					}}
-				>
-					{seriesLabel}
-				</span>
-				{/* Session type badge */}
-				<span
-					style={{
-						fontSize: 9,
-						fontWeight: 800,
-						color: seriesAccent,
-						letterSpacing: "0.18em",
-						textTransform: "uppercase",
-					}}
-				>
-					{sessionType}
-				</span>
-			</div>
 
 			{/* Main header row */}
 			<div
