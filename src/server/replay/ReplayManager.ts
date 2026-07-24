@@ -1,6 +1,7 @@
 import type { AppState, DeepPartial, Driver } from "../../client/shared/types";
 import { log } from "../logger";
 import type { StateManager } from "../state/StateManager";
+import { PositionLapTimer } from "./PositionLapTimer";
 import { ReplayTimeline } from "./ReplayTimeline";
 
 type Flag =
@@ -34,13 +35,29 @@ export type ReplayEvent =
 			label?: string;
 			subLabel?: string;
 	  }
+	// Session countdown expressed as "X ms were left on the clock at this
+	// point of the replay". Playback rebases it onto the live countdown logic
+	// (clockStartedAt/clockTotalMs) instead of replaying timeRemaining strings.
+	| { time: string; clockRemainingMs: number }
 	| { time: string; state: DeepPartial<AppState> };
 
 export interface ReplaySchema {
 	sessionName?: string;
 	speedMultiplier?: number;
-	cars: ReplayCar[];
+	/**
+	 * Full AppState snapshot captured when the recording started. Applied
+	 * before any events fire so the replay opens exactly as the session did.
+	 */
+	initialState?: DeepPartial<AppState>;
+	/**
+	 * Checkpoint-based car list (hand-written replays / legacy recordings).
+	 * Optional — recorder-produced replays carry everything in
+	 * initialState + state events instead.
+	 */
+	cars?: ReplayCar[];
 	events?: ReplayEvent[];
+	/** Total recording length; lets playback outlive the last event. */
+	durationMs?: number;
 }
 
 function parseReplayTime(t: string): number {
@@ -55,6 +72,17 @@ function parseReplayTime(t: string): number {
 
 function formatGap(ms: number): string {
 	return `+${(ms / 1_000).toFixed(3)}`;
+}
+
+function formatClock(ms: number): string | null {
+	const total = Math.floor(ms / 1000);
+	if (total <= 0) return null;
+	const h = Math.floor(total / 3600);
+	const m = Math.floor((total % 3600) / 60);
+	const s = total % 60;
+	if (h > 0)
+		return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+	return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
 const FLAG_TO_TRACK_STATUS: Record<string, string> = {
@@ -73,6 +101,17 @@ export class ReplayManager {
 	private _schema: ReplaySchema | null = null;
 	private _timeline: ReplayTimeline = new ReplayTimeline();
 	private _running = false;
+	private _stepped = false;
+	private _sm: StateManager | null = null;
+	// Last clock event fired in stepped mode — advanceTo() derives the
+	// displayed countdown from it because the browser clock is virtualised.
+	private _steppedClock: { anchorMs: number; remainingMs: number } | null =
+		null;
+	// Position-derived lap timer — overlays lastLap/fastestLap on top of
+	// whatever the connector recorded, replacing it with times derived from
+	// driverTrackPositions crossings instead. Live output is untouched.
+	private _positionTimer: PositionLapTimer | null = null;
+	private _timingReferenceFrac = 0;
 
 	get stored(): boolean {
 		return this._schema !== null;
@@ -83,16 +122,40 @@ export class ReplayManager {
 	get schema(): ReplaySchema | null {
 		return this._schema;
 	}
+	get timingReferenceFrac(): number {
+		return this._timingReferenceFrac;
+	}
+
+	/** Rebuild the position-derived lap-time table. `frac` null resets to auto (0). */
+	setTimingReference(frac: number | null): void {
+		this._timingReferenceFrac = frac ?? 0;
+		if (this._schema) {
+			this._positionTimer = new PositionLapTimer(
+				this._schema,
+				this._timingReferenceFrac,
+			);
+		}
+		log.info("ReplayManager.setTimingReference", {
+			referenceFrac: this._timingReferenceFrac,
+			hasData: this._positionTimer?.hasData ?? false,
+		});
+	}
 
 	store(schema: ReplaySchema): void {
 		this._schema = schema;
-		const totalCheckpoints = schema.cars.reduce(
+		this._positionTimer = new PositionLapTimer(
+			schema,
+			this._timingReferenceFrac,
+		);
+		const cars = schema.cars ?? [];
+		const totalCheckpoints = cars.reduce(
 			(n, c) => n + c.checkpoints.length,
 			0,
 		);
 		log.info("ReplayManager.store — schema loaded", {
 			session: schema.sessionName,
-			cars: schema.cars.length,
+			cars: cars.length,
+			hasInitialState: schema.initialState !== undefined,
 			events: schema.events?.length ?? 0,
 			totalCheckpoints,
 			speedMultiplier: schema.speedMultiplier ?? 1,
@@ -115,11 +178,59 @@ export class ReplayManager {
 	}
 
 	advanceTo(timeMs: number): number {
-		return this._timeline.advanceTo(timeMs);
+		const fired = this._timeline.advanceTo(timeMs);
+		// The stepped renderer virtualises the browser clock, so the countdown
+		// is synthesised server-side from the last clock event instead of
+		// letting the overlay tick clockStartedAt against Date.now().
+		if (this._stepped && this._steppedClock && this._sm) {
+			const { anchorMs, remainingMs } = this._steppedClock;
+			this._sm.patch({
+				session: {
+					timeRemaining: formatClock(
+						remainingMs - (timeMs - anchorMs),
+					),
+				},
+			});
+		}
+		return fired;
 	}
 
 	get durationMs(): number {
-		return this._timeline.durationMs;
+		return Math.max(
+			this._timeline.durationMs,
+			this._schema?.durationMs ?? 0,
+		);
+	}
+
+	/**
+	 * Overlay position-derived lastLap/fastestLap onto sm's current drivers,
+	 * for whichever driver codes the timer has crossing data for at atMs.
+	 * No-op if the schema carried no driverTrackPositions samples.
+	 */
+	private _applyPositionTiming(sm: StateManager, atMs: number): void {
+		const timer = this._positionTimer;
+		if (!timer?.hasData) return;
+		let changed = false;
+		const drivers = sm.state.drivers.map((d) => {
+			const lastLap = timer.lastLapAt(d.code, atMs);
+			const fastestLap = timer.fastestLapAt(d.code, atMs);
+			if (lastLap === null && fastestLap === null) return d;
+			changed = true;
+			return {
+				...d,
+				...(lastLap !== null ? { lastLap } : {}),
+				...(fastestLap !== null
+					? {
+							fastestLap,
+							isFastestLap: timer.isOverallFastestAt(
+								d.code,
+								atMs,
+							),
+						}
+					: {}),
+			};
+		});
+		if (changed) sm.patch({ drivers });
 	}
 
 	private _prepare(
@@ -129,16 +240,20 @@ export class ReplayManager {
 		if (!this._schema) throw new Error("No replay stored");
 		log.info(`ReplayManager.${via}`, {
 			session: this._schema.sessionName,
-			cars: this._schema.cars.length,
+			cars: this._schema.cars?.length ?? 0,
 		});
 		this.stop();
 		this._running = true;
+		this._stepped = via === "startStepped";
+		this._sm = sm;
+		this._steppedClock = null;
 
 		const schema = this._schema;
+		const cars = schema.cars ?? [];
 		const speed = schema.speedMultiplier ?? 1;
 
 		// Build initial driver list
-		const initialDrivers: Driver[] = schema.cars.map((car, i) => ({
+		const initialDrivers: Driver[] = cars.map((car, i) => ({
 			position: i + 1,
 			code: car.code,
 			number: car.number,
@@ -171,15 +286,30 @@ export class ReplayManager {
 			count: initialDrivers.length,
 		});
 
+		// Recorder-produced replays open from a full state snapshot, so the
+		// session begins exactly as it looked when recording started.
+		if (schema.initialState) {
+			const snapshot = structuredClone(schema.initialState) as Record<
+				string,
+				unknown
+			>;
+			delete snapshot.replay;
+			sm.patch(snapshot as DeepPartial<AppState>);
+			this._applyPositionTiming(sm, 0);
+		}
+
 		sm.patch({
 			session: {
-				name: schema.sessionName ?? "REPLAY",
-				// Clear any live-connector clock so replayed `session.timeRemaining`
-				// values in the events array aren't overridden by a stale countdown.
+				name:
+					schema.sessionName ??
+					schema.initialState?.session?.name ??
+					"REPLAY",
+				// Clear any live-connector clock; clock events rebase the
+				// countdown onto playback time as they fire.
 				clockStartedAt: null,
 				clockTotalMs: null,
 			},
-			drivers: initialDrivers,
+			...(initialDrivers.length > 0 ? { drivers: initialDrivers } : {}),
 			replay: {
 				// Stepped playback feeds the overlay as if live — don't raise
 				// the on-air REPLAY bug (which suppresses the other overlays).
@@ -191,19 +321,20 @@ export class ReplayManager {
 			},
 		});
 
-		const progress: { cpIdx: number; timeMs: number }[] = schema.cars.map(
-			() => ({ cpIdx: -1, timeMs: 0 }),
-		);
+		const progress: { cpIdx: number; timeMs: number }[] = cars.map(() => ({
+			cpIdx: -1,
+			timeMs: 0,
+		}));
 		const statusOverrides: { retired: boolean; inPit: boolean }[] =
-			schema.cars.map(() => ({ retired: false, inPit: false }));
+			cars.map(() => ({ retired: false, inPit: false }));
 
 		function gapBetween(behindIdx: number, aheadIdx: number): string {
 			const b = progress[behindIdx];
 			const a = progress[aheadIdx];
 			if (!b || !a || b.cpIdx < 0 || a.cpIdx < 0) return "---";
 			const common = Math.min(b.cpIdx, a.cpIdx);
-			const aheadCp = schema.cars[aheadIdx]?.checkpoints[common];
-			const behindCp = schema.cars[behindIdx]?.checkpoints[common];
+			const aheadCp = cars[aheadIdx]?.checkpoints[common];
+			const behindCp = cars[behindIdx]?.checkpoints[common];
 			if (!aheadCp || !behindCp) return "---";
 			return formatGap(
 				parseReplayTime(behindCp) - parseReplayTime(aheadCp),
@@ -211,7 +342,7 @@ export class ReplayManager {
 		}
 
 		function buildDrivers(): Driver[] {
-			const activeIdxs = schema.cars
+			const activeIdxs = cars
 				.map((_, i) => i)
 				.filter((i) => !statusOverrides[i]?.retired)
 				.sort((a, b) => {
@@ -221,7 +352,7 @@ export class ReplayManager {
 					if (pb.cpIdx !== pa.cpIdx) return pb.cpIdx - pa.cpIdx;
 					return pa.timeMs - pb.timeMs;
 				});
-			const retiredIdxs = schema.cars
+			const retiredIdxs = cars
 				.map((_, i) => i)
 				.filter((i) => statusOverrides[i]?.retired);
 			const leaderIdx = activeIdxs[0] ?? 0;
@@ -273,8 +404,8 @@ export class ReplayManager {
 		// Build timeline events
 		const events: import("./ReplayTimeline").TimedEvent[] = [];
 
-		for (let ci = 0; ci < schema.cars.length; ci++) {
-			const car = schema.cars[ci];
+		for (let ci = 0; ci < cars.length; ci++) {
+			const car = cars[ci];
 			if (!car) continue;
 			for (let j = 0; j < car.checkpoints.length; j++) {
 				const cp = car.checkpoints[j];
@@ -287,7 +418,7 @@ export class ReplayManager {
 					timeMs,
 					fire: () => {
 						log.silly("Replay checkpoint", {
-							car: schema.cars[capCi]?.code,
+							car: cars[capCi]?.code,
 							checkpoint: capJ,
 							timeMs,
 						});
@@ -332,6 +463,49 @@ export class ReplayManager {
 						});
 					},
 				});
+			} else if ("clockRemainingMs" in ev) {
+				const remainingMs = ev.clockRemainingMs;
+				events.push({
+					id: `clock-${timeMs}`,
+					timeMs,
+					fire: () => {
+						// Rebase onto the current playback position — after a
+						// seek the timeline may already be past this event.
+						const over = Math.max(
+							0,
+							this._timeline.currentMs - timeMs,
+						);
+						const remaining = Math.round(
+							Math.max(0, remainingMs - over),
+						);
+						log.debug("Replay event: clock", {
+							remainingMs: remaining,
+							timeMs,
+						});
+						if (this._stepped) {
+							this._steppedClock = {
+								anchorMs: timeMs,
+								remainingMs,
+							};
+							sm.patch({
+								session: {
+									clockStartedAt: null,
+									clockTotalMs: null,
+									timeRemaining: formatClock(remaining),
+								},
+							});
+						} else {
+							// Hand the countdown to the overlay's live clock.
+							sm.patch({
+								session: {
+									clockStartedAt: Date.now(),
+									clockTotalMs: remaining,
+									timeRemaining: null,
+								},
+							});
+						}
+					},
+				});
 			} else if ("state" in ev) {
 				const patch = ev.state;
 				events.push({
@@ -343,10 +517,12 @@ export class ReplayManager {
 							timeMs,
 						});
 						sm.patch(patch);
+						if (patch.drivers)
+							this._applyPositionTiming(sm, timeMs);
 					},
 				});
 			} else if ("retired" in ev || "inPit" in ev) {
-				const ci = schema.cars.findIndex(
+				const ci = cars.findIndex(
 					(c) => c.code === (ev as { car: string }).car,
 				);
 				if (ci === -1) {
@@ -362,7 +538,7 @@ export class ReplayManager {
 						timeMs,
 						fire: () => {
 							log.debug("Replay event: retired", {
-								car: schema.cars[ci]?.code,
+								car: cars[ci]?.code,
 								retired: r,
 								timeMs,
 							});
@@ -379,7 +555,7 @@ export class ReplayManager {
 						timeMs,
 						fire: () => {
 							log.debug("Replay event: pit", {
-								car: schema.cars[ci]?.code,
+								car: cars[ci]?.code,
 								inPit: p,
 								timeMs,
 							});
@@ -394,7 +570,10 @@ export class ReplayManager {
 
 		// End event
 		if (events.length > 0) {
-			const maxMs = Math.max(...events.map((e) => e.timeMs));
+			const maxMs = Math.max(
+				...events.map((e) => e.timeMs),
+				schema.durationMs ?? 0,
+			);
 			events.push({
 				id: "end",
 				timeMs: maxMs + 500,

@@ -2,11 +2,13 @@ import { AnimatePresence, motion } from "framer-motion";
 import { SPRING } from "../../../shared/animations";
 import {
 	BORDER_DIM,
+	BORDER_MID,
 	FONT_BROADCAST,
 	RADIUS_OUTER,
 } from "../../../shared/colours";
 import type { RaceControlMessage } from "../../../shared/types";
 import { RC_SOURCE_STYLES } from "../../../shared/types";
+import { ColourPill } from "../primitives";
 
 export function NotificationBanner({
 	messages,
@@ -41,24 +43,28 @@ function RCBanner({ message }: { message: RaceControlMessage }) {
 		<div
 			style={{
 				background: style.bg,
-				border: `1px solid ${BORDER_DIM}`,
-				borderLeft: `5px solid ${style.border}`,
+				border: `1px solid ${BORDER_MID}`,
 				borderRadius: RADIUS_OUTER,
-				padding: "12px 28px",
+				padding: "12px 28px 12px 8px",
 				display: "flex",
-				alignItems: "center",
+				alignItems: "stretch",
 				gap: 20,
 				fontFamily: FONT_BROADCAST,
 				whiteSpace: "nowrap",
+				overflow: "hidden",
+				position: "relative",
+				isolation: "isolate",
 			}}
 		>
+			<ColourPill colour={style.border} width={5} inset={2} />
 			<div
 				style={{
 					display: "flex",
 					flexDirection: "column",
 					alignItems: "center",
+					justifyContent: "center",
 					gap: 2,
-					borderRight: "1px solid #28282C",
+					borderRight: `1px solid ${BORDER_DIM}`,
 					paddingRight: 20,
 					flexShrink: 0,
 				}}

@@ -7,6 +7,7 @@ import { OpenF1Connector } from "./external/OpenF1Connector";
 import { createUdpConnectors } from "./external/udp-games";
 import { log } from "./logger";
 import { ReplayManager } from "./replay/ReplayManager";
+import { ReplayRecorder } from "./replay/ReplayRecorder";
 import { INITIAL_STATE } from "./state/initialState";
 import { PersistenceManager } from "./state/PersistenceManager";
 import { StateManager } from "./state/StateManager";
@@ -40,7 +41,14 @@ export async function createServer(
 	const sm = new StateManager(saved ?? INITIAL_STATE);
 	const cm = new ClientManager();
 	const replay = new ReplayManager();
+	// Global recorder — captures every state patch regardless of which
+	// connector or operator action produced it.
+	const recorder = new ReplayRecorder(sm);
 	const lmu = new LmuConnector(sm);
+	lmu.recordingStatus = () => ({
+		isRecording: recorder.isRecording,
+		events: recorder.stats.events,
+	});
 	const openf1 = new OpenF1Connector(sm);
 	const udpConnectors = createUdpConnectors(sm);
 	const ac = new AcConnector(sm);
@@ -48,6 +56,7 @@ export async function createServer(
 		sm,
 		cm,
 		replay,
+		recorder,
 		lmu,
 		openf1,
 		udpConnectors,

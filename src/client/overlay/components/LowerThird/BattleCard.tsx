@@ -1,13 +1,8 @@
 import { motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
-import {
-	FONT_BROADCAST,
-	GREEN,
-	RADIUS_OUTER,
-	RED,
-	SURFACE_GRAD,
-} from "../../../shared/colours";
+import { BORDER_DIM, GREEN, RED, TEXT_DIM } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
+import { ColourPill, Panel, PositionChip } from "../primitives";
 
 const CARD_WIDTH = 960;
 const DRIVER_WIDTH = 380;
@@ -26,7 +21,6 @@ function DriverBlock({
 	driver: Driver;
 	mirrored: boolean;
 }) {
-	const teamCol = driver.teamColour;
 	return (
 		<div
 			style={{
@@ -34,55 +28,39 @@ function DriverBlock({
 				flexShrink: 0,
 				display: "flex",
 				alignItems: "stretch",
+				gap: 12,
 				flexDirection: mirrored ? "row-reverse" : "row",
 			}}
 		>
-			{/* Position */}
+			<ColourPill colour={driver.teamColour} width={5} inset={8} />
+
 			<div
 				style={{
-					width: 80,
-					flexShrink: 0,
-					background: teamCol,
 					display: "flex",
 					alignItems: "center",
-					justifyContent: "center",
+					flexShrink: 0,
 				}}
 			>
-				<span
-					style={{
-						fontSize: 44,
-						fontWeight: 900,
-						color: "#fff",
-						lineHeight: 1,
-						letterSpacing: "-0.03em",
-					}}
-				>
-					{driver.position}
-				</span>
+				<PositionChip position={driver.position} size={36} />
 			</div>
 
 			{/* Name */}
 			<div
 				style={{
 					flex: 1,
-					background: SURFACE_GRAD,
-					padding: "0 16px",
 					display: "flex",
 					flexDirection: "column",
 					justifyContent: "center",
 					alignItems: mirrored ? "flex-end" : "flex-start",
-					gap: 2,
-					borderTop: `3px solid ${teamCol}`,
+					gap: 3,
 					minWidth: 0,
-					position: "relative",
-					isolation: "isolate",
 				}}
 			>
 				<span
 					style={{
 						fontSize: 10,
 						fontWeight: 600,
-						color: "#79797B",
+						color: TEXT_DIM,
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -92,8 +70,8 @@ function DriverBlock({
 				</span>
 				<span
 					style={{
-						fontSize: 28,
-						fontWeight: 900,
+						fontSize: 27,
+						fontWeight: 800,
 						color: "#fff",
 						lineHeight: 1,
 						letterSpacing: "0.01em",
@@ -109,7 +87,7 @@ function DriverBlock({
 					style={{
 						fontSize: 10,
 						fontWeight: 700,
-						color: "#68686A",
+						color: TEXT_DIM,
 						letterSpacing: "0.14em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -151,14 +129,12 @@ export function BattleCard({
 		trend === "gaining" ? "▲" : trend === "losing" ? "▼" : null;
 
 	return (
-		<div
+		<Panel
 			style={{
 				width: CARD_WIDTH,
+				height: 96,
 				display: "flex",
 				alignItems: "stretch",
-				fontFamily: FONT_BROADCAST,
-				borderRadius: RADIUS_OUTER,
-				overflow: "hidden",
 			}}
 		>
 			<DriverBlock driver={ahead} mirrored={false} />
@@ -167,44 +143,21 @@ export function BattleCard({
 			<div
 				style={{
 					width: GAP_WIDTH,
-					background: SURFACE_GRAD,
 					display: "flex",
 					flexDirection: "column",
 					alignItems: "center",
 					justifyContent: "center",
 					flexShrink: 0,
 					gap: 6,
-					borderTop: "3px solid #232327",
-					position: "relative",
-					overflow: "hidden",
-					isolation: "isolate",
+					borderLeft: `1px solid ${BORDER_DIM}`,
+					borderRight: `1px solid ${BORDER_DIM}`,
 				}}
 			>
-				<div
-					style={{
-						position: "absolute",
-						top: 0,
-						bottom: 0,
-						left: 0,
-						width: 1,
-						background: "#1C1C20",
-					}}
-				/>
-				<div
-					style={{
-						position: "absolute",
-						top: 0,
-						bottom: 0,
-						right: 0,
-						width: 1,
-						background: "#1C1C20",
-					}}
-				/>
 				<span
 					style={{
 						fontSize: 9,
 						fontWeight: 800,
-						color: "#545457",
+						color: TEXT_DIM,
 						letterSpacing: "0.28em",
 						textTransform: "uppercase",
 					}}
@@ -233,8 +186,8 @@ export function BattleCard({
 						animate={{ color: trendColor }}
 						transition={{ duration: 0.5, ease: "easeInOut" }}
 						style={{
-							fontSize: 36,
-							fontWeight: 900,
+							fontSize: 34,
+							fontWeight: 800,
 							letterSpacing: "0.02em",
 							fontVariantNumeric: "tabular-nums",
 							lineHeight: 1,
@@ -262,6 +215,6 @@ export function BattleCard({
 			</div>
 
 			<DriverBlock driver={behind} mirrored={true} />
-		</div>
+		</Panel>
 	);
 }

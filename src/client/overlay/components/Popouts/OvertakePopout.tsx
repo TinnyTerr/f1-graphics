@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
-import { BORDER_DIM, F1_RED, SURFACE_GRAD } from "../../../shared/colours";
+import { F1_RED, SURFACE_GRAD, TEXT_DIM } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
+import { AccentStrip, ColourPill, HeaderBar, HeaderLabel } from "../primitives";
 
 type OvertakeEvent = Extract<GraphicEvent, { kind: "overtake" }>;
 
@@ -18,29 +19,21 @@ function DriverBlock({
 				style={{
 					fontSize: 8,
 					fontWeight: 800,
-					color: "#616164",
+					color: TEXT_DIM,
 					letterSpacing: "0.2em",
 					textTransform: "uppercase",
 				}}
 			>
 				{label}
 			</span>
-			<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-				<div
-					style={{
-						width: 5,
-						height: 36,
-						background: driver.teamColour,
-						flexShrink: 0,
-						borderRadius: 2,
-					}}
-				/>
+			<div style={{ display: "flex", alignItems: "stretch", gap: 8 }}>
+				<ColourPill colour={driver.teamColour} inset={0} width={4} />
 				<div
 					style={{ display: "flex", flexDirection: "column", gap: 2 }}
 				>
 					<span
 						style={{
-							fontWeight: 900,
+							fontWeight: 800,
 							color: "#fff",
 							fontSize: 22,
 							letterSpacing: "0.02em",
@@ -52,7 +45,7 @@ function DriverBlock({
 					<span
 						style={{
 							fontSize: 10,
-							color: "#6D6D6F",
+							color: TEXT_DIM,
 							letterSpacing: "0.08em",
 						}}
 					>
@@ -79,33 +72,16 @@ export function OvertakePopout({
 	return (
 		<>
 			{/* Header */}
-			<div
-				style={{
-					padding: "8px 14px",
-					background: `linear-gradient(135deg, ${F1_RED} 0%, #A00014 100%)`,
-					display: "flex",
-					alignItems: "center",
-					gap: 10,
-				}}
-			>
+			<AccentStrip colour={F1_RED} />
+			<HeaderBar style={{ padding: "8px 14px" }}>
 				<span style={{ fontSize: 14, lineHeight: 1 }}>⬆</span>
-				<span
-					style={{
-						fontSize: 11,
-						fontWeight: 900,
-						color: "#fff",
-						letterSpacing: "0.22em",
-						textTransform: "uppercase",
-					}}
-				>
-					OVERTAKE
-				</span>
+				<HeaderLabel colour="#fff">OVERTAKE</HeaderLabel>
 				{event.turn && (
 					<span
 						style={{
 							marginLeft: "auto",
 							fontSize: 10,
-							color: "#858589",
+							color: TEXT_DIM,
 							letterSpacing: "0.1em",
 							textTransform: "uppercase",
 						}}
@@ -113,7 +89,7 @@ export function OvertakePopout({
 						{event.turn}
 					</span>
 				)}
-			</div>
+			</HeaderBar>
 
 			{/* Body */}
 			<div
@@ -123,7 +99,6 @@ export function OvertakePopout({
 					display: "flex",
 					alignItems: "center",
 					gap: 0,
-					borderTop: `1px solid ${BORDER_DIM}`,
 				}}
 			>
 				<DriverBlock driver={gainer} label="OVERTAKES" />

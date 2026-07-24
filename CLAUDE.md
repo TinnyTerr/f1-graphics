@@ -37,10 +37,14 @@ State persists across restarts in `.cache/state.json`.
 Single Bun HTTP+WebSocket server (`src/index.ts` → `src/server/index.ts`). Serves two HTML pages: the broadcast overlay at `/` and the operator control panel at `/control`.
 
 **Core classes:**
-- `StateManager` — holds the in-memory `AppState`, applies deep-merge patches, and fires `onChange` listeners. The sole source of truth.
-- `ClientManager` — tracks all connected WebSocket clients; broadcasts patches, events, and external status.
-- `PersistenceManager` — debounce-writes state to `.cache/state.json` on every change.
-- `ApiRouter` — REST API at `/api/*`, guarded by `X-API-Key` header. Key endpoints: `GET/PATCH /api/state`, `POST /api/graphics/event`, replay lifecycle, external connector management.
+- `StateManager` (`src/server/state/StateManager.ts`) — holds the in-memory `AppState`, applies deep-merge patches, and fires `onChange` listeners. The sole source of truth.
+- `ClientManager` (`src/server/ws/ClientManager.ts`) — tracks all connected WebSocket clients; broadcasts patches, events, and external status.
+- `PersistenceManager` (`src/server/state/PersistenceManager.ts`) — debounce-writes state to `.cache/state.json` on every change.
+- `ApiRouter` (`src/server/api/router.ts`) — REST API at `/api/*`, guarded by `X-API-Key` header. Key endpoints: `GET/PATCH /api/state`, `POST /api/graphics/event`, replay lifecycle, external connector management.
+
+**Replay** (`src/server/replay/`):
+- `ReplayRecorder` — listens to every `StateManager` patch and records a replay file: an `initialState` snapshot plus a stream of timed patch events (`src/replay.schema.json`). Consecutive patches within a merge window are coalesced; the live session clock is special-cased into compact `clockRemainingMs` events rather than raw timestamp spam.
+- `ReplayTimeline` / `ReplayManager` — drive playback, seeking, and lifecycle (start/stop/load) for recorded sessions.
 
 **WebSocket wire protocol** (`src/client/shared/types.ts`):
 - Server → client: `{ type: "state" }` (full dump on connect), `{ type: "patch" }` (deep-partial diff), `{ type: "event" }` (fire-and-forget graphic event), `{ type: "external" }` (connector status, pushed every 1s when changed).
@@ -62,6 +66,7 @@ Two completely separate React apps sharing `src/client/shared/` types and utilit
 - `LowerThird` — driver info cards (simple, battle, sector, lap, history, podium).
 - `PopoutStack` — event-driven popouts (fastest lap, overtake, pit stop, radio).
 - `ChampionshipBug`, `LapCounter`, `TrackMap`, `NotificationBanner` — supporting overlays.
+- `primitives.tsx` — shared visual building blocks (panel shells, borders, position chips) implementing the timing-tower design language; reused across most overlay components instead of duplicating inline styles.
 
 **Control panel** (`src/client/control/`) — operator UI at `/control`, tabbed: SESSION, DRIVERS, CLASSES, GRAPHICS, TRACK MAP, REPLAY, EXTERNAL, LOG.
 

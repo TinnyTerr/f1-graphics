@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
-import { F1_RED, RADIUS_INNER, SURFACE_GRAD } from "../../../shared/colours";
+import { F1_RED, GOLD, TEXT_DIM, TEXT_MID } from "../../../shared/colours";
 import type { SessionInfo } from "../../../shared/types";
-
-const F1D = "'F1Display', 'Arial Narrow', Arial, sans-serif";
-const F1W = "'F1Wide', 'Arial Narrow', Arial, sans-serif";
-const F1R = "'F1Regular', 'Arial Narrow', Arial, sans-serif";
+import { ColourPill, Panel } from "../primitives";
 
 function formatMs(ms: number): string {
 	const total = Math.max(0, Math.floor(ms / 1000));
@@ -46,31 +43,29 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 	if (!showLap && !showTime) return null;
 
 	return (
-		<div
+		<Panel
 			style={{
 				minWidth: 260,
 				height: 56,
-				background: SURFACE_GRAD,
-				borderRadius: RADIUS_INNER,
-				borderLeft: `4px solid ${F1_RED}`,
 				display: "flex",
 				alignItems: "center",
-				padding: "0 16px",
-				gap: 8,
+				paddingRight: 16,
+				gap: 10,
 				boxSizing: "border-box",
-				overflow: "hidden",
 			}}
 		>
+			<ColourPill colour={F1_RED} inset={8} />
+
 			{showLap && (
 				<span
 					style={{
-						fontFamily: F1W,
-						fontSize: 11,
-						color: "#919193",
+						fontSize: 10,
+						fontWeight: 800,
+						color: TEXT_DIM,
 						letterSpacing: "0.18em",
 						flexShrink: 0,
 						alignSelf: "flex-start",
-						paddingTop: 6,
+						paddingTop: 8,
 					}}
 				>
 					LAP
@@ -80,11 +75,10 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 			{showLap && session.lap !== null && (
 				<span
 					style={{
-						fontFamily: F1D,
-						fontSize: 32,
-						fontWeight: 900,
+						fontSize: 30,
+						fontWeight: 800,
 						color: "#fff",
-						letterSpacing: "-0.02em",
+						letterSpacing: "-0.01em",
 						fontVariantNumeric: "tabular-nums",
 						lineHeight: 1,
 					}}
@@ -96,13 +90,13 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 			{showLap && session.totalLaps !== null && (
 				<span
 					style={{
-						fontFamily: F1R,
-						fontSize: 18,
-						color: "#79797B",
+						fontSize: 16,
+						fontWeight: 400,
+						color: TEXT_MID,
 						fontVariantNumeric: "tabular-nums",
 						letterSpacing: "0.01em",
 						alignSelf: "flex-end",
-						paddingBottom: 3,
+						paddingBottom: 6,
 					}}
 				>
 					/ {session.totalLaps}
@@ -113,23 +107,23 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 				<>
 					<span
 						style={{
-							fontFamily: F1W,
-							fontSize: 11,
-							color: "#919193",
+							fontSize: 10,
+							fontWeight: 800,
+							color: TEXT_DIM,
 							letterSpacing: "0.15em",
+							textTransform: "uppercase",
 							flexShrink: 0,
 							alignSelf: "flex-start",
-							paddingTop: 6,
+							paddingTop: 8,
 						}}
 					>
 						{session.sessionSegment ?? "TIME"}
 					</span>
 					<span
 						style={{
-							fontFamily: F1D,
-							fontSize: 32,
-							fontWeight: 900,
-							color: clockRunning ? "#FFD700" : "#fff",
+							fontSize: 30,
+							fontWeight: 800,
+							color: clockRunning ? GOLD : "#fff",
 							fontVariantNumeric: "tabular-nums",
 							letterSpacing: "0.02em",
 							lineHeight: 1,
@@ -143,9 +137,9 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 			{session.isFinalLap && (
 				<span
 					style={{
-						fontFamily: F1W,
-						fontSize: 10,
-						color: "#FFD700",
+						fontSize: 9,
+						fontWeight: 800,
+						color: GOLD,
 						letterSpacing: "0.18em",
 						marginLeft: "auto",
 					}}
@@ -153,6 +147,6 @@ export function LapCounter({ session }: { session: SessionInfo }) {
 					FINAL
 				</span>
 			)}
-		</div>
+		</Panel>
 	);
 }

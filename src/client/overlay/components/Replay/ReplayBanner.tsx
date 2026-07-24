@@ -1,6 +1,16 @@
 import { motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { SPRING } from "../../../shared/animations";
+import {
+	BORDER_MID,
+	F1_RED,
+	FONT_BROADCAST,
+	GREEN,
+	HEADER_GRAD,
+	RADIUS_OUTER,
+	SURFACE_GRAD,
+	TEXT_DIM,
+} from "../../../shared/colours";
 import type { ReplayStatus } from "../../../shared/types";
 
 const dbg = (...args: unknown[]) => console.debug("[Replay]", ...args);
@@ -51,7 +61,7 @@ export function useReplayPhase(active: boolean): ReplayPhase {
 	return phase;
 }
 
-const ACCENT = "#e10600";
+const ACCENT = F1_RED;
 
 export function ReplayTransitionCard() {
 	return (
@@ -124,7 +134,7 @@ export function ReplayTransitionCard() {
 						fontWeight: 800,
 						letterSpacing: "0.55em",
 						color: ACCENT,
-						fontFamily: "Titillium Web, Arial, sans-serif",
+						fontFamily: FONT_BROADCAST,
 						textTransform: "uppercase",
 					}}
 				>
@@ -136,7 +146,7 @@ export function ReplayTransitionCard() {
 						fontWeight: 900,
 						color: "#fff",
 						letterSpacing: "0.14em",
-						fontFamily: "Titillium Web, Arial, sans-serif",
+						fontFamily: FONT_BROADCAST,
 						lineHeight: 0.9,
 						textTransform: "uppercase",
 					}}
@@ -163,32 +173,27 @@ export function ReplayBug({
 				top: 24,
 				left: 24,
 				zIndex: 400,
-				display: "flex",
-				alignItems: "center",
-				gap: 0,
-				fontFamily: "Titillium Web, Arial, sans-serif",
+				fontFamily: FONT_BROADCAST,
 				pointerEvents: "none",
 				overflow: "hidden",
+				background: SURFACE_GRAD,
+				border: `1px solid ${BORDER_MID}`,
+				borderRadius: RADIUS_OUTER,
+				isolation: "isolate",
 			}}
 			initial={{ opacity: 0, x: -20 }}
 			animate={visible ? { opacity: 1, x: 0 } : { opacity: 0, x: -20 }}
 			transition={SPRING.snappy}
 		>
-			{/* Red accent bar */}
-			<div
-				style={{
-					width: 4,
-					height: 36,
-					background: ACCENT,
-					flexShrink: 0,
-					marginRight: 10,
-				}}
-			/>
+			{/* Accent strip */}
+			<div style={{ height: 3, width: "100%", background: ACCENT }} />
 			<div
 				style={{
 					display: "flex",
 					flexDirection: "column",
 					gap: 2,
+					padding: "8px 14px",
+					background: HEADER_GRAD,
 				}}
 			>
 				<div
@@ -231,7 +236,7 @@ export function ReplayBug({
 					<span
 						style={{
 							fontSize: 9,
-							color: "#79797B",
+							color: TEXT_DIM,
 							letterSpacing: "0.12em",
 							textTransform: "uppercase",
 							paddingLeft: 13,
@@ -255,8 +260,8 @@ export function LivePiP({ visible }: { visible: boolean }) {
 				zIndex: 390,
 				width: 480,
 				height: 270,
-				border: "2px solid #303033",
-				borderRadius: 10,
+				border: `1px solid ${BORDER_MID}`,
+				borderRadius: RADIUS_OUTER,
 				overflow: "hidden",
 				background: "#060608",
 				display: "flex",
@@ -272,9 +277,10 @@ export function LivePiP({ visible }: { visible: boolean }) {
 		>
 			<div
 				style={{
-					background: "#00A651",
+					background: GREEN,
 					padding: "3px 10px",
-					fontFamily: "Titillium Web, Arial, sans-serif",
+					borderBottomLeftRadius: 6,
+					fontFamily: FONT_BROADCAST,
 					fontSize: 10,
 					fontWeight: 800,
 					color: "#fff",

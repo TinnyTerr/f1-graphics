@@ -4,7 +4,6 @@
 	"title": "ReplaySchema",
 	"description": "F1 Graphics replay session definition",
 	"type": "object",
-	"required": ["cars"],
 	"additionalProperties": false,
 	"properties": {
 		"$schema": true,
@@ -19,10 +18,19 @@
 			"default": 1,
 			"description": "Playback speed multiplier (e.g. 2 = twice real-time)"
 		},
+		"initialState": {
+			"type": "object",
+			"description": "Full AppState snapshot captured when recording started (see types.ts). Applied before any events fire, so playback opens exactly as the session looked. Recorder-produced replays always carry this; hand-written replays may omit it and use cars[] instead."
+		},
+		"durationMs": {
+			"type": "integer",
+			"minimum": 0,
+			"description": "Total recording length in milliseconds; lets playback outlive the last event"
+		},
 		"cars": {
 			"type": "array",
 			"minItems": 1,
-			"description": "Cars in starting order (index 0 = initial P1)",
+			"description": "Checkpoint-based car list (hand-written replays). Optional when initialState/events carry the driver data. Cars in starting order (index 0 = initial P1)",
 			"items": {
 				"type": "object",
 				"required": [
@@ -177,6 +185,23 @@
 						}
 					},
 					{
+						"title": "ClockEvent",
+						"description": "Session countdown sync: X ms were left on the clock at this point of the replay. Playback rebases this onto the shared countdown logic (clockStartedAt/clockTotalMs), so one event drives the whole clock — no periodic timeRemaining strings.",
+						"type": "object",
+						"required": ["time", "clockRemainingMs"],
+						"additionalProperties": false,
+						"properties": {
+							"time": {
+								"type": "string",
+								"pattern": "^\\d{2}:\\d{2}\\.\\d{2}$"
+							},
+							"clockRemainingMs": {
+								"type": "integer",
+								"minimum": 0
+							}
+						}
+					},
+					{
 						"title": "StateEvent",
 						"description": "Apply any partial AppState patch, matching the nested AppState shape (see src/client/shared/types.ts) — e.g. { \"session\": { \"lap\": 12, \"timeRemaining\": \"01:23:45\" } }, { \"trackStatus\": \"yellow\" }, { \"graphics\": { \"timingTowerMode\": \"gap\" } }.",
 						"type": "object",
@@ -189,8 +214,8 @@
 							},
 							"state": {
 								"type": "object",
-								"description": "Any subset of AppState fields (nested, not flattened) to merge into the live state",
-								"additionalProperties": false,
+								"description": "Any subset of AppState fields (nested, not flattened) to merge into the live state — including full drivers[] snapshots as produced by the global recorder",
+								"additionalProperties": true,
 								"properties": {
 									"session": {
 										"type": "object",
@@ -217,7 +242,7 @@
 											},
 											"clockStartedAt": {
 												"type": ["integer", "null"],
-												"description": "Leave null/omit — the replay clock is driven by timeRemaining, not a live countdown"
+												"description": "Leave null/omit — use a ClockEvent (clockRemainingMs) to drive the countdown instead"
 											},
 											"clockTotalMs": {
 												"type": ["integer", "null"]

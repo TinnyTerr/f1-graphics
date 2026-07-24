@@ -15,10 +15,6 @@ import {
 	TRACK_STATUS_LABEL,
 } from "../../../shared/types";
 
-const TRANSIENT_STATUSES = new Set(["green", "chequered"]);
-// A single (local/sector) yellow is surfaced on the track map, not the tower
-// header. FCY, SC, VSC and red are course-wide and do show on the header.
-const HEADER_HIDDEN_STATUSES = new Set<TrackStatus>(["yellow"]);
 // Statuses whose banner uses a light (yellow/white) accent and so needs dark text.
 const DARK_FLAG_TEXT = new Set<TrackStatus>([
 	"yellow",
@@ -74,18 +70,18 @@ function deriveSessionType(name: string): string {
 export function SessionHeader({
 	state,
 	mini = false,
+	flagVisible,
 }: {
 	state: AppState;
 	mini?: boolean;
+	flagVisible: boolean;
 }) {
 	const { session, trackStatus, graphics } = state;
-	const series = graphics.series ?? "F1";
-	const seriesAccent = SERIES_ACCENT[series];
+	const seriesAccent = SERIES_ACCENT[graphics.series ?? "F1"];
 
 	const isTimed = session.type === "timed";
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
 	const flagDarkText = DARK_FLAG_TEXT.has(trackStatus);
-	const [flagVisible, setFlagVisible] = useState(false);
 
 	const clockRunning = session.clockStartedAt !== null;
 	const displayTime = useCountdown(session);
@@ -97,19 +93,6 @@ export function SessionHeader({
 	// Manual label wins; otherwise derive from the session name.
 	const sessionType =
 		graphics.sessionLabel?.trim() || deriveSessionType(session.name);
-
-	useEffect(() => {
-		if (HEADER_HIDDEN_STATUSES.has(trackStatus)) {
-			setFlagVisible(false);
-			return;
-		}
-		if (trackStatus === "green") {
-			setFlagVisible(true);
-			const t = setTimeout(() => setFlagVisible(false), 3000);
-			return () => clearTimeout(t);
-		}
-		setFlagVisible(!TRANSIENT_STATUSES.has(trackStatus));
-	}, [trackStatus]);
 
 	// ── Compact header for mini tower modes ──────────────────────────────────
 	if (mini) {
@@ -129,45 +112,26 @@ export function SessionHeader({
 				<motion.div
 					animate={{ background: accent }}
 					transition={{ duration: 0.35 }}
-					style={{ height: 3, width: "100%" }}
+					style={{ height: 4, width: "100%" }}
 				/>
 				<div
 					style={{
 						display: "flex",
 						alignItems: "center",
 						gap: 6,
-						padding: "6px 8px",
+						padding: "10px 8px",
 						background: HEADER_GRAD,
 						borderBottom: `1px solid ${BORDER_DIM}`,
 					}}
 				>
-					<div
-						style={{
-							background: seriesAccent,
-							borderRadius: 1,
-							padding: "2px 5px",
-							flexShrink: 0,
-						}}
-					>
-						<span
-							style={{
-								fontSize: 9,
-								fontWeight: 900,
-								color: "#fff",
-								letterSpacing: "0.08em",
-							}}
-						>
-							{series}
-						</span>
-					</div>
 					<span
 						style={{
 							flex: 1,
 							minWidth: 0,
-							fontSize: 9,
+							fontSize: 11,
 							fontWeight: 800,
 							color: seriesAccent,
-							letterSpacing: "0.12em",
+							letterSpacing: "0.06em",
 							textTransform: "uppercase",
 							whiteSpace: "nowrap",
 							overflow: "hidden",
@@ -179,11 +143,11 @@ export function SessionHeader({
 					{miniValue && (
 						<span
 							style={{
-								fontSize: 15,
+								fontSize: 26,
 								fontWeight: 800,
 								color: showTime && clockRunning ? GOLD : "#fff",
 								fontVariantNumeric: "tabular-nums",
-								letterSpacing: "0.01em",
+								letterSpacing: "0.02em",
 								flexShrink: 0,
 								lineHeight: 1,
 							}}
@@ -199,7 +163,7 @@ export function SessionHeader({
 						<motion.div
 							key={trackStatus}
 							initial={{ height: 0, opacity: 0 }}
-							animate={{ height: 18, opacity: 1 }}
+							animate={{ height: 26, opacity: 1 }}
 							exit={{ height: 0, opacity: 0 }}
 							transition={FLAG_SMOOTH}
 							style={{
@@ -208,9 +172,9 @@ export function SessionHeader({
 								alignItems: "center",
 								justifyContent: "center",
 								fontFamily: FONT_BROADCAST,
-								fontSize: 8,
+								fontSize: 10,
 								fontWeight: 800,
-								letterSpacing: "0.12em",
+								letterSpacing: "0.16em",
 								whiteSpace: "nowrap",
 								color: flagDarkText ? "#111" : "#fff",
 								background: accent,

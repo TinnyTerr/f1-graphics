@@ -82,9 +82,11 @@ export function ReplayPanel({
 	const { replay } = state;
 	const fileRef = useRef<HTMLInputElement>(null);
 	const [uploaded, setUploaded] = useState(false);
+	const [recording, setRecording] = useState(false);
 	const [speed, setSpeed] = useState(1);
 	const [seekMs, setSeekMs] = useState(0);
 	const [status, setStatus] = useState<string>("");
+	const [timingReferencePct, setTimingReferencePct] = useState(0);
 
 	async function uploadFile(file: File) {
 		try {
@@ -102,6 +104,38 @@ export function ReplayPanel({
 		}
 	}
 
+	async function startRecording() {
+		const r = await apiCall("/replay/recording/start", "POST");
+		if (r.ok) {
+			setRecording(true);
+			setStatus("Recording — capturing all state changes");
+		}
+	}
+	async function stopRecording() {
+		const r = await apiCall("/replay/recording/stop", "POST");
+		if (r.ok) {
+			setRecording(false);
+			setStatus("Recording stopped");
+		}
+	}
+	async function exportRecording() {
+		const res = await fetch("/api/replay/recording/export", {
+			headers: { "X-API-Key": API_KEY },
+		});
+		if (!res.ok) {
+			setStatus("Nothing recorded yet");
+			return;
+		}
+		const blob = await res.blob();
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = `replay-${Date.now()}.json`;
+		a.click();
+		URL.revokeObjectURL(url);
+		setStatus("Replay exported");
+	}
+
 	async function startReplay() {
 		const r = await apiCall("/replay/start", "POST");
 		setStatus(r.ok ? "Started" : `Error: ${r.statusText}`);
@@ -114,12 +148,71 @@ export function ReplayPanel({
 		const r = await apiCall("/replay/seek", "POST", { timeMs: seekMs });
 		setStatus(r.ok ? `Seeked to ${seekMs}ms` : "Error");
 	}
+	async function applyTimingReference(frac: number | null) {
+		const r = await apiCall("/replay/timing-reference", "POST", { frac });
+		setStatus(
+			r.ok
+				? frac === null
+					? "Lap timing reference reset to auto (0%)"
+					: `Lap timing reference set to ${Math.round(frac * 100)}%`
+				: "Error",
+		);
+	}
 
 	return (
 		<div
 			style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
 		>
 			<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+				<Panel title="Record Session">
+					<div
+						style={{ fontSize: 10, color: "#555", marginBottom: 8 }}
+					>
+						Records every state change globally — all connectors and
+						operator actions — with a full initial-state snapshot.
+					</div>
+					<div
+						style={{
+							display: "flex",
+							gap: 6,
+							alignItems: "center",
+						}}
+					>
+						{!recording ? (
+							<button
+								type="button"
+								style={btn(false, "#1a2a1a", "#00C853")}
+								onClick={startRecording}
+							>
+								● REC
+							</button>
+						) : (
+							<button
+								type="button"
+								style={btn(false, "#2a1a1a", "#CC0000")}
+								onClick={stopRecording}
+							>
+								■ STOP
+							</button>
+						)}
+						<button
+							type="button"
+							style={btn(false, "#1e2a4a", "#4477ff")}
+							onClick={exportRecording}
+						>
+							↓ EXPORT
+						</button>
+						<span
+							style={{
+								fontSize: 11,
+								color: recording ? "#CC0000" : "#555",
+							}}
+						>
+							{recording ? "RECORDING" : "IDLE"}
+						</span>
+					</div>
+				</Panel>
+
 				<Panel title="Replay File">
 					<div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
 						<button
@@ -247,6 +340,51 @@ export function ReplayPanel({
 					</div>
 					<div style={{ fontSize: 10, color: "#555" }}>
 						Enter time in milliseconds from replay start
+					</div>
+				</Panel>
+
+				<Panel title="Lap Timing">
+					<div
+						style={{ fontSize: 10, color: "#555", marginBottom: 8 }}
+					>
+						Derives lap times from car track-position crossings
+						instead of trusting the connector's recorded lastLap —
+						like a trackside timing loop. Reference point as % of
+						the lap; 0% (start/finish) is the auto default.
+					</div>
+					<div style={{ display: "flex", gap: 8 }}>
+						<input
+							style={{ ...inp, flex: 1 }}
+							type="number"
+							min={0}
+							max={100}
+							step={1}
+							value={timingReferencePct}
+							onChange={(e) =>
+								setTimingReferencePct(
+									parseFloat(e.target.value) || 0,
+								)
+							}
+						/>
+						<button
+							type="button"
+							style={btn(false, "#1e2a4a", "#4477ff")}
+							onClick={() =>
+								applyTimingReference(timingReferencePct / 100)
+							}
+						>
+							APPLY
+						</button>
+						<button
+							type="button"
+							style={btn(false)}
+							onClick={() => {
+								setTimingReferencePct(0);
+								applyTimingReference(null);
+							}}
+						>
+							RESET
+						</button>
 					</div>
 				</Panel>
 			</div>

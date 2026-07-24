@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SPRING } from "../../../shared/animations";
+import { FONT_BROADCAST } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
 
 // ── Flag colours ──────────────────────────────────────────────────────────────
@@ -278,8 +279,7 @@ export function TrackMap({
 									fill: "#fff",
 									fontSize: labelSize,
 									fontWeight: 800,
-									fontFamily:
-										"Titillium Web, Arial, sans-serif",
+									fontFamily: FONT_BROADCAST,
 									letterSpacing: "0.04em",
 									paintOrder: "stroke",
 									stroke: "#050507",

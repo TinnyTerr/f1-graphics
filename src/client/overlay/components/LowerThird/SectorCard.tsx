@@ -1,11 +1,6 @@
-import {
-	FONT_BROADCAST,
-	GREEN,
-	PURPLE,
-	RADIUS_OUTER,
-	SURFACE_GRAD,
-} from "../../../shared/colours";
+import { BORDER_DIM, GREEN, PURPLE, TEXT_DIM } from "../../../shared/colours";
 import type { Driver, SectorTime } from "../../../shared/types";
+import { ColourPill, Panel, PositionChip } from "../primitives";
 
 const CARD_WIDTH = 960;
 const DRIVER_WIDTH = 320;
@@ -26,7 +21,6 @@ function DriverBlock({
 	driver: Driver;
 	mirrored: boolean;
 }) {
-	const teamCol = driver.teamColour;
 	return (
 		<div
 			style={{
@@ -34,52 +28,38 @@ function DriverBlock({
 				flexShrink: 0,
 				display: "flex",
 				alignItems: "stretch",
+				gap: 10,
 				flexDirection: mirrored ? "row-reverse" : "row",
 			}}
 		>
+			<ColourPill colour={driver.teamColour} width={5} inset={8} />
+
 			<div
 				style={{
-					width: 72,
-					flexShrink: 0,
-					background: teamCol,
 					display: "flex",
 					alignItems: "center",
-					justifyContent: "center",
+					flexShrink: 0,
 				}}
 			>
-				<span
-					style={{
-						fontSize: 40,
-						fontWeight: 900,
-						color: "#fff",
-						lineHeight: 1,
-						letterSpacing: "-0.03em",
-					}}
-				>
-					{driver.position}
-				</span>
+				<PositionChip position={driver.position} size={32} />
 			</div>
+
 			<div
 				style={{
 					flex: 1,
-					background: SURFACE_GRAD,
-					padding: "0 14px",
 					display: "flex",
 					flexDirection: "column",
 					justifyContent: "center",
 					alignItems: mirrored ? "flex-end" : "flex-start",
-					gap: 2,
-					borderTop: `3px solid ${teamCol}`,
+					gap: 3,
 					minWidth: 0,
-					position: "relative",
-					isolation: "isolate",
 				}}
 			>
 				<span
 					style={{
 						fontSize: 9,
 						fontWeight: 600,
-						color: "#79797B",
+						color: TEXT_DIM,
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -89,8 +69,8 @@ function DriverBlock({
 				</span>
 				<span
 					style={{
-						fontSize: 24,
-						fontWeight: 900,
+						fontSize: 23,
+						fontWeight: 800,
 						color: "#fff",
 						lineHeight: 1,
 						letterSpacing: "0.01em",
@@ -106,7 +86,7 @@ function DriverBlock({
 					style={{
 						fontSize: 9,
 						fontWeight: 700,
-						color: "#68686A",
+						color: TEXT_DIM,
 						letterSpacing: "0.14em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -146,7 +126,7 @@ function SectorCol({
 				style={{
 					fontSize: 8,
 					fontWeight: 800,
-					color: "#545457",
+					color: TEXT_DIM,
 					letterSpacing: "0.22em",
 					textTransform: "uppercase",
 				}}
@@ -156,7 +136,7 @@ function SectorCol({
 			<span
 				style={{
 					fontSize: 18,
-					fontWeight: 900,
+					fontWeight: 800,
 					color: leftCol,
 					fontVariantNumeric: "tabular-nums",
 					letterSpacing: "0.02em",
@@ -169,13 +149,13 @@ function SectorCol({
 				style={{
 					width: "60%",
 					height: 1,
-					background: "#1F1F22",
+					background: BORDER_DIM,
 				}}
 			/>
 			<span
 				style={{
 					fontSize: 18,
-					fontWeight: 900,
+					fontWeight: 800,
 					color: rightCol,
 					fontVariantNumeric: "tabular-nums",
 					letterSpacing: "0.02em",
@@ -190,14 +170,11 @@ function SectorCol({
 
 export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 	return (
-		<div
+		<Panel
 			style={{
 				width: CARD_WIDTH,
 				display: "flex",
 				alignItems: "stretch",
-				fontFamily: FONT_BROADCAST,
-				borderRadius: RADIUS_OUTER,
-				overflow: "hidden",
 			}}
 		>
 			<DriverBlock driver={left} mirrored={false} />
@@ -206,15 +183,13 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 			<div
 				style={{
 					width: SECTOR_PANEL_WIDTH,
-					background: SURFACE_GRAD,
 					display: "flex",
 					flexDirection: "column",
 					alignItems: "stretch",
 					justifyContent: "center",
-					borderTop: "3px solid #232327",
+					borderLeft: `1px solid ${BORDER_DIM}`,
+					borderRight: `1px solid ${BORDER_DIM}`,
 					padding: "12px 8px",
-					position: "relative",
-					isolation: "isolate",
 				}}
 			>
 				<div style={{ display: "flex", alignItems: "center" }}>
@@ -227,7 +202,7 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 						style={{
 							width: 1,
 							alignSelf: "stretch",
-							background: "#1C1C20",
+							background: BORDER_DIM,
 						}}
 					/>
 					<SectorCol
@@ -239,7 +214,7 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 						style={{
 							width: 1,
 							alignSelf: "stretch",
-							background: "#1C1C20",
+							background: BORDER_DIM,
 						}}
 					/>
 					<SectorCol
@@ -251,6 +226,6 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 			</div>
 
 			<DriverBlock driver={right} mirrored={true} />
-		</div>
+		</Panel>
 	);
 }

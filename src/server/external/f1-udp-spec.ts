@@ -1,7 +1,10 @@
-// F1 24 (EA/Codemasters) UDP telemetry — binary packet layouts and parsing.
-// Pure functions over DataView, no Node imports — safe to unit-test directly.
+// F1 24/25/26 (EA/Codemasters) UDP telemetry — binary packet layouts and
+// parsing, covering packetFormat 2024, 2025, and the F1 25 "2026 Season
+// Pack" format (2026). Pure functions over DataView, no Node imports — safe
+// to unit-test directly.
 //
 // Spec: https://answers.ea.com/t5/General-Discussion/F1-24-UDP-Specification/m-p/13745511
+// 2026 Season Pack spec: https://forums.ea.com/blog/f1-games-game-info-hub-en/ea-sports%E2%84%A2-f1%C2%AE25-2026-season-pack-udp-specification/12187347
 // All multi-byte values are little-endian. A packet is one UDP datagram:
 // a 29-byte header followed by a packet-id-specific body. Car arrays are
 // always sized F1_MAX_CARS; inactive slots have resultStatus 0/1.
@@ -11,6 +14,12 @@ export const F1_MAX_CARS = 22;
 
 export const F1_PACKET_FORMAT_2024 = 2024;
 export const F1_PACKET_FORMAT_2025 = 2025;
+export const F1_PACKET_FORMAT_2026 = 2026;
+
+/** Grid size grew from 22 to 24 cars in the 2026 Season Pack format. */
+export function maxCarsForFormat(packetFormat: number): number {
+	return packetFormat >= F1_PACKET_FORMAT_2026 ? 24 : F1_MAX_CARS;
+}
 
 export enum F1PacketId {
 	Motion = 0,
@@ -126,11 +135,14 @@ export interface F1LapData {
 
 const LAP_DATA_SIZE = 57;
 
-export function parseLapDataPacket(view: DataView): F1LapData[] | null {
-	if (view.byteLength < F1_HEADER_SIZE + F1_MAX_CARS * LAP_DATA_SIZE)
-		return null;
+export function parseLapDataPacket(
+	view: DataView,
+	packetFormat: number = F1_PACKET_FORMAT_2025,
+): F1LapData[] | null {
+	const maxCars = maxCarsForFormat(packetFormat);
+	if (view.byteLength < F1_HEADER_SIZE + maxCars * LAP_DATA_SIZE) return null;
 	const cars: F1LapData[] = [];
-	for (let i = 0; i < F1_MAX_CARS; i++) {
+	for (let i = 0; i < maxCars; i++) {
 		const o = F1_HEADER_SIZE + i * LAP_DATA_SIZE;
 		cars.push({
 			lastLapTimeMs: view.getUint32(o + 0, true),
@@ -171,26 +183,32 @@ export interface F1Participant {
 	name: string;
 }
 
-// 7 fixed bytes precede the name; F1 24 names are 48 chars, F1 25 are 32
+// Fixed bytes preceding the name: F1 24 is 7, F1 25 is 7, the 2026 Season
+// Pack format inserts a 3-byte car colour before the name (prefix 10).
+// Names are 48 chars pre-2025, 32 chars from 2025 onward.
 const PARTICIPANT_FIXED_PREFIX = 7;
+const PARTICIPANT_FIXED_PREFIX_2026 = 10;
 
 export function parseParticipantsPacket(
 	view: DataView,
 	packetFormat: number,
 ): F1Participant[] | null {
 	const nameLen = packetFormat >= F1_PACKET_FORMAT_2025 ? 32 : 48;
+	const namePrefix =
+		packetFormat >= F1_PACKET_FORMAT_2026
+			? PARTICIPANT_FIXED_PREFIX_2026
+			: PARTICIPANT_FIXED_PREFIX;
+	const maxCars = maxCarsForFormat(packetFormat);
 	const numActive = view.getUint8(F1_HEADER_SIZE);
 	// Stride beyond name varies by format — derive it from the datagram size
-	const stride = Math.floor(
-		(view.byteLength - F1_HEADER_SIZE - 1) / F1_MAX_CARS,
-	);
-	if (stride < PARTICIPANT_FIXED_PREFIX + nameLen) return null;
+	const stride = Math.floor((view.byteLength - F1_HEADER_SIZE - 1) / maxCars);
+	if (stride < namePrefix + nameLen) return null;
 	const participants: F1Participant[] = [];
 	const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
 	const decoder = new TextDecoder("utf-8");
-	for (let i = 0; i < Math.min(numActive, F1_MAX_CARS); i++) {
+	for (let i = 0; i < Math.min(numActive, maxCars); i++) {
 		const o = F1_HEADER_SIZE + 1 + i * stride;
-		const nameStart = o + PARTICIPANT_FIXED_PREFIX;
+		const nameStart = o + namePrefix;
 		let nameEnd = nameStart;
 		while (nameEnd < nameStart + nameLen && bytes[nameEnd] !== 0) nameEnd++;
 		participants.push({
@@ -212,15 +230,21 @@ export interface F1CarTelemetry {
 }
 
 const CAR_TELEMETRY_SIZE = 60;
+const CAR_TELEMETRY_SIZE_2026 = 59;
 
 export function parseCarTelemetryPacket(
 	view: DataView,
+	packetFormat: number = F1_PACKET_FORMAT_2025,
 ): F1CarTelemetry[] | null {
-	if (view.byteLength < F1_HEADER_SIZE + F1_MAX_CARS * CAR_TELEMETRY_SIZE)
-		return null;
+	const maxCars = maxCarsForFormat(packetFormat);
+	const size =
+		packetFormat >= F1_PACKET_FORMAT_2026
+			? CAR_TELEMETRY_SIZE_2026
+			: CAR_TELEMETRY_SIZE;
+	if (view.byteLength < F1_HEADER_SIZE + maxCars * size) return null;
 	const cars: F1CarTelemetry[] = [];
-	for (let i = 0; i < F1_MAX_CARS; i++) {
-		const o = F1_HEADER_SIZE + i * CAR_TELEMETRY_SIZE;
+	for (let i = 0; i < maxCars; i++) {
+		const o = F1_HEADER_SIZE + i * size;
 		cars.push({
 			speedKph: view.getUint16(o + 0, true),
 			drsOpen: view.getUint8(o + 18) === 1,
@@ -241,13 +265,21 @@ export interface F1CarStatus {
 }
 
 const CAR_STATUS_SIZE = 55;
+const CAR_STATUS_SIZE_2026 = 59;
 
-export function parseCarStatusPacket(view: DataView): F1CarStatus[] | null {
-	if (view.byteLength < F1_HEADER_SIZE + F1_MAX_CARS * CAR_STATUS_SIZE)
-		return null;
+export function parseCarStatusPacket(
+	view: DataView,
+	packetFormat: number = F1_PACKET_FORMAT_2025,
+): F1CarStatus[] | null {
+	const maxCars = maxCarsForFormat(packetFormat);
+	const size =
+		packetFormat >= F1_PACKET_FORMAT_2026
+			? CAR_STATUS_SIZE_2026
+			: CAR_STATUS_SIZE;
+	if (view.byteLength < F1_HEADER_SIZE + maxCars * size) return null;
 	const cars: F1CarStatus[] = [];
-	for (let i = 0; i < F1_MAX_CARS; i++) {
-		const o = F1_HEADER_SIZE + i * CAR_STATUS_SIZE;
+	for (let i = 0; i < maxCars; i++) {
+		const o = F1_HEADER_SIZE + i * size;
 		cars.push({
 			drsAllowed: view.getUint8(o + 22) === 1,
 			visualTyreCompound: view.getUint8(o + 26),

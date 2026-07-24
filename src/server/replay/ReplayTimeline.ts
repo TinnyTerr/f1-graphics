@@ -12,6 +12,14 @@ export class ReplayTimeline {
 	private _handles = new Map<string, ReturnType<typeof setTimeout>>();
 	private _events: TimedEvent[] = [];
 	private _steppedCursorMs = -1;
+	private _mode: "live" | "stepped" = "live";
+
+	/** Current playback position in replay-milliseconds. */
+	get currentMs(): number {
+		if (this._mode === "stepped") return Math.max(0, this._steppedCursorMs);
+		if (this._events.length === 0) return 0;
+		return (performance.now() - this._origin) * this._multiplier;
+	}
 
 	/**
 	 * Load events without scheduling any timers. Playback is then driven
@@ -19,6 +27,7 @@ export class ReplayTimeline {
 	 */
 	startPaused(events: TimedEvent[]): void {
 		this.stop();
+		this._mode = "stepped";
 		this._events = [...events].sort((a, b) => a.timeMs - b.timeMs);
 		this._steppedCursorMs = -1;
 		log.debug("ReplayTimeline.startPaused", {
@@ -50,6 +59,7 @@ export class ReplayTimeline {
 
 	play(events: TimedEvent[], multiplier = 1): void {
 		this.stop();
+		this._mode = "live";
 		this._events = [...events].sort((a, b) => a.timeMs - b.timeMs);
 		this._multiplier = multiplier;
 		this._origin = performance.now();

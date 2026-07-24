@@ -10,6 +10,7 @@ import { log } from "../logger";
 import {
 	F1_PACKET_FORMAT_2024,
 	F1_PACKET_FORMAT_2025,
+	F1_PACKET_FORMAT_2026,
 	F1_TRACKS,
 	F1_VISUAL_TYRES,
 	type F1CarStatus,
@@ -77,10 +78,11 @@ function titleCase(word: string): string {
 }
 
 /**
- * Connector for the F1 24/25 (EA/Codemasters) UDP telemetry broadcast.
+ * Connector for the F1 24/25/26 (EA/Codemasters) UDP telemetry broadcast.
  *
- * In-game: Settings → Telemetry Settings → UDP Telemetry On, format 2024,
- * pointed at this machine on the configured port (default 20777).
+ * In-game: Settings → Telemetry Settings → UDP Telemetry On, format
+ * 2024/2025/2026, pointed at this machine on the configured port (default
+ * 20777).
  */
 export class F1UdpConnector extends UdpConnector {
 	private sessionUID: bigint = 0n;
@@ -117,13 +119,14 @@ export class F1UdpConnector extends UdpConnector {
 		if (!header) return;
 		if (
 			header.packetFormat !== F1_PACKET_FORMAT_2024 &&
-			header.packetFormat !== F1_PACKET_FORMAT_2025
+			header.packetFormat !== F1_PACKET_FORMAT_2025 &&
+			header.packetFormat !== F1_PACKET_FORMAT_2026
 		) {
 			if (!this.badFormatLogged) {
 				this.badFormatLogged = true;
 				log.warn("F1UdpConnector: unsupported packet format", {
 					format: header.packetFormat,
-					hint: "set UDP Format to 2024 in the game's telemetry settings",
+					hint: "set UDP Format to 2024, 2025, or 2026 in the game's telemetry settings",
 				});
 			}
 			return;
@@ -145,7 +148,7 @@ export class F1UdpConnector extends UdpConnector {
 				break;
 			}
 			case F1PacketId.LapData: {
-				const laps = parseLapDataPacket(view);
+				const laps = parseLapDataPacket(view, header.packetFormat);
 				if (laps) {
 					this.updateTiming(laps);
 					this.lapData = laps;
@@ -159,12 +162,12 @@ export class F1UdpConnector extends UdpConnector {
 				break;
 			}
 			case F1PacketId.CarTelemetry: {
-				const t = parseCarTelemetryPacket(view);
+				const t = parseCarTelemetryPacket(view, header.packetFormat);
 				if (t) this.telemetry = t;
 				break;
 			}
 			case F1PacketId.CarStatus: {
-				const cs = parseCarStatusPacket(view);
+				const cs = parseCarStatusPacket(view, header.packetFormat);
 				if (cs) this.carStatus = cs;
 				break;
 			}

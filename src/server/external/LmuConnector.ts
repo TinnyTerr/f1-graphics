@@ -5,14 +5,9 @@ import type {
 	TrackStatus,
 } from "../../client/shared/types";
 import { log } from "../logger";
-import type { ReplayEvent } from "../replay/ReplayManager";
 import type { StateManager } from "../state/StateManager";
 import {
 	classColor,
-	driverCode,
-	formatCheckpointTime,
-	formatGap,
-	formatTimeRemaining,
 	gpStringToTrackStatus,
 	mostSevereTrackStatus,
 	overlayStateToTrackStatus,
@@ -23,7 +18,6 @@ import {
 import type {
 	LmuConfig,
 	LmuOverlayState,
-	LmuRecordingDriverInfo,
 	LmuSessionInfo,
 	LmuStandingsBody,
 	LmuStatus,
@@ -33,18 +27,9 @@ import type {
 const DEFAULT_WS_URL = "ws://localhost:6398/websocket/controlpanel";
 const DEFAULT_HTTP_BASE = "http://localhost:6397";
 
-interface RecordingState {
-	sessionName: string;
-	driverInfo: Map<number, LmuRecordingDriverInfo>;
-	driverCheckpoints: Map<number, string[]>;
-	startEventTime: number;
-	lastCheckpointEventTime: number;
-	events: ReplayEvent[];
-	lastFlag: string | null;
-	lastLap: number | null;
-	pittingBySlot: Map<number, boolean>;
-	retiredBySlot: Map<number, boolean>;
-}
+// Re-sync the state clock only when it drifts from LMU's countdown by more
+// than this — the overlay ticks the clock itself in between.
+const CLOCK_DRIFT_TOLERANCE_MS = 2000;
 
 export class LmuConnector {
 	private ws: WebSocket | null = null;
@@ -53,9 +38,11 @@ export class LmuConnector {
 	private _connected = false;
 	private sessionInfo: LmuSessionInfo | null = null;
 	private driverCount = 0;
-	private recording: RecordingState | null = null;
-	private _isRecording = false;
-	private recordingStats = { drivers: 0, checkpoints: 0 };
+	/** Recording status provider — wired to the global ReplayRecorder. */
+	recordingStatus: () => { isRecording: boolean; events: number } = () => ({
+		isRecording: false,
+		events: 0,
+	});
 
 	private trackStatusSources: {
 		standings: TrackStatus;
@@ -82,6 +69,7 @@ export class LmuConnector {
 	}
 
 	get status(): LmuStatus {
+		const rec = this.recordingStatus();
 		return {
 			connected: this._connected,
 			config: { ...this.config },
@@ -93,8 +81,11 @@ export class LmuConnector {
 			driverCount: this.driverCount,
 			yellowFlagState: this.sessionInfo?.yellowFlagState ?? null,
 			sectorFlags: this.sessionInfo?.sectorFlag ?? [],
-			isRecording: this._isRecording,
-			recordingStats: { ...this.recordingStats },
+			isRecording: rec.isRecording,
+			recordingStats: {
+				drivers: this.driverCount,
+				checkpoints: rec.events,
+			},
 		};
 	}
 
@@ -147,74 +138,6 @@ export class LmuConnector {
 		this._connected = false;
 		this.stopPolling();
 		log.info("LmuConnector: disconnected by request");
-	}
-
-	startRecording(): void {
-		const startEventTime = this.sessionInfo?.currentEventTime ?? 0;
-		this.recording = {
-			sessionName: this.sessionInfo?.trackName ?? "LMU Session",
-			driverInfo: new Map(),
-			driverCheckpoints: new Map(),
-			startEventTime,
-			lastCheckpointEventTime: startEventTime,
-			events: [],
-			lastFlag: null,
-			lastLap: null,
-			pittingBySlot: new Map(),
-			retiredBySlot: new Map(),
-		};
-		this._isRecording = true;
-		this.recordingStats = { drivers: 0, checkpoints: 0 };
-		log.info("LmuConnector: recording started", {
-			session: this.recording.sessionName,
-			t: startEventTime,
-		});
-	}
-
-	stopRecording(): void {
-		this._isRecording = false;
-		log.info("LmuConnector: recording stopped");
-	}
-
-	exportRecording(): object | null {
-		const rec = this.recording;
-		if (!rec || rec.driverInfo.size === 0) return null;
-
-		const parseTs = (t: string): number => {
-			const [m, rest] = t.split(":");
-			const [s, cs] = (rest ?? "0.0").split(".");
-			return (
-				parseInt(m ?? "0", 10) * 60 +
-				parseInt(s ?? "0", 10) +
-				parseInt(cs ?? "0", 10) / 100
-			);
-		};
-
-		const cars = Array.from(rec.driverInfo.entries())
-			.sort(([aId], [bId]) => {
-				const aCps = rec.driverCheckpoints.get(aId) ?? [];
-				const bCps = rec.driverCheckpoints.get(bId) ?? [];
-				const aLast = aCps[aCps.length - 1];
-				const bLast = bCps[bCps.length - 1];
-				if (!aLast && !bLast) return 0;
-				if (!aLast) return 1;
-				if (!bLast) return -1;
-				return parseTs(aLast) - parseTs(bLast);
-			})
-			.map(([slotID, info]) => ({
-				number: info.number,
-				code: info.code,
-				firstName: info.firstName,
-				lastName: info.lastName,
-				teamName: info.teamName,
-				teamColour: info.teamColour,
-				...(info.class
-					? { class: info.class, classColor: info.classColor }
-					: {}),
-				checkpoints: rec.driverCheckpoints.get(slotID) ?? [],
-			}));
-
-		return { sessionName: rec.sessionName, cars, events: rec.events };
 	}
 
 	private applyPatch(patch: DeepPartial<AppState>): void {
@@ -309,7 +232,6 @@ export class LmuConnector {
 				if (!Array.isArray(bodies)) return;
 
 				this.handleStandings(bodies);
-				this.handleRecording(bodies);
 				break;
 			}
 
@@ -327,14 +249,12 @@ export class LmuConnector {
 					session: {
 						name: info.trackName ?? "",
 						type: sessionTypeFromLmu(info.session ?? ""),
-						timeRemaining: formatTimeRemaining(
-							info.currentEventTime,
-							info.endEventTime,
-						),
-						clockStartedAt: null,
-						clockTotalMs: null,
 						lap: null,
 						totalLaps: null,
+						// Drive the shared countdown clock instead of pushing a
+						// timeRemaining string on every packet — the overlay
+						// (and any recording) ticks the clock itself.
+						...this.clockPatch(info),
 					},
 					trackStatus,
 				};
@@ -395,134 +315,32 @@ export class LmuConnector {
 		this.applyPatch({ drivers, trackStatus, classes: updatedClasses });
 	}
 
-	private handleRecording(bodies: LmuStandingsBody[]): void {
-		if (!this._isRecording || !this.recording) return;
-		const rec = this.recording;
-		const currentEventTime = this.sessionInfo?.currentEventTime ?? -1;
-		const elapsed =
-			currentEventTime >= 0 ? currentEventTime - rec.startEventTime : -1;
-		const timeStr = () => formatCheckpointTime(Math.max(0, elapsed));
-
-		for (const b of bodies) {
-			if (!b.driverName?.trim()) continue;
-			if (!rec.driverInfo.has(b.slotID)) {
-				const vehicle = this.vehicleMap.get(b.vehicleFilename);
-				const parts = b.driverName.trim().split(/\s+/);
-				const firstName = parts.slice(0, -1).join(" ") || "";
-				const lastName = parts[parts.length - 1] || b.driverName;
-				rec.driverInfo.set(b.slotID, {
-					code: driverCode(b.driverName),
-					number: Number(b.carNumber) || b.slotID,
-					firstName,
-					lastName,
-					teamName: vehicle?.fullTeam ?? b.fullTeamName,
-					teamColour: classColor(b.carClass, b.fullTeamName),
-					class: b.carClass || undefined,
-					classColor: b.carClass
-						? classColor(b.carClass, b.fullTeamName)
-						: undefined,
-				});
-				rec.driverCheckpoints.set(b.slotID, []);
-			}
-		}
-
-		if (elapsed >= 0) {
-			// Track status / flag changes — combines standings gamePhase and the
-			// latest sessionInfo/overlay sources, same as the live-applied status.
-			const flag = mostSevereTrackStatus(
-				...(Object.values(this.trackStatusSources) as TrackStatus[]),
-			);
-			if (flag !== rec.lastFlag) {
-				rec.lastFlag = flag;
-				rec.events.push({ time: timeStr(), flag });
-				log.debug("LmuConnector: recorded flag change", { flag });
-			}
-
-			// Pit / retired transitions per car.
-			for (const b of bodies) {
-				if (!b.driverName?.trim()) continue;
-				const code = driverCode(b.driverName);
-
-				const wasPitting = rec.pittingBySlot.get(b.slotID);
-				if (wasPitting === undefined) {
-					rec.pittingBySlot.set(b.slotID, b.pitting);
-				} else if (wasPitting !== b.pitting) {
-					rec.pittingBySlot.set(b.slotID, b.pitting);
-					rec.events.push({
-						time: timeStr(),
-						car: code,
-						inPit: b.pitting,
-					});
-				}
-
-				const isRetired =
-					b.finishStatus === "FSTAT_DNF" ||
-					b.finishStatus === "FSTAT_DQ";
-				const wasRetired = rec.retiredBySlot.get(b.slotID);
-				if (wasRetired === undefined) {
-					rec.retiredBySlot.set(b.slotID, isRetired);
-				} else if (wasRetired !== isRetired) {
-					rec.retiredBySlot.set(b.slotID, isRetired);
-					rec.events.push({
-						time: timeStr(),
-						car: code,
-						retired: isRetired,
-					});
-				}
-			}
-
-			// Leader lap changes (session progress).
-			const leaderLap = bodies.reduce(
-				(max, b) => Math.max(max, b.lapsCompleted ?? 0),
-				0,
-			);
-			if (rec.lastLap !== null && leaderLap !== rec.lastLap) {
-				rec.events.push({
-					time: timeStr(),
-					state: { session: { lap: leaderLap } },
-				});
-			}
-			rec.lastLap = leaderLap;
-		}
-
-		const CHECKPOINT_INTERVAL = 10;
-		if (
-			elapsed >= 0 &&
-			currentEventTime - rec.lastCheckpointEventTime >=
-				CHECKPOINT_INTERVAL
-		) {
-			rec.lastCheckpointEventTime = currentEventTime;
-			for (const b of bodies) {
-				if (!b.driverName?.trim()) continue;
-				const cpTime = elapsed + (b.timeBehindLeader ?? 0);
-				rec.driverCheckpoints
-					.get(b.slotID)
-					?.push(formatCheckpointTime(cpTime));
-			}
-			// Sample time-remaining alongside checkpoints — cheap and gives the
-			// replay a periodic clock update without an event per snapshot.
-			if (this.sessionInfo) {
-				rec.events.push({
-					time: timeStr(),
-					state: {
-						session: {
-							timeRemaining: formatTimeRemaining(
-								this.sessionInfo.currentEventTime,
-								this.sessionInfo.endEventTime,
-							),
-						},
-					},
-				});
-			}
-		}
-
-		const totalCps = Array.from(rec.driverCheckpoints.values()).reduce(
-			(n, cps) => n + cps.length,
-			0,
+	/**
+	 * Sync the shared session countdown to LMU's clock. Once running, the
+	 * clock ticks client-side — only genuine drift (pause, session skip,
+	 * server restart) triggers a re-sync patch.
+	 */
+	private clockPatch(info: LmuSessionInfo): DeepPartial<AppState["session"]> {
+		const remainingMs = Math.round(
+			(info.endEventTime - info.currentEventTime) * 1000,
 		);
-		this.recordingStats = {
-			drivers: rec.driverInfo.size,
-			checkpoints: totalCps,
+		if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+			return {
+				clockStartedAt: null,
+				clockTotalMs: null,
+				timeRemaining: null,
+			};
+		}
+		const s = this.sm.state.session;
+		if (s.clockStartedAt !== null && s.clockTotalMs !== null) {
+			const projected = s.clockTotalMs - (Date.now() - s.clockStartedAt);
+			if (Math.abs(projected - remainingMs) < CLOCK_DRIFT_TOLERANCE_MS)
+				return {};
+		}
+		return {
+			clockStartedAt: Date.now(),
+			clockTotalMs: remainingMs,
+			timeRemaining: null,
 		};
 	}
 

@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
-import { BORDER_DIM, SURFACE_GRAD } from "../../../shared/colours";
+import { SURFACE_GRAD, TEXT_MID } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
+import { AccentStrip, ColourPill, HeaderBar, HeaderLabel } from "../primitives";
 
 type RadioEvent = Extract<GraphicEvent, { kind: "radio" }>;
 
@@ -19,16 +20,8 @@ export function RadioBanner({
 	return (
 		<>
 			{/* Header */}
-			<div
-				style={{
-					padding: "8px 14px",
-					background: `linear-gradient(135deg, #321E00 0%, #1E1200 100%)`,
-					borderBottom: "1px solid #653900",
-					display: "flex",
-					alignItems: "center",
-					gap: 12,
-				}}
-			>
+			<AccentStrip colour={RADIO_ORANGE} />
+			<HeaderBar style={{ padding: "8px 14px", gap: 12 }}>
 				{/* Animated audio bars */}
 				<motion.div
 					style={{ display: "flex", alignItems: "center", gap: 2 }}
@@ -48,49 +41,36 @@ export function RadioBanner({
 					))}
 				</motion.div>
 
-				<span
-					style={{
-						fontSize: 11,
-						fontWeight: 900,
-						color: RADIO_ORANGE,
-						letterSpacing: "0.22em",
-						textTransform: "uppercase",
-					}}
-				>
-					TEAM RADIO
-				</span>
+				<HeaderLabel colour={RADIO_ORANGE}>TEAM RADIO</HeaderLabel>
 
 				{driver && (
 					<div
 						style={{
 							marginLeft: "auto",
 							display: "flex",
-							alignItems: "center",
+							alignItems: "stretch",
 							gap: 8,
 						}}
 					>
-						<div
-							style={{
-								width: 4,
-								height: 20,
-								background: driver.teamColour,
-								flexShrink: 0,
-								borderRadius: 2,
-							}}
+						<ColourPill
+							colour={driver.teamColour}
+							inset={0}
+							width={4}
 						/>
 						<span
 							style={{
-								fontWeight: 900,
+								fontWeight: 800,
 								color: "#fff",
 								fontSize: 18,
 								letterSpacing: "0.04em",
+								lineHeight: 1.1,
 							}}
 						>
 							{driver.code}
 						</span>
 					</div>
 				)}
-			</div>
+			</HeaderBar>
 
 			{event.text && (
 				<div
@@ -98,10 +78,9 @@ export function RadioBanner({
 						padding: "10px 14px",
 						background: SURFACE_GRAD,
 						fontSize: 14,
-						color: "#C2C2C3",
+						color: TEXT_MID,
 						letterSpacing: "0.02em",
 						lineHeight: 1.4,
-						borderTop: `1px solid ${BORDER_DIM}`,
 					}}
 				>
 					<span

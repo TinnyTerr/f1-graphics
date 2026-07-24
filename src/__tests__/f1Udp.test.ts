@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import type { AppState, DeepPartial, Driver } from "../client/shared/types";
 import { F1UdpConnector } from "../server/external/F1UdpConnector";
 import {
 	F1_HEADER_SIZE,
 	F1_MAX_CARS,
+	F1_PACKET_FORMAT_2026,
+	maxCarsForFormat,
+	parseCarStatusPacket,
+	parseCarTelemetryPacket,
 	parseEventPacket,
 	parseHeader,
 	parseLapDataPacket,
@@ -13,6 +18,15 @@ import {
 	sessionTypeName,
 } from "../server/external/f1-udp-spec";
 import type { StateManager } from "../server/state/StateManager";
+
+// ── 2026 Season Pack fixtures — captured from a live F1 25 (2026 Season
+// Pack) session, not synthesized. See src/__tests__/fixtures/f1-udp-2026.
+const FIXTURE_DIR = `${import.meta.dir}/fixtures/f1-udp-2026`;
+
+function loadFixture(name: string): DataView {
+	const buf = readFileSync(`${FIXTURE_DIR}/${name}`);
+	return new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+}
 
 // ── Synthetic packet builders ────────────────────────────────────────────────
 
@@ -47,8 +61,7 @@ function makeSessionPacket(opts: {
 	view.setInt8(o + 7, opts.trackId ?? 3);
 	view.setUint16(o + 9, opts.timeLeft ?? 0, true);
 	view.setUint8(o + 18, 21); // numMarshalZones
-	for (const z of opts.yellowZones ?? [])
-		view.setInt8(o + 19 + z * 5 + 4, 3);
+	for (const z of opts.yellowZones ?? []) view.setInt8(o + 19 + z * 5 + 4, 3);
 	view.setUint8(o + 19 + 21 * 5, opts.safetyCarStatus ?? 0);
 	return buf;
 }
@@ -100,7 +113,11 @@ function makeParticipantsPacket(
 }
 
 function makeCarStatusPacket(
-	cars: Array<{ visualTyre?: number; tyreAge?: number; drsAllowed?: boolean }>,
+	cars: Array<{
+		visualTyre?: number;
+		tyreAge?: number;
+		drsAllowed?: boolean;
+	}>,
 ): Buffer {
 	const { buf, view } = makePacket(7, F1_MAX_CARS * 55);
 	cars.forEach((c, i) => {
@@ -197,7 +214,10 @@ describe("f1-udp-spec parsing", () => {
 		const ev = parseEventPacket(fv)!;
 		expect(ev.code).toBe("FTLP");
 		expect((ev as { vehicleIdx: number }).vehicleIdx).toBe(3);
-		expect((ev as { lapTimeSec: number }).lapTimeSec).toBeCloseTo(90.123, 3);
+		expect((ev as { lapTimeSec: number }).lapTimeSec).toBeCloseTo(
+			90.123,
+			3,
+		);
 
 		const rdfl = makeEventPacket("RDFL");
 		expect(
@@ -213,6 +233,67 @@ describe("f1-udp-spec parsing", () => {
 		expect(sessionTypeName(15)).toBe("Race");
 		expect(sessionSegment(7)).toBe("Q3");
 		expect(sessionSegment(15)).toBeNull();
+	});
+});
+
+// ── 2026 Season Pack format — verified against live capture ────────────────
+
+describe("f1-udp-spec 2026 Season Pack format", () => {
+	test("maxCarsForFormat grows the grid to 24", () => {
+		expect(maxCarsForFormat(2024)).toBe(22);
+		expect(maxCarsForFormat(2025)).toBe(22);
+		expect(maxCarsForFormat(F1_PACKET_FORMAT_2026)).toBe(24);
+	});
+
+	test("parses the 2026 header", () => {
+		const header = parseHeader(loadFixture("session.bin"))!;
+		expect(header.packetFormat).toBe(2026);
+		expect(header.packetId).toBe(1);
+	});
+
+	test("parses 2026 lap data for all 24 cars", () => {
+		const laps = parseLapDataPacket(loadFixture("lapdata.bin"), 2026)!;
+		expect(laps).toHaveLength(24);
+		// Ground truth from the capture: car 0 mid-lap 2, well-formed distances.
+		expect(laps[0]!.currentLapNum).toBe(2);
+		expect(laps[0]!.carPosition).toBe(20);
+		expect(laps[0]!.lapDistance).toBeGreaterThan(0);
+		expect(laps[0]!.lapDistance).toBeLessThan(10_000);
+		for (const lap of laps) {
+			expect(lap.carPosition).toBeGreaterThanOrEqual(0);
+			expect(lap.carPosition).toBeLessThanOrEqual(24);
+		}
+	});
+
+	test("parses 2026 participants with the shifted name prefix", () => {
+		const participants = parseParticipantsPacket(
+			loadFixture("participants.bin"),
+			2026,
+		)!;
+		expect(participants.length).toBeGreaterThan(0);
+		expect(participants[0]!.name).toBe("HULKENBERG");
+		expect(participants.map((p) => p.name)).toContain("VERSTAPPEN");
+		expect(participants.map((p) => p.name)).toContain("NORRIS");
+	});
+
+	test("parses 2026 car telemetry with the narrower stride", () => {
+		const telemetry = parseCarTelemetryPacket(
+			loadFixture("cartelemetry.bin"),
+			2026,
+		)!;
+		expect(telemetry).toHaveLength(24);
+		for (const t of telemetry.slice(0, 5)) {
+			expect(t.speedKph).toBeGreaterThan(0);
+			expect(t.speedKph).toBeLessThan(400);
+		}
+	});
+
+	test("parses 2026 car status with the wider stride", () => {
+		const status = parseCarStatusPacket(
+			loadFixture("carstatus.bin"),
+			2026,
+		)!;
+		expect(status).toHaveLength(24);
 	});
 });
 
@@ -249,7 +330,12 @@ describe("F1UdpConnector", () => {
 				{ name: "NORRIS", teamId: 8, raceNumber: 4 },
 			]),
 		);
-		feed(makeCarStatusPacket([{ visualTyre: 18, tyreAge: 5 }, { visualTyre: 16 }]));
+		feed(
+			makeCarStatusPacket([
+				{ visualTyre: 18, tyreAge: 5 },
+				{ visualTyre: 16 },
+			]),
+		);
 		feed(
 			makeSessionPacket({
 				sessionType: 15,
@@ -260,7 +346,12 @@ describe("F1UdpConnector", () => {
 		);
 		feed(
 			makeLapDataPacket([
-				{ position: 1, currentLapNum: 12, lastLapMs: 92500, lapDistance: 2706 },
+				{
+					position: 1,
+					currentLapNum: 12,
+					lastLapMs: 92500,
+					lapDistance: 2706,
+				},
 				{
 					position: 2,
 					currentLapNum: 12,
@@ -297,7 +388,11 @@ describe("F1UdpConnector", () => {
 
 	test("safety car and red flag drive trackStatus", () => {
 		const { feed, patches } = makeConnector();
-		feed(makeParticipantsPacket([{ name: "VERSTAPPEN", teamId: 2, raceNumber: 1 }]));
+		feed(
+			makeParticipantsPacket([
+				{ name: "VERSTAPPEN", teamId: 2, raceNumber: 1 },
+			]),
+		);
 		feed(makeSessionPacket({ sessionType: 15, safetyCarStatus: 1 }));
 		feed(makeLapDataPacket([{ position: 1 }]));
 		expect(patches.at(-1)!.trackStatus).toBe("safety_car");
@@ -310,7 +405,11 @@ describe("F1UdpConnector", () => {
 
 	test("marshal zone yellows escalate to double yellow", () => {
 		const { feed, patches } = makeConnector();
-		feed(makeParticipantsPacket([{ name: "NORRIS", teamId: 8, raceNumber: 4 }]));
+		feed(
+			makeParticipantsPacket([
+				{ name: "NORRIS", teamId: 8, raceNumber: 4 },
+			]),
+		);
 		feed(makeSessionPacket({ sessionType: 15, yellowZones: [1, 4] }));
 		feed(makeLapDataPacket([{ position: 1 }]));
 		const patch = patches.at(-1)!;

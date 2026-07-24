@@ -25,7 +25,7 @@ export interface UdpGameDefinition extends UdpGameInfo {
 export const UDP_GAMES: UdpGameDefinition[] = [
 	{
 		id: "f1-codemasters",
-		label: "F1 24/25",
+		label: "F1 24/25/26",
 		defaultPort: 20777,
 		create: (sm, game) => new F1UdpConnector(sm, game),
 	},

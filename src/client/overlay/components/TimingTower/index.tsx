@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { SPRING, TIMING, TOWER_VARIANTS } from "../../../shared/animations";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { SPRING, TIMING } from "../../../shared/animations";
 import {
 	BORDER_DIM,
 	BORDER_MID,
@@ -16,6 +16,7 @@ import type {
 	Driver,
 	RaceClass,
 	TowerMode,
+	TrackStatus,
 } from "../../../shared/types";
 import { TRACK_STATUS_ACCENT } from "../../../shared/types";
 import { FightGroup } from "./FightGroup";
@@ -26,14 +27,42 @@ import { SessionHeader } from "./SessionHeader";
 const TOWER_WIDTH = 280;
 const MINI_TOWER_WIDTH = 135;
 
-// Width/content transition timings (ms). Width animates over WIDTH_MS; row
-// content swaps over CONTENT_MS. Sequencing these (rather than doing both at
-// once) stops the content squishing while the panel resizes.
-const WIDTH_MS = 320;
-const CONTENT_MS = 200;
+const WIDTH_TWEEN = {
+	duration: 0.32,
+	ease: [0.33, 0, 0.15, 1] as const,
+};
+const CONTENT_FADE = { duration: 0.22, ease: "easeInOut" as const };
+const COLLAPSE = { duration: 0.25, ease: "easeOut" as const };
 
 function isMiniMode(m: TowerMode): boolean {
 	return m === "mini_header" || m === "mini_tower";
+}
+
+const TRANSIENT_STATUSES = new Set(["green", "chequered"]);
+// A single (local/sector) yellow is surfaced on the track map, not the tower
+// header. FCY, SC, VSC and red are course-wide and do show on the header.
+const HEADER_HIDDEN_STATUSES = new Set<TrackStatus>(["yellow"]);
+
+// Tracks flag-strip visibility here (rather than inside SessionHeader) so it
+// survives the mini/full header remount below — otherwise every mode change
+// remounted SessionHeader and replayed the green-flag reveal.
+function useFlagVisible(trackStatus: TrackStatus): boolean {
+	const [flagVisible, setFlagVisible] = useState(false);
+
+	useEffect(() => {
+		if (HEADER_HIDDEN_STATUSES.has(trackStatus)) {
+			setFlagVisible(false);
+			return;
+		}
+		if (trackStatus === "green") {
+			setFlagVisible(true);
+			const t = setTimeout(() => setFlagVisible(false), 3000);
+			return () => clearTimeout(t);
+		}
+		setFlagVisible(!TRANSIENT_STATUSES.has(trackStatus));
+	}, [trackStatus]);
+
+	return flagVisible;
 }
 
 const MODE_BANNER: Partial<Record<TowerMode, string>> = {
@@ -41,6 +70,17 @@ const MODE_BANNER: Partial<Record<TowerMode, string>> = {
 	positions: "POSITIONS",
 	pitStops: "PIT STOPS",
 };
+
+// Re-map a driver for class-relative display: class position and class gaps
+// replace the overall ones.
+function classDisplayDriver(d: Driver, classPos: number): Driver {
+	return {
+		...d,
+		position: classPos,
+		gap: d.classGap ?? d.gap,
+		interval: d.classInterval ?? d.interval,
+	};
+}
 
 function parseLapTime(t: string | null | undefined): number {
 	if (!t || t === "NO TIME" || t === "---") return Infinity;
@@ -135,6 +175,99 @@ function ScrollDots({ total, current }: { total: number; current: number }) {
 	);
 }
 
+// ── Persistent row slot ───────────────────────────────────────────────────────
+//
+// Every driver in AppState gets exactly one DriverSlot, keyed by code, for the
+// lifetime of the tower. A slot is NEVER unmounted by mode, layout, filter,
+// scroll or fight changes — it only collapses (height → 0, opacity → 0) when
+// its driver shouldn't be on screen. This keeps row-local state (position
+// flashes, transitions) stable and eliminates the mount/unmount churn that
+// caused rows to vanish or duplicate.
+
+function DriverSlot({
+	driver,
+	visible,
+	mini,
+	mode,
+	isTimed,
+	onboard,
+}: {
+	driver: Driver;
+	visible: boolean;
+	mini: boolean;
+	mode: TowerMode;
+	isTimed: boolean;
+	onboard: boolean;
+}) {
+	return (
+		<motion.div
+			layout
+			initial={false}
+			animate={{
+				height: visible ? ROW_HEIGHT : 0,
+				opacity: visible ? 1 : 0,
+			}}
+			transition={{
+				layout: SPRING.row,
+				height: COLLAPSE,
+				opacity: COLLAPSE,
+			}}
+			style={{
+				overflow: "hidden",
+				position: "relative",
+				pointerEvents: visible ? "auto" : "none",
+			}}
+		>
+			<AnimatePresence mode="popLayout" initial={false}>
+				<motion.div
+					key={mini ? "mini" : "full"}
+					initial={{ opacity: 0 }}
+					animate={{ opacity: 1 }}
+					exit={{ opacity: 0 }}
+					transition={CONTENT_FADE}
+				>
+					{mini ? (
+						<MiniTowerRow driver={driver} />
+					) : (
+						<TowerRow
+							driver={driver}
+							mode={mode}
+							isTimed={isTimed}
+							onboard={onboard}
+						/>
+					)}
+				</motion.div>
+			</AnimatePresence>
+		</motion.div>
+	);
+}
+
+// Decorative blocks (class headers, fight groups) between the persistent
+// driver slots. Unlike driver rows these are stateless and may mount/unmount,
+// but they always slide open/closed rather than popping.
+function Furniture({ children }: { children: ReactNode }) {
+	return (
+		<motion.div
+			layout
+			initial={{ height: 0, opacity: 0 }}
+			animate={{ height: "auto", opacity: 1 }}
+			exit={{ height: 0, opacity: 0 }}
+			transition={{
+				layout: SPRING.row,
+				height: COLLAPSE,
+				opacity: COLLAPSE,
+			}}
+			style={{ overflow: "hidden" }}
+		>
+			{children}
+		</motion.div>
+	);
+}
+
+type TowerEntry =
+	| { kind: "driver"; key: string; driver: Driver; visible: boolean }
+	| { kind: "furniture"; key: string; node: ReactNode };
+
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function TimingTower({ state }: { state: AppState }) {
@@ -156,50 +289,19 @@ export function TimingTower({ state }: { state: AppState }) {
 	const escDrivers: string[] = escDriversRaw ?? [];
 	const escActive = (escActiveRaw ?? false) && escDrivers.length > 0;
 
-	// ── Sequenced width / content transition ─────────────────────────────────
-	// `renderMode` lags the real mode so content only swaps at the right moment;
-	// `boxMini` drives the panel width independently.
-	const [renderMode, setRenderMode] = useState(rawMode);
-	const [boxMini, setBoxMini] = useState(isMiniMode(rawMode));
-	const boxMiniRef = useRef(boxMini);
-	boxMiniRef.current = boxMini;
-
-	useEffect(() => {
-		// Hidden fades out at the App level — keep the current width and content
-		// so it doesn't balloon to full width on the way out.
-		if (rawMode === "hidden") return;
-		const targetMini = isMiniMode(rawMode);
-		if (targetMini === boxMiniRef.current) {
-			setRenderMode(rawMode);
-			return;
-		}
-		if (!targetMini) {
-			// Expanding: widen the box first, then reveal the full-width content.
-			setBoxMini(false);
-			const t = setTimeout(() => setRenderMode(rawMode), WIDTH_MS);
-			return () => clearTimeout(t);
-		}
-		// Collapsing: swap to the mini content first, then shrink the box.
-		setRenderMode(rawMode);
-		const t = setTimeout(() => setBoxMini(true), CONTENT_MS);
-		return () => clearTimeout(t);
-	}, [rawMode]);
-
-	// All render logic below reads the lagged mode.
-	const mode = renderMode;
+	// Hidden fades out at the App level — keep rendering the last visible mode
+	// so the panel doesn't resize or swap content on the way out.
+	const lastVisibleModeRef = useRef<TowerMode>(
+		rawMode === "hidden" ? "gap" : rawMode,
+	);
+	if (rawMode !== "hidden") lastVisibleModeRef.current = rawMode;
+	const mode = rawMode === "hidden" ? lastVisibleModeRef.current : rawMode;
 
 	const isTimed = session.type === "timed";
 	const isPerClass = layout === "per_class";
+	const isMini = isMiniMode(mode);
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
-
-	function classDisplayDriver(d: Driver, classPos: number): Driver {
-		return {
-			...d,
-			position: classPos,
-			gap: d.classGap ?? d.gap,
-			interval: d.classInterval ?? d.interval,
-		};
-	}
+	const flagVisible = useFlagVisible(trackStatus);
 
 	const sorted = useMemo(() => {
 		const arr = [...drivers];
@@ -229,7 +331,7 @@ export function TimingTower({ state }: { state: AppState }) {
 	}, [sorted, classFilter, isPerClass]);
 
 	const fightGroups = useMemo(() => {
-		if (isPerClass) return new Map<string, Driver[]>();
+		if (isPerClass || isMini) return new Map<string, Driver[]>();
 		const groups = new Map<string, Driver[]>();
 		for (const d of filtered) {
 			if (d.inFight) {
@@ -238,16 +340,12 @@ export function TimingTower({ state }: { state: AppState }) {
 				groups.set(d.inFight, g);
 			}
 		}
-		return groups;
-	}, [filtered, isPerClass]);
-
-	const expandedFight = useMemo(() => {
-		const codes = new Set<string>();
-		for (const [, grp] of fightGroups) {
-			if (grp.length === 2) for (const d of grp) codes.add(d.code);
+		// Only groups with 2+ drivers collapse into a fight block.
+		for (const [id, grp] of groups) {
+			if (grp.length < 2) groups.delete(id);
 		}
-		return codes;
-	}, [fightGroups]);
+		return groups;
+	}, [filtered, isPerClass, isMini]);
 
 	// ── Scroll state ───────────────────────────────────────────────────────────
 
@@ -286,11 +384,7 @@ export function TimingTower({ state }: { state: AppState }) {
 		if (!scrollEnabled) setLocalPage(forcePage);
 	}, [forcePage, scrollEnabled]);
 
-	useEffect(() => {
-		setLocalPage(0);
-	}, []);
-
-	// ── Per-class layout ───────────────────────────────────────────────────────
+	// ── Per-class grouping ─────────────────────────────────────────────────────
 
 	const classGroups = useMemo(() => {
 		if (!isPerClass) return [];
@@ -343,116 +437,118 @@ export function TimingTower({ state }: { state: AppState }) {
 	// ── Scroll window ─────────────────────────────────────────────────────────
 
 	const ws = windowSize > 0 ? windowSize : 10;
-	const pinnedDrivers = filtered.slice(0, pinnedRows);
 	const restDrivers = filtered.slice(pinnedRows);
 	const windowStart = activePage * ws;
 	const windowedRest =
-		scrollEnabled || forcePage > 0
-			? restDrivers.slice(windowStart, windowStart + ws)
-			: restDrivers;
+		mode === "mini_tower"
+			? restDrivers.slice(0, ws)
+			: scrollEnabled || forcePage > 0
+				? restDrivers.slice(windowStart, windowStart + ws)
+				: restDrivers;
 	const totalPages = Math.max(1, Math.ceil(restDrivers.length / ws));
 
-	// ── Dynamic tower max-height ─────────────────────────────────────────────
-	const towerBodyMaxH =
-		pinnedDrivers.length * ROW_HEIGHT +
-		windowedRest.length * ROW_HEIGHT +
-		4;
-
-	// ── Render ────────────────────────────────────────────────────────────────
-
-	const renderedFights = new Set<string>();
-
-	function renderMixedRow(driver: Driver, rowIndex: number) {
-		if (isMini) {
-			return (
-				<motion.div
-					key={driver.code}
-					layout
-					variants={TOWER_VARIANTS.row}
-					custom={rowIndex}
-					initial="hidden"
-					animate="visible"
-					exit="exit"
-					transition={{ layout: SPRING.row }}
-				>
-					<MiniTowerRow driver={driver} />
-				</motion.div>
-			);
-		}
-		const fightId = driver.inFight;
-		if (
-			fightId &&
-			fightGroups.has(fightId) &&
-			!renderedFights.has(fightId)
-		) {
-			renderedFights.add(fightId);
-			const grp = fightGroups.get(fightId) ?? [];
-			const label = grp[grp.length - 1]?.position?.toString() ?? "?";
-			return (
-				<motion.div
-					key={`fight-${fightId}`}
-					layout
-					variants={TOWER_VARIANTS.row}
-					custom={rowIndex}
-					initial="hidden"
-					animate="visible"
-					exit="exit"
-					transition={{ layout: SPRING.row }}
-				>
-					<FightGroup label={label} drivers={grp} />
-				</motion.div>
-			);
-		}
-		if (
-			fightId &&
-			expandedFight.has(driver.code) &&
-			renderedFights.has(fightId)
-		)
-			return null;
-		return (
-			<motion.div
-				key={driver.code}
-				layout
-				variants={TOWER_VARIANTS.row}
-				custom={rowIndex}
-				initial="hidden"
-				animate="visible"
-				exit="exit"
-				transition={{ layout: SPRING.row }}
-			>
-				<TowerRow
-					driver={driver}
-					mode={mode}
-					isTimed={isTimed}
-					onboard={onboardSet?.has(driver.code) ?? false}
-				/>
-			</motion.div>
-		);
-	}
-
-	const isMini = mode === "mini_header" || mode === "mini_tower";
-	const towerWidth = boxMini ? MINI_TOWER_WIDTH : TOWER_WIDTH;
-
-	const rowsVisible =
-		mode !== "header" && mode !== "mini_header" && mode !== "hidden";
+	const rowsVisible = mode !== "header" && mode !== "mini_header";
 	const pipDriver =
 		rowsVisible && escPiPDriver
 			? drivers.find((d) => d.code === escPiPDriver)
 			: undefined;
 
+	// ── Build the entry list ──────────────────────────────────────────────────
+	//
+	// Invariant: EVERY driver in AppState appears exactly once as a driver
+	// entry, whatever the mode/layout/filter. Off-screen drivers keep their
+	// slot with visible=false. Only furniture (class headers, fight blocks)
+	// comes and goes.
+
+	const entries: TowerEntry[] = [];
+	const placedCodes = new Set<string>();
+
+	if (isPerClass) {
+		for (const { cls, drivers: clsDrivers } of classGroups) {
+			entries.push({
+				kind: "furniture",
+				key: `cls-${cls.name}`,
+				node: (
+					<ClassHeader
+						cls={cls}
+						overallLeadPos={clsDrivers[0]?.position ?? 0}
+					/>
+				),
+			});
+			const limit =
+				cls.driverLimit > 0 ? cls.driverLimit : clsDrivers.length;
+			clsDrivers.forEach((d, idx) => {
+				placedCodes.add(d.code);
+				entries.push({
+					kind: "driver",
+					key: d.code,
+					driver: classDisplayDriver(d, idx + 1),
+					visible: idx < limit,
+				});
+			});
+		}
+	} else {
+		const visibleCodes = new Set(
+			[...filtered.slice(0, pinnedRows), ...windowedRest].map(
+				(d) => d.code,
+			),
+		);
+		const renderedFights = new Set<string>();
+		const hiddenByFight = new Set<string>();
+
+		for (const d of filtered) {
+			const fightId = d.inFight;
+			if (
+				fightId &&
+				fightGroups.has(fightId) &&
+				!renderedFights.has(fightId)
+			) {
+				const grp = fightGroups.get(fightId) ?? [];
+				if (grp.some((m) => visibleCodes.has(m.code))) {
+					renderedFights.add(fightId);
+					const label =
+						grp[grp.length - 1]?.position?.toString() ?? "?";
+					entries.push({
+						kind: "furniture",
+						key: `fight-${fightId}`,
+						node: <FightGroup label={label} drivers={grp} />,
+					});
+					for (const m of grp) hiddenByFight.add(m.code);
+				}
+			}
+			placedCodes.add(d.code);
+			entries.push({
+				kind: "driver",
+				key: d.code,
+				driver: d,
+				visible: visibleCodes.has(d.code) && !hiddenByFight.has(d.code),
+			});
+		}
+	}
+
+	// Drivers excluded by the class filter still keep their (hidden) slot.
+	for (const d of sorted) {
+		if (!placedCodes.has(d.code)) {
+			entries.push({
+				kind: "driver",
+				key: d.code,
+				driver: d,
+				visible: false,
+			});
+		}
+	}
+
+	const towerWidth = isMini ? MINI_TOWER_WIDTH : TOWER_WIDTH;
+
+	// ── Render ────────────────────────────────────────────────────────────────
+
 	return (
 		<div style={{ display: "flex", alignItems: "flex-start" }}>
 			<motion.div
-				layout
-				variants={TOWER_VARIANTS.container}
-				initial="hidden"
-				animate="visible"
-				exit="exit"
-				transition={{
-					layout: { duration: WIDTH_MS / 1000, ease: "easeInOut" },
-				}}
+				initial={false}
+				animate={{ width: towerWidth }}
+				transition={{ width: WIDTH_TWEEN }}
 				style={{
-					width: towerWidth,
 					fontFamily: FONT_BROADCAST,
 					borderRadius: RADIUS_OUTER,
 					background: SURFACE_GRAD,
@@ -462,222 +558,122 @@ export function TimingTower({ state }: { state: AppState }) {
 					isolation: "isolate",
 				}}
 			>
-				<motion.div variants={TOWER_VARIANTS.header}>
-					<SessionHeader state={state} mini={isMini} />
-				</motion.div>
+				{/* Header crossfades between mini and full while the panel
+				    resizes; row slots below persist through every change. */}
+				<AnimatePresence mode="popLayout" initial={false}>
+					<motion.div
+						key={isMini ? "mini" : "full"}
+						initial={{ opacity: 0 }}
+						animate={{ opacity: 1 }}
+						exit={{ opacity: 0 }}
+						transition={CONTENT_FADE}
+						style={{ width: towerWidth }}
+					>
+						<SessionHeader
+							state={state}
+							mini={isMini}
+							flagVisible={flagVisible}
+						/>
+					</motion.div>
+				</AnimatePresence>
 
-				<AnimatePresence>
-					{mode !== "header" &&
-						mode !== "mini_header" &&
-						mode !== "hidden" && (
+				{/* Rows container — always mounted; collapses in header-only
+				    modes instead of unmounting the rows. */}
+				<motion.div
+					initial={false}
+					animate={{
+						height: rowsVisible ? "auto" : 0,
+						opacity: rowsVisible ? 1 : 0,
+					}}
+					transition={{ duration: 0.22, ease: "easeOut" }}
+					style={{ overflow: "hidden", width: towerWidth }}
+				>
+					{/* Mode banner (mixed full tower only) */}
+					<AnimatePresence>
+						{!isPerClass && !isMini && MODE_BANNER[mode] && (
 							<motion.div
-								key="rows"
+								key="banner"
 								initial={{ opacity: 0, height: 0 }}
-								animate={{ opacity: 1, height: "auto" }}
+								animate={{ opacity: 1, height: 20 }}
 								exit={{ opacity: 0, height: 0 }}
-								transition={{ duration: 0.22, ease: "easeOut" }}
-								style={{ overflow: "hidden" }}
+								transition={TIMING.fade}
+								style={{
+									display: "flex",
+									alignItems: "center",
+									justifyContent: "flex-end",
+									paddingRight: 9,
+									background: SURFACE_RAISED,
+									borderBottom: `1px solid ${BORDER_DIM}`,
+									overflow: "hidden",
+								}}
 							>
-								{/* Mode banner (mixed only) */}
-								{!isPerClass && (
-									<AnimatePresence>
-										{MODE_BANNER[mode] && (
-											<motion.div
-												key="banner"
-												initial={{
-													opacity: 0,
-													height: 0,
-												}}
-												animate={{
-													opacity: 1,
-													height: 20,
-												}}
-												exit={{ opacity: 0, height: 0 }}
-												transition={TIMING.fade}
-												style={{
-													display: "flex",
-													alignItems: "center",
-													justifyContent: "flex-end",
-													paddingRight: 9,
-													background: SURFACE_RAISED,
-													borderBottom: `1px solid ${BORDER_DIM}`,
-													overflow: "hidden",
-												}}
-											>
-												<AnimatePresence mode="wait">
-													<motion.span
-														key={mode}
-														initial={{ opacity: 0 }}
-														animate={{ opacity: 1 }}
-														exit={{ opacity: 0 }}
-														transition={{
-															duration: 0.15,
-														}}
-														style={{
-															fontSize: 8,
-															fontWeight: 800,
-															color: accent,
-															letterSpacing:
-																"0.22em",
-															textTransform:
-																"uppercase",
-														}}
-													>
-														{MODE_BANNER[mode]}
-													</motion.span>
-												</AnimatePresence>
-											</motion.div>
-										)}
-									</AnimatePresence>
-								)}
-
-								{/* ── MIXED layout ── */}
-								{!isPerClass && (
-									<>
-										<div style={{ flexShrink: 0 }}>
-											<AnimatePresence>
-												{pinnedDrivers.map((d, i) =>
-													renderMixedRow(d, i),
-												)}
-											</AnimatePresence>
-										</div>
-
-										<div
-											style={{
-												maxHeight: towerBodyMaxH,
-												overflow: "hidden",
-												transition:
-													"max-height 0.3s ease",
-											}}
-										>
-											<AnimatePresence>
-												{(mode === "mini_tower"
-													? restDrivers.slice(0, ws)
-													: windowedRest
-												).map((d, i) =>
-													renderMixedRow(
-														d,
-														pinnedDrivers.length +
-															i,
-													),
-												)}
-											</AnimatePresence>
-										</div>
-
-										{mode !== "mini_tower" &&
-											(scrollEnabled ||
-												forcePage > 0) && (
-												<ScrollDots
-													total={totalPages}
-													current={activePage}
-												/>
-											)}
-									</>
-								)}
-
-								{/* ── PER-CLASS layout ── */}
-								{isPerClass &&
-									(() => {
-										let globalRowIdx = 0;
-										return (
-											<div
-												style={{
-													maxHeight: 760,
-													overflowY: "auto",
-													scrollbarWidth: "none",
-												}}
-											>
-												{(
-													classGroups as {
-														cls: RaceClass;
-														drivers: Driver[];
-													}[]
-												).map(
-													({
-														cls,
-														drivers: clsDrivers,
-													}) => {
-														const limit =
-															cls.driverLimit > 0
-																? cls.driverLimit
-																: clsDrivers.length;
-														const shown =
-															clsDrivers.slice(
-																0,
-																limit,
-															);
-														const leadPos =
-															clsDrivers[0]
-																?.position ?? 0;
-														return (
-															<div key={cls.name}>
-																<ClassHeader
-																	cls={cls}
-																	overallLeadPos={
-																		leadPos
-																	}
-																/>
-																<AnimatePresence>
-																	{shown.map(
-																		(
-																			d,
-																			idx,
-																		) => {
-																			const ri =
-																				globalRowIdx++;
-																			return (
-																				<motion.div
-																					key={
-																						d.code
-																					}
-																					layout
-																					variants={
-																						TOWER_VARIANTS.row
-																					}
-																					custom={
-																						ri
-																					}
-																					initial="hidden"
-																					animate="visible"
-																					exit="exit"
-																					transition={{
-																						layout: SPRING.row,
-																					}}
-																				>
-																					<TowerRow
-																						driver={classDisplayDriver(
-																							d,
-																							idx +
-																								1,
-																						)}
-																						mode={
-																							mode
-																						}
-																						isTimed={
-																							isTimed
-																						}
-																						onboard={
-																							onboardSet?.has(
-																								d.code,
-																							) ??
-																							false
-																						}
-																					/>
-																				</motion.div>
-																			);
-																		},
-																	)}
-																</AnimatePresence>
-															</div>
-														);
-													},
-												)}
-											</div>
-										);
-									})()}
+								<AnimatePresence mode="wait">
+									<motion.span
+										key={mode}
+										initial={{ opacity: 0 }}
+										animate={{ opacity: 1 }}
+										exit={{ opacity: 0 }}
+										transition={{ duration: 0.15 }}
+										style={{
+											fontSize: 8,
+											fontWeight: 800,
+											color: accent,
+											letterSpacing: "0.22em",
+											textTransform: "uppercase",
+										}}
+									>
+										{MODE_BANNER[mode]}
+									</motion.span>
+								</AnimatePresence>
 							</motion.div>
 						)}
-				</AnimatePresence>
+					</AnimatePresence>
+
+					{/* One persistent slot per driver + interleaved furniture.
+					    Same container for both layouts — switching layout
+					    reorders the keyed slots, it never remounts them. */}
+					<div
+						style={
+							isPerClass
+								? {
+										maxHeight: 760,
+										overflowY: "auto",
+										scrollbarWidth: "none",
+									}
+								: undefined
+						}
+					>
+						<AnimatePresence initial={false}>
+							{entries.map((e) =>
+								e.kind === "driver" ? (
+									<DriverSlot
+										key={e.key}
+										driver={e.driver}
+										visible={e.visible}
+										mini={isMini}
+										mode={mode}
+										isTimed={isTimed}
+										onboard={
+											onboardSet?.has(e.driver.code) ??
+											false
+										}
+									/>
+								) : (
+									<Furniture key={e.key}>{e.node}</Furniture>
+								),
+							)}
+						</AnimatePresence>
+					</div>
+
+					{!isPerClass &&
+						!isMini &&
+						(scrollEnabled || forcePage > 0) && (
+							<ScrollDots
+								total={totalPages}
+								current={activePage}
+							/>
+						)}
+				</motion.div>
 			</motion.div>
 
 			{/* ── Onboard PiP — extends to the right in esc_drivers mode ── */}

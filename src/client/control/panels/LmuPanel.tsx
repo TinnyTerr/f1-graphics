@@ -273,7 +273,11 @@ export function LmuPanel({
 							<label style={{ fontSize: 10, color: "#555" }}>
 								WS URL
 								<input
-									style={{ ...inp, width: "100%", marginTop: 3 }}
+									style={{
+										...inp,
+										width: "100%",
+										marginTop: 3,
+									}}
 									value={wsUrl}
 									onChange={(e) => setWsUrl(e.target.value)}
 									disabled={connected}
@@ -283,9 +287,15 @@ export function LmuPanel({
 							<label style={{ fontSize: 10, color: "#555" }}>
 								HTTP BASE
 								<input
-									style={{ ...inp, width: "100%", marginTop: 3 }}
+									style={{
+										...inp,
+										width: "100%",
+										marginTop: 3,
+									}}
 									value={httpBase}
-									onChange={(e) => setHttpBase(e.target.value)}
+									onChange={(e) =>
+										setHttpBase(e.target.value)
+									}
 									disabled={connected}
 									spellCheck={false}
 								/>
@@ -293,15 +303,24 @@ export function LmuPanel({
 							<label style={{ fontSize: 10, color: "#555" }}>
 								POLL INTERVAL (ms)
 								<input
-									style={{ ...inp, width: "100%", marginTop: 3 }}
+									style={{
+										...inp,
+										width: "100%",
+										marginTop: 3,
+									}}
 									type="number"
 									min={500}
 									max={30000}
 									step={500}
-									value={status?.config.pollIntervalMs ?? 3000}
+									value={
+										status?.config.pollIntervalMs ?? 3000
+									}
 									onChange={(e) =>
 										handlePollIntervalChange(
-											Math.max(500, Number(e.target.value)),
+											Math.max(
+												500,
+												Number(e.target.value),
+											),
 										)
 									}
 								/>
@@ -339,7 +358,9 @@ export function LmuPanel({
 								)}
 								onClick={handleAutoApplyToggle}
 							>
-								{status?.config.autoApply ?? true ? "ON" : "OFF"}
+								{(status?.config.autoApply ?? true)
+									? "ON"
+									: "OFF"}
 							</button>
 						</div>
 						<div
@@ -420,13 +441,23 @@ export function LmuPanel({
 							gap: 8,
 						}}
 					>
-						<div style={{ fontSize: 10, color: "#444", marginBottom: 2 }}>
+						<div
+							style={{
+								fontSize: 10,
+								color: "#444",
+								marginBottom: 2,
+							}}
+						>
 							0 = disabled (pass through all updates)
 						</div>
 						<label style={{ fontSize: 10, color: "#555" }}>
 							GLOBAL MIN INTERVAL (ms)
 							<div
-								style={{ fontSize: 9, color: "#333", marginBottom: 3 }}
+								style={{
+									fontSize: 9,
+									color: "#333",
+									marginBottom: 3,
+								}}
 							>
 								Min ms between full standings applies
 							</div>
@@ -436,7 +467,9 @@ export function LmuPanel({
 								min={0}
 								max={5000}
 								step={50}
-								value={status?.config.standingsMinIntervalMs ?? 0}
+								value={
+									status?.config.standingsMinIntervalMs ?? 0
+								}
 								onChange={(e) =>
 									handleRateLimitChange(
 										"standingsMinIntervalMs",
@@ -448,9 +481,14 @@ export function LmuPanel({
 						<label style={{ fontSize: 10, color: "#555" }}>
 							PER-DRIVER MIN INTERVAL (ms)
 							<div
-								style={{ fontSize: 9, color: "#333", marginBottom: 3 }}
+								style={{
+									fontSize: 9,
+									color: "#333",
+									marginBottom: 3,
+								}}
 							>
-								Min ms before re-applying an individual driver's data
+								Min ms before re-applying an individual driver's
+								data
 							</div>
 							<input
 								style={{ ...inp, width: "100%", marginTop: 3 }}
@@ -458,7 +496,9 @@ export function LmuPanel({
 								min={0}
 								max={10000}
 								step={100}
-								value={status?.config.perDriverMinIntervalMs ?? 0}
+								value={
+									status?.config.perDriverMinIntervalMs ?? 0
+								}
 								onChange={(e) =>
 									handleRateLimitChange(
 										"perDriverMinIntervalMs",
@@ -480,8 +520,10 @@ export function LmuPanel({
 						}}
 					>
 						<div style={{ fontSize: 10, color: "#444" }}>
-							Records lap completions from live LMU data and exports a
-							replay JSON file.
+							Records every state change (all connectors and
+							operator actions) via the global recorder and
+							exports a replay JSON file with a full initial-state
+							snapshot.
 						</div>
 						<div
 							style={{
@@ -493,12 +535,8 @@ export function LmuPanel({
 							{!status?.isRecording ? (
 								<button
 									type="button"
-									style={{
-										...btn(false, "#1a2a1a", "#00C853"),
-										opacity: connected ? 1 : 0.4,
-									}}
+									style={btn(false, "#1a2a1a", "#00C853")}
 									onClick={handleStartRecording}
-									disabled={!connected}
 								>
 									● REC
 								</button>
@@ -525,7 +563,9 @@ export function LmuPanel({
 							<span
 								style={{
 									fontSize: 11,
-									color: status?.isRecording ? "#CC0000" : "#555",
+									color: status?.isRecording
+										? "#CC0000"
+										: "#555",
 								}}
 							>
 								{status?.isRecording ? "RECORDING" : "IDLE"}
@@ -548,7 +588,7 @@ export function LmuPanel({
 									</span>
 								</div>
 								<div>
-									Checkpoints:{" "}
+									Events:{" "}
 									<span style={{ color: "#aaa" }}>
 										{status!.recordingStats.checkpoints}
 									</span>
@@ -561,7 +601,8 @@ export function LmuPanel({
 							style={{
 								...btn(false, "#1e2a3a", "#4477ff"),
 								opacity:
-									(status?.recordingStats.checkpoints ?? 0) === 0
+									(status?.recordingStats.checkpoints ??
+										0) === 0
 										? 0.4
 										: 1,
 							}}

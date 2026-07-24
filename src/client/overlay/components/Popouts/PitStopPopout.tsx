@@ -1,34 +1,56 @@
 import {
-	BORDER_DIM,
 	SURFACE_GRAD,
+	TEXT_DIM,
 	TYRE_COLOUR,
 	TYRE_FULL,
 } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
+import { AccentStrip, ColourPill, HeaderBar, HeaderLabel } from "../primitives";
 
 type PitOutEvent = Extract<GraphicEvent, { kind: "pit_out" }>;
 type PitInEvent = Extract<GraphicEvent, { kind: "pit_in" }>;
 
-const HEADER_BG = "linear-gradient(135deg, #3C3E50 0%, #282A3A 100%)";
 const PIT_AMBER = "#FF9500";
+
+function PitHeader({ subLabel }: { subLabel: string }) {
+	return (
+		<>
+			<AccentStrip colour={PIT_AMBER} />
+			<HeaderBar style={{ padding: "8px 14px" }}>
+				<div
+					style={{
+						width: 8,
+						height: 8,
+						borderRadius: "50%",
+						background: PIT_AMBER,
+					}}
+				/>
+				<HeaderLabel colour={PIT_AMBER}>PIT STOP</HeaderLabel>
+				<span
+					style={{
+						marginLeft: "auto",
+						fontSize: 10,
+						color: TEXT_DIM,
+						letterSpacing: "0.1em",
+						textTransform: "uppercase",
+					}}
+				>
+					{subLabel}
+				</span>
+			</HeaderBar>
+		</>
+	);
+}
 
 function DriverLine({ driver }: { driver: Driver | undefined }) {
 	if (!driver) return null;
 	return (
-		<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-			<div
-				style={{
-					width: 5,
-					height: 36,
-					background: driver.teamColour,
-					flexShrink: 0,
-					borderRadius: 2,
-				}}
-			/>
+		<div style={{ display: "flex", alignItems: "stretch", gap: 10 }}>
+			<ColourPill colour={driver.teamColour} inset={0} width={4} />
 			<div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
 				<span
 					style={{
-						fontWeight: 900,
+						fontWeight: 800,
 						color: "#fff",
 						fontSize: 22,
 						letterSpacing: "0.02em",
@@ -40,7 +62,7 @@ function DriverLine({ driver }: { driver: Driver | undefined }) {
 				<span
 					style={{
 						fontSize: 10,
-						color: "#79797B",
+						color: TEXT_DIM,
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 					}}
@@ -62,7 +84,7 @@ function TyreCircle({ compound }: { compound: string }) {
 				height: 52,
 				borderRadius: "50%",
 				border: `3px solid ${col}`,
-				background: "#070709",
+				background: "rgba(5, 5, 9, 0.5)",
 				display: "flex",
 				alignItems: "center",
 				justifyContent: "center",
@@ -72,7 +94,7 @@ function TyreCircle({ compound }: { compound: string }) {
 			<span
 				style={{
 					fontSize: 20,
-					fontWeight: 900,
+					fontWeight: 800,
 					color: col,
 					lineHeight: 1,
 				}}
@@ -93,46 +115,7 @@ export function PitInPopout({
 	const driver = drivers.find((d) => d.code === event.driver);
 	return (
 		<>
-			<div
-				style={{
-					padding: "8px 14px",
-					background: HEADER_BG,
-					display: "flex",
-					alignItems: "center",
-					gap: 10,
-				}}
-			>
-				<div
-					style={{
-						width: 8,
-						height: 8,
-						borderRadius: "50%",
-						background: PIT_AMBER,
-					}}
-				/>
-				<span
-					style={{
-						fontSize: 11,
-						fontWeight: 800,
-						color: PIT_AMBER,
-						letterSpacing: "0.22em",
-						textTransform: "uppercase",
-					}}
-				>
-					PIT STOP
-				</span>
-				<span
-					style={{
-						marginLeft: "auto",
-						fontSize: 10,
-						color: "#6D6D6F",
-						letterSpacing: "0.1em",
-						textTransform: "uppercase",
-					}}
-				>
-					IN LAP
-				</span>
-			</div>
+			<PitHeader subLabel="IN LAP" />
 			<div
 				style={{
 					padding: "12px 14px",
@@ -140,7 +123,6 @@ export function PitInPopout({
 					display: "flex",
 					alignItems: "center",
 					gap: 12,
-					borderTop: `1px solid ${BORDER_DIM}`,
 				}}
 			>
 				<DriverLine driver={driver} />
@@ -185,46 +167,7 @@ export function PitOutPopout({
 
 	return (
 		<>
-			<div
-				style={{
-					padding: "8px 14px",
-					background: HEADER_BG,
-					display: "flex",
-					alignItems: "center",
-					gap: 10,
-				}}
-			>
-				<div
-					style={{
-						width: 8,
-						height: 8,
-						borderRadius: "50%",
-						background: PIT_AMBER,
-					}}
-				/>
-				<span
-					style={{
-						fontSize: 11,
-						fontWeight: 800,
-						color: PIT_AMBER,
-						letterSpacing: "0.22em",
-						textTransform: "uppercase",
-					}}
-				>
-					PIT STOP
-				</span>
-				<span
-					style={{
-						marginLeft: "auto",
-						fontSize: 10,
-						color: "#6D6D6F",
-						letterSpacing: "0.1em",
-						textTransform: "uppercase",
-					}}
-				>
-					OUT LAP
-				</span>
-			</div>
+			<PitHeader subLabel="OUT LAP" />
 			<div
 				style={{
 					padding: "12px 14px",
@@ -232,7 +175,6 @@ export function PitOutPopout({
 					display: "flex",
 					alignItems: "center",
 					gap: 14,
-					borderTop: `1px solid ${BORDER_DIM}`,
 				}}
 			>
 				<DriverLine driver={driver} />
@@ -249,7 +191,7 @@ export function PitOutPopout({
 					{/* Stop time — prominent */}
 					<span
 						style={{
-							fontWeight: 900,
+							fontWeight: 800,
 							color: "#fff",
 							fontSize: 28,
 							fontVariantNumeric: "tabular-nums",

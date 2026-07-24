@@ -3,14 +3,20 @@ import { useEffect, useState } from "react";
 import {
 	BORDER_DIM,
 	F1_RED,
-	RADIUS_OUTER,
-	SURFACE_GRAD,
-	TEXT_DIM,
+	ROW_EVEN,
+	ROW_ODD,
 	TEXT_MID,
 } from "../../shared/colours";
 import type { ChampionshipEntry, ChampionshipState } from "../../shared/types";
+import {
+	AccentStrip,
+	ColourPill,
+	HeaderBar,
+	HeaderLabel,
+	Panel,
+	PositionChip,
+} from "./primitives";
 
-const FONT = "'Titillium Web', 'Arial Narrow', Arial, sans-serif";
 const AUTO_ROTATE_MS = 9000;
 
 function StandingsRow({
@@ -29,42 +35,20 @@ function StandingsRow({
 			style={{
 				display: "flex",
 				alignItems: "center",
+				gap: 8,
 				height: 38,
-				background: isLead ? "#1A1A1D" : "#0B0B0F",
+				background: pos % 2 === 0 ? ROW_EVEN : ROW_ODD,
 				borderBottom: `1px solid ${BORDER_DIM}`,
 			}}
 		>
-			{/* Position */}
-			<div
-				style={{
-					width: 32,
-					textAlign: "center",
-					fontFamily: FONT,
-					fontSize: 13,
-					fontWeight: isLead ? 900 : 500,
-					color: isLead ? "#fff" : TEXT_DIM,
-					flexShrink: 0,
-				}}
-			>
-				{pos}
-			</div>
+			<ColourPill colour={entry.colour} />
 
-			{/* Team color strip */}
-			<div
-				style={{
-					width: 4,
-					alignSelf: "stretch",
-					background: entry.colour,
-					flexShrink: 0,
-					marginRight: 10,
-				}}
-			/>
+			<PositionChip position={pos} />
 
 			{/* Name */}
 			<div
 				style={{
 					flex: 1,
-					fontFamily: FONT,
 					fontSize: 14,
 					fontWeight: isLead ? 700 : 400,
 					color: isLead ? "#fff" : TEXT_MID,
@@ -81,13 +65,12 @@ function StandingsRow({
 			{/* Points */}
 			<div
 				style={{
-					fontFamily: FONT,
 					fontSize: isLead ? 16 : 13,
-					fontWeight: isLead ? 900 : 500,
+					fontWeight: isLead ? 800 : 500,
 					color: isLead ? "#fff" : TEXT_MID,
 					fontVariantNumeric: "tabular-nums",
 					flexShrink: 0,
-					paddingRight: 14,
+					paddingRight: 12,
 					minWidth: 52,
 					textAlign: "right",
 					letterSpacing: "0.02em",
@@ -135,41 +118,10 @@ export function ChampionshipBug({
 	if (top5.length === 0) return null;
 
 	return (
-		<div
-			style={{
-				width: 390,
-				background: SURFACE_GRAD,
-				border: `1px solid ${BORDER_DIM}`,
-				borderRadius: RADIUS_OUTER,
-				overflow: "hidden",
-				fontFamily: FONT,
-				position: "relative",
-				isolation: "isolate",
-			}}
-		>
-			{/* Header bar */}
-			<div
-				style={{
-					padding: "8px 14px",
-					background: F1_RED,
-					display: "flex",
-					alignItems: "center",
-					justifyContent: "space-between",
-					gap: 8,
-				}}
-			>
-				<span
-					style={{
-						fontFamily: FONT,
-						fontSize: 10,
-						fontWeight: 800,
-						color: "#fff",
-						letterSpacing: "0.22em",
-						textTransform: "uppercase",
-					}}
-				>
-					{title}
-				</span>
+		<Panel style={{ width: 390 }}>
+			<AccentStrip colour={F1_RED} />
+			<HeaderBar style={{ justifyContent: "space-between" }}>
+				<HeaderLabel>{title}</HeaderLabel>
 				{/* Mode toggle dots */}
 				<div style={{ display: "flex", gap: 3 }}>
 					{(["wdc", "wcc"] as const).map((m) => (
@@ -179,13 +131,14 @@ export function ChampionshipBug({
 								width: displayMode === m ? 12 : 4,
 								height: 3,
 								borderRadius: 2,
-								background: "#CFCFD1",
-								transition: "width 0.3s",
+								background:
+									displayMode === m ? "#fff" : "#3A3A42",
+								transition: "width 0.3s, background 0.3s",
 							}}
 						/>
 					))}
 				</div>
-			</div>
+			</HeaderBar>
 
 			{/* Standings rows */}
 			<AnimatePresence mode="wait">
@@ -206,6 +159,6 @@ export function ChampionshipBug({
 					))}
 				</motion.div>
 			</AnimatePresence>
-		</div>
+		</Panel>
 	);
 }

@@ -1,60 +1,48 @@
-import {
-	FONT_BROADCAST,
-	GREEN,
-	RADIUS_OUTER,
-	RED,
-	SURFACE_GRAD,
-} from "../../../shared/colours";
+import { GREEN, RED, TEXT_DIM, TEXT_MID } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
+import { ColourPill, Panel } from "../primitives";
 
 function HistoryDriverCard({ driver }: { driver: Driver }) {
-	const teamCol = driver.teamColour;
 	const change = driver.positionChange ?? 0;
 	const startPos = driver.position + change;
 	const gained = change > 0;
 	const lost = change < 0;
-	const changeColor = gained ? GREEN : lost ? RED : "#6D6D6F";
+	const changeColor = gained ? GREEN : lost ? RED : TEXT_DIM;
 	const arrow = gained ? "▲" : lost ? "▼" : "—";
 
 	return (
-		<div
+		<Panel
 			style={{
 				width: 300,
 				height: 110,
 				display: "flex",
-				overflow: "hidden",
-				borderRadius: RADIUS_OUTER,
-				fontFamily: FONT_BROADCAST,
+				alignItems: "stretch",
+				gap: 12,
 			}}
 		>
-			{/* Team colour bar */}
-			<div style={{ width: 6, flexShrink: 0, background: teamCol }} />
+			<ColourPill colour={driver.teamColour} width={5} inset={8} />
 
 			{/* Content */}
 			<div
 				style={{
 					flex: 1,
-					background: SURFACE_GRAD,
-					padding: "10px 14px",
+					padding: "10px 14px 10px 0",
 					display: "flex",
 					flexDirection: "column",
 					justifyContent: "center",
 					gap: 6,
-					borderTop: `3px solid ${teamCol}`,
 					minWidth: 0,
-					position: "relative",
-					isolation: "isolate",
 				}}
 			>
 				{/* Name row */}
 				<div
-					style={{ display: "flex", flexDirection: "column", gap: 1 }}
+					style={{ display: "flex", flexDirection: "column", gap: 2 }}
 				>
 					<span
 						style={{
 							fontSize: 9,
 							fontWeight: 600,
-							color: "#79797B",
+							color: TEXT_DIM,
 							letterSpacing: "0.1em",
 							textTransform: "uppercase",
 							lineHeight: 1,
@@ -65,7 +53,7 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 					<span
 						style={{
 							fontSize: 22,
-							fontWeight: 900,
+							fontWeight: 800,
 							color: "#fff",
 							lineHeight: 1,
 							letterSpacing: "0.01em",
@@ -92,7 +80,7 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 							style={{
 								fontSize: 8,
 								fontWeight: 700,
-								color: "#545457",
+								color: TEXT_DIM,
 								letterSpacing: "0.16em",
 								textTransform: "uppercase",
 							}}
@@ -101,9 +89,9 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 						</span>
 						<span
 							style={{
-								fontSize: 26,
-								fontWeight: 900,
-								color: "#919193",
+								fontSize: 24,
+								fontWeight: 800,
+								color: TEXT_MID,
 								lineHeight: 1,
 								fontVariantNumeric: "tabular-nums",
 							}}
@@ -116,7 +104,7 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 						style={{
 							fontSize: 14,
 							color: changeColor,
-							fontWeight: 900,
+							fontWeight: 800,
 						}}
 					>
 						{arrow}
@@ -133,7 +121,7 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 							style={{
 								fontSize: 8,
 								fontWeight: 700,
-								color: "#545457",
+								color: TEXT_DIM,
 								letterSpacing: "0.16em",
 								textTransform: "uppercase",
 							}}
@@ -142,8 +130,8 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 						</span>
 						<span
 							style={{
-								fontSize: 26,
-								fontWeight: 900,
+								fontSize: 24,
+								fontWeight: 800,
 								color: "#fff",
 								lineHeight: 1,
 								fontVariantNumeric: "tabular-nums",
@@ -169,7 +157,7 @@ function HistoryDriverCard({ driver }: { driver: Driver }) {
 					)}
 				</div>
 			</div>
-		</div>
+		</Panel>
 	);
 }
 

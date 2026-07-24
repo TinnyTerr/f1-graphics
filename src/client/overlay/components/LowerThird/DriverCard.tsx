@@ -1,72 +1,55 @@
-import {
-	FASTEST_GRAD,
-	FONT_BROADCAST,
-	PURPLE,
-	RADIUS_OUTER,
-	SURFACE_GRAD,
-} from "../../../shared/colours";
+import { FASTEST_GRAD, PURPLE, TEXT_DIM } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
+import { ColourPill, Panel, PositionChip } from "../primitives";
 
 export function DriverCard({ driver }: { driver: Driver }) {
 	const showFastest = driver.isFastestLap;
 	const teamCol = driver.teamColour;
 
 	return (
-		<div
+		<Panel
 			style={{
 				width: 300,
 				height: 96,
 				display: "flex",
-				overflow: "hidden",
-				borderRadius: RADIUS_OUTER,
-				fontFamily: FONT_BROADCAST,
+				alignItems: "stretch",
+				gap: 12,
+				background: showFastest ? FASTEST_GRAD : undefined,
 			}}
 		>
-			{/* Position block */}
+			<ColourPill
+				colour={showFastest ? PURPLE : teamCol}
+				width={5}
+				inset={8}
+			/>
+
 			<div
 				style={{
-					width: 72,
-					flexShrink: 0,
-					background: teamCol,
 					display: "flex",
 					alignItems: "center",
-					justifyContent: "center",
+					flexShrink: 0,
 				}}
 			>
-				<span
-					style={{
-						fontSize: 44,
-						fontWeight: 900,
-						color: "#fff",
-						lineHeight: 1,
-						letterSpacing: "-0.03em",
-					}}
-				>
-					{driver.position}
-				</span>
+				<PositionChip position={driver.position} size={36} />
 			</div>
 
-			{/* Name + team block */}
+			{/* Name + team */}
 			<div
 				style={{
 					flex: 1,
-					background: showFastest ? FASTEST_GRAD : SURFACE_GRAD,
-					padding: "0 14px",
 					display: "flex",
 					flexDirection: "column",
 					justifyContent: "center",
-					gap: 2,
+					gap: 3,
 					minWidth: 0,
-					borderTop: `3px solid ${showFastest ? PURPLE : teamCol}`,
-					position: "relative",
-					isolation: "isolate",
+					paddingRight: 14,
 				}}
 			>
 				<span
 					style={{
 						fontSize: 10,
 						fontWeight: 600,
-						color: showFastest ? PURPLE : "#79797B",
+						color: showFastest ? PURPLE : TEXT_DIM,
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -76,8 +59,8 @@ export function DriverCard({ driver }: { driver: Driver }) {
 				</span>
 				<span
 					style={{
-						fontSize: 28,
-						fontWeight: 900,
+						fontSize: 27,
+						fontWeight: 800,
 						color: "#fff",
 						lineHeight: 1,
 						letterSpacing: "0.01em",
@@ -93,7 +76,7 @@ export function DriverCard({ driver }: { driver: Driver }) {
 					style={{
 						fontSize: 10,
 						fontWeight: 700,
-						color: showFastest ? PURPLE : "#68686A",
+						color: showFastest ? PURPLE : TEXT_DIM,
 						letterSpacing: "0.14em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -103,6 +86,6 @@ export function DriverCard({ driver }: { driver: Driver }) {
 					{driver.teamName.toUpperCase()}
 				</span>
 			</div>
-		</div>
+		</Panel>
 	);
 }

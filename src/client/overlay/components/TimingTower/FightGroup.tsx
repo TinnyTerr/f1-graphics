@@ -74,7 +74,7 @@ export function FightGroup({
 				<div
 					style={{
 						padding: "4px 10px",
-						background: "#1C180E",
+						background: "rgba(58, 48, 14, 0.65)",
 						borderTop: "1px solid #41350C",
 						borderBottom: "1px solid #28220D",
 						fontSize: 8,
@@ -91,7 +91,7 @@ export function FightGroup({
 				{/* Fight block */}
 				<div
 					style={{
-						background: "#12110F",
+						background: "rgba(30, 27, 18, 0.6)",
 						borderLeft: "3px solid #3C310C",
 					}}
 				>
@@ -101,7 +101,7 @@ export function FightGroup({
 					<div
 						style={{
 							height: ROW_HEIGHT * 2,
-							background: "#050507",
+							background: "rgba(5, 5, 8, 0.7)",
 							display: "flex",
 							alignItems: "center",
 							justifyContent: "center",
@@ -139,7 +139,7 @@ export function FightGroup({
 			<div
 				style={{
 					padding: "4px 10px",
-					background: "#1C180E",
+					background: "rgba(58, 48, 14, 0.65)",
 					borderTop: "1px solid #41350C",
 					borderBottom: "1px solid #28220D",
 					fontSize: 8,
@@ -159,7 +159,7 @@ export function FightGroup({
 						display: "flex",
 						alignItems: "center",
 						height: ROW_HEIGHT,
-						background: "#17140E",
+						background: "rgba(44, 38, 18, 0.55)",
 						borderLeft: `5px solid ${d.teamColour}`,
 						outline: "1px solid #30270D",
 						outlineOffset: -1,

@@ -1,12 +1,13 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import {
+	BORDER_DIM,
 	FONT_BROADCAST,
 	GOLD,
-	RADIUS_OUTER,
-	SURFACE_GRAD,
+	TEXT_DIM,
 } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
+import { ColourPill, Panel, PositionChip } from "../primitives";
 
 const PODIUM_WIDTH = 300;
 
@@ -33,53 +34,43 @@ function PodiumDriverCard({
 	}, [isFirst]);
 
 	return (
-		<div
-			style={{
-				width: PODIUM_WIDTH,
-				display: "flex",
-				flexDirection: "column",
-				overflow: "hidden",
-				borderRadius: RADIUS_OUTER,
-				fontFamily: FONT_BROADCAST,
-			}}
-		>
+		<Panel style={{ width: PODIUM_WIDTH }}>
+			{isFirst && <div style={{ height: 3, background: GOLD }} />}
+
 			{/* Main card */}
 			<div
 				style={{
 					display: "flex",
-					height: isFirst ? 110 : 96,
+					alignItems: "stretch",
+					gap: 12,
+					height: isFirst ? 104 : 96,
 					overflow: "hidden",
 				}}
 			>
-				{/* Position block */}
+				<ColourPill colour={teamCol} width={5} inset={8} />
+
+				{/* Position chip + label */}
 				<div
 					style={{
-						width: isFirst ? 88 : 72,
-						flexShrink: 0,
-						background: isFirst ? GOLD : teamCol,
 						display: "flex",
 						flexDirection: "column",
 						alignItems: "center",
 						justifyContent: "center",
-						gap: 2,
+						gap: 4,
+						flexShrink: 0,
 					}}
 				>
-					<span
-						style={{
-							fontSize: isFirst ? 48 : 40,
-							fontWeight: 900,
-							color: isFirst ? "#000" : "#fff",
-							lineHeight: 1,
-							letterSpacing: "-0.03em",
-						}}
-					>
-						{driver.position}
-					</span>
+					<PositionChip
+						position={driver.position}
+						size={isFirst ? 40 : 34}
+						background={isFirst ? GOLD : undefined}
+						color={isFirst ? "#0a0a10" : undefined}
+					/>
 					<span
 						style={{
 							fontSize: 8,
-							fontWeight: 900,
-							color: isFirst ? "#3A3A3A" : "#9D9D9F",
+							fontWeight: 800,
+							color: isFirst ? GOLD : TEXT_DIM,
 							letterSpacing: "0.12em",
 						}}
 					>
@@ -91,23 +82,19 @@ function PodiumDriverCard({
 				<div
 					style={{
 						flex: 1,
-						background: SURFACE_GRAD,
-						padding: "0 14px",
+						paddingRight: 14,
 						display: "flex",
 						flexDirection: "column",
 						justifyContent: "center",
 						gap: 3,
 						minWidth: 0,
-						borderTop: `3px solid ${isFirst ? GOLD : teamCol}`,
-						position: "relative",
-						isolation: "isolate",
 					}}
 				>
 					<span
 						style={{
 							fontSize: 10,
 							fontWeight: 600,
-							color: "#79797B",
+							color: TEXT_DIM,
 							letterSpacing: "0.1em",
 							textTransform: "uppercase",
 							lineHeight: 1,
@@ -117,8 +104,8 @@ function PodiumDriverCard({
 					</span>
 					<span
 						style={{
-							fontSize: isFirst ? 30 : 26,
-							fontWeight: 900,
+							fontSize: isFirst ? 29 : 25,
+							fontWeight: 800,
 							color: "#fff",
 							lineHeight: 1,
 							letterSpacing: "0.01em",
@@ -148,6 +135,7 @@ function PodiumDriverCard({
 							style={{
 								overflow: "hidden",
 								background: teamCol,
+								borderTop: `1px solid ${BORDER_DIM}`,
 								display: "flex",
 								flexDirection: "column",
 								alignItems: "center",
@@ -159,7 +147,7 @@ function PodiumDriverCard({
 								style={{
 									fontSize: 7,
 									fontWeight: 800,
-									color: "#AAAAAB",
+									color: "rgba(255, 255, 255, 0.65)",
 									letterSpacing: "0.24em",
 									textTransform: "uppercase",
 									lineHeight: 1,
@@ -170,7 +158,7 @@ function PodiumDriverCard({
 							<span
 								style={{
 									fontSize: 12,
-									fontWeight: 900,
+									fontWeight: 800,
 									color: "#fff",
 									letterSpacing: "0.1em",
 									textTransform: "uppercase",
@@ -183,7 +171,7 @@ function PodiumDriverCard({
 					)}
 				</AnimatePresence>
 			)}
-		</div>
+		</Panel>
 	);
 }
 

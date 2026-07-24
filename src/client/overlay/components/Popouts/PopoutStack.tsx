@@ -3,6 +3,7 @@ import {
 	BORDER_MID,
 	FONT_BROADCAST,
 	RADIUS_OUTER,
+	SURFACE_GRAD,
 } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
 import type { QueuedEvent } from "../../hooks/useGraphicEvents";
@@ -75,6 +76,8 @@ export function PopoutStack({
 							overflow: "hidden",
 							borderRadius: RADIUS_OUTER,
 							border: `1px solid ${BORDER_MID}`,
+							background: SURFACE_GRAD,
+							isolation: "isolate",
 						}}
 					>
 						<PopoutCard item={item} drivers={drivers} />

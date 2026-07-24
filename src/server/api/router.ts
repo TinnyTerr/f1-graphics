@@ -14,6 +14,7 @@ import type { OpenF1Config } from "../external/openf1-types";
 import type { UdpConfig, UdpConnector } from "../external/UdpConnector";
 import { log } from "../logger";
 import type { ReplayManager, ReplaySchema } from "../replay/ReplayManager";
+import type { ReplayRecorder } from "../replay/ReplayRecorder";
 import { INITIAL_STATE } from "../state/initialState";
 import type { StateManager } from "../state/StateManager";
 import type { ClientManager } from "../ws/ClientManager";
@@ -33,6 +34,7 @@ export class ApiRouter {
 		private sm: StateManager,
 		private cm: ClientManager,
 		private replay: ReplayManager,
+		private recorder: ReplayRecorder,
 		private lmu: LmuConnector,
 		private openf1: OpenF1Connector,
 		private udp: Map<string, UdpConnector>,
@@ -165,10 +167,40 @@ export class ApiRouter {
 			const schema = (await req.json()) as ReplaySchema;
 			log.info("API POST /replay — storing schema", {
 				session: schema.sessionName,
-				cars: schema.cars.length,
+				cars: schema.cars?.length ?? 0,
+				hasInitialState: schema.initialState !== undefined,
 			});
 			this.replay.store(schema);
 			return jsonRes({ ok: true });
+		}
+
+		// ── Global replay recording — records every state change ────────────
+
+		// POST /api/replay/recording/start
+		if (path === "/replay/recording/start" && method === "POST") {
+			log.info("API POST /replay/recording/start");
+			this.recorder.start();
+			return jsonRes({ ok: true });
+		}
+
+		// POST /api/replay/recording/stop
+		if (path === "/replay/recording/stop" && method === "POST") {
+			log.info("API POST /replay/recording/stop");
+			this.recorder.stop();
+			return jsonRes({ ok: true });
+		}
+
+		// GET /api/replay/recording/export — download a replay file
+		if (path === "/replay/recording/export" && method === "GET") {
+			const data = this.recorder.export();
+			if (!data) return jsonRes({ error: "Nothing recorded" }, 404);
+			const filename = `replay-${Date.now()}.json`;
+			return new Response(JSON.stringify(data, null, 2), {
+				headers: {
+					"Content-Type": "application/json",
+					"Content-Disposition": `attachment; filename="${filename}"`,
+				},
+			});
 		}
 
 		// POST /api/replay/start
@@ -224,6 +256,21 @@ export class ApiRouter {
 				stored: this.replay.stored,
 				running: this.replay.running,
 				status: this.sm.state.replay,
+				recording: this.recorder.isRecording,
+				recordingStats: this.recorder.stats,
+				timingReferenceFrac: this.replay.timingReferenceFrac,
+			});
+		}
+
+		// POST /api/replay/timing-reference — set the position-based lap timer's
+		// reference crossing point (fraction 0-1 around the lap). null resets to auto (0).
+		if (path === "/replay/timing-reference" && method === "POST") {
+			const { frac } = (await req.json()) as { frac: number | null };
+			log.info("API POST /replay/timing-reference", { frac });
+			this.replay.setTimingReference(frac);
+			return jsonRes({
+				ok: true,
+				timingReferenceFrac: this.replay.timingReferenceFrac,
 			});
 		}
 
@@ -312,21 +359,22 @@ export class ApiRouter {
 			return jsonRes({ ok: true, config: this.lmu.config });
 		}
 
-		// POST /api/external/lmu/recording/start
+		// POST /api/external/lmu/recording/start — delegates to the global
+		// recorder (kept for backwards compatibility with the LMU panel)
 		if (path === "/external/lmu/recording/start" && method === "POST") {
-			this.lmu.startRecording();
+			this.recorder.start();
 			return jsonRes({ ok: true });
 		}
 
 		// POST /api/external/lmu/recording/stop
 		if (path === "/external/lmu/recording/stop" && method === "POST") {
-			this.lmu.stopRecording();
+			this.recorder.stop();
 			return jsonRes({ ok: true });
 		}
 
 		// GET /api/external/lmu/recording/export
 		if (path === "/external/lmu/recording/export" && method === "GET") {
-			const data = this.lmu.exportRecording();
+			const data = this.recorder.export();
 			if (!data) return jsonRes({ error: "Nothing recorded" }, 404);
 			const filename = `lmu-replay-${Date.now()}.json`;
 			return new Response(JSON.stringify(data, null, 2), {

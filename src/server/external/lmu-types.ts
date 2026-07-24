@@ -89,17 +89,6 @@ export interface LmuConfig {
 	autoApply: boolean;
 }
 
-export interface LmuRecordingDriverInfo {
-	code: string;
-	number: number;
-	firstName: string;
-	lastName: string;
-	teamName: string;
-	teamColour: string;
-	class?: string;
-	classColor?: string;
-}
-
 export interface LmuStatus {
 	connected: boolean;
 	config: LmuConfig;

@@ -1,13 +1,14 @@
 import { motion } from "framer-motion";
 import {
-	FONT_BROADCAST,
+	BORDER_DIM,
 	GREEN,
 	PURPLE,
-	RADIUS_OUTER,
 	RED,
-	SURFACE_GRAD,
+	TEXT_DIM,
+	TEXT_MID,
 } from "../../../shared/colours";
 import type { Driver } from "../../../shared/types";
+import { ColourPill, Panel, PositionChip } from "../primitives";
 
 const CARD_WIDTH = 960;
 const DRIVER_WIDTH = 360;
@@ -27,7 +28,6 @@ function DriverBlock({
 	driver: Driver;
 	mirrored: boolean;
 }) {
-	const teamCol = driver.teamColour;
 	const lapTime = driver.lastLap;
 	return (
 		<div
@@ -36,52 +36,38 @@ function DriverBlock({
 				flexShrink: 0,
 				display: "flex",
 				alignItems: "stretch",
+				gap: 12,
 				flexDirection: mirrored ? "row-reverse" : "row",
 			}}
 		>
+			<ColourPill colour={driver.teamColour} width={5} inset={8} />
+
 			<div
 				style={{
-					width: 80,
-					flexShrink: 0,
-					background: teamCol,
 					display: "flex",
 					alignItems: "center",
-					justifyContent: "center",
+					flexShrink: 0,
 				}}
 			>
-				<span
-					style={{
-						fontSize: 44,
-						fontWeight: 900,
-						color: "#fff",
-						lineHeight: 1,
-						letterSpacing: "-0.03em",
-					}}
-				>
-					{driver.position}
-				</span>
+				<PositionChip position={driver.position} size={36} />
 			</div>
+
 			<div
 				style={{
 					flex: 1,
-					background: SURFACE_GRAD,
-					padding: "0 16px",
 					display: "flex",
 					flexDirection: "column",
 					justifyContent: "center",
 					alignItems: mirrored ? "flex-end" : "flex-start",
-					gap: 2,
-					borderTop: `3px solid ${teamCol}`,
+					gap: 3,
 					minWidth: 0,
-					position: "relative",
-					isolation: "isolate",
 				}}
 			>
 				<span
 					style={{
 						fontSize: 10,
 						fontWeight: 600,
-						color: "#79797B",
+						color: TEXT_DIM,
 						letterSpacing: "0.1em",
 						textTransform: "uppercase",
 						lineHeight: 1,
@@ -91,8 +77,8 @@ function DriverBlock({
 				</span>
 				<span
 					style={{
-						fontSize: 26,
-						fontWeight: 900,
+						fontSize: 25,
+						fontWeight: 800,
 						color: "#fff",
 						lineHeight: 1,
 						letterSpacing: "0.01em",
@@ -109,7 +95,7 @@ function DriverBlock({
 						style={{
 							fontSize: driver.isFastestLap ? 16 : 14,
 							fontWeight: 800,
-							color: driver.isFastestLap ? PURPLE : "#919193",
+							color: driver.isFastestLap ? PURPLE : TEXT_MID,
 							fontVariantNumeric: "tabular-nums",
 							letterSpacing: "0.04em",
 							marginTop: 3,
@@ -133,14 +119,12 @@ export function LapCard({ left, right }: { left: Driver; right: Driver }) {
 	const leftFaster = leftMs !== null && rightMs !== null && leftMs <= rightMs;
 
 	return (
-		<div
+		<Panel
 			style={{
 				width: CARD_WIDTH,
+				height: 96,
 				display: "flex",
 				alignItems: "stretch",
-				fontFamily: FONT_BROADCAST,
-				borderRadius: RADIUS_OUTER,
-				overflow: "hidden",
 			}}
 		>
 			<DriverBlock driver={left} mirrored={false} />
@@ -149,23 +133,21 @@ export function LapCard({ left, right }: { left: Driver; right: Driver }) {
 			<div
 				style={{
 					width: CENTRE_WIDTH,
-					background: SURFACE_GRAD,
 					display: "flex",
 					flexDirection: "column",
 					alignItems: "center",
 					justifyContent: "center",
 					flexShrink: 0,
 					gap: 6,
-					borderTop: "3px solid #232327",
-					position: "relative",
-					isolation: "isolate",
+					borderLeft: `1px solid ${BORDER_DIM}`,
+					borderRight: `1px solid ${BORDER_DIM}`,
 				}}
 			>
 				<span
 					style={{
 						fontSize: 9,
 						fontWeight: 800,
-						color: "#545457",
+						color: TEXT_DIM,
 						letterSpacing: "0.28em",
 						textTransform: "uppercase",
 					}}
@@ -193,8 +175,8 @@ export function LapCard({ left, right }: { left: Driver; right: Driver }) {
 						</span>
 						<span
 							style={{
-								fontSize: 30,
-								fontWeight: 900,
+								fontSize: 28,
+								fontWeight: 800,
 								color: "#fff",
 								fontVariantNumeric: "tabular-nums",
 								letterSpacing: "0.02em",
@@ -208,6 +190,6 @@ export function LapCard({ left, right }: { left: Driver; right: Driver }) {
 			</div>
 
 			<DriverBlock driver={right} mirrored={true} />
-		</div>
+		</Panel>
 	);
 }

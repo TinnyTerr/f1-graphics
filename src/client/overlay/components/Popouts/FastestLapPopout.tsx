@@ -2,9 +2,10 @@ import {
 	BORDER_DIM,
 	FASTEST_GRAD,
 	PURPLE,
-	SURFACE_GRAD,
+	TEXT_DIM,
 } from "../../../shared/colours";
 import type { Driver, GraphicEvent } from "../../../shared/types";
+import { AccentStrip, ColourPill, HeaderBar, HeaderLabel } from "../primitives";
 
 type FLEvent = Extract<GraphicEvent, { kind: "fastest_lap" }>;
 
@@ -19,56 +20,34 @@ export function FastestLapPopout({
 	return (
 		<>
 			{/* Header */}
-			<div
-				style={{
-					padding: "8px 14px",
-					background: `linear-gradient(135deg, ${PURPLE} 0%, #500078 100%)`,
-					display: "flex",
-					alignItems: "center",
-					gap: 10,
-				}}
-			>
+			<AccentStrip colour={PURPLE} />
+			<HeaderBar style={{ padding: "8px 14px" }}>
 				<span style={{ fontSize: 14, lineHeight: 1 }}>⚡</span>
-				<span
-					style={{
-						fontSize: 11,
-						fontWeight: 900,
-						color: "#fff",
-						letterSpacing: "0.22em",
-						textTransform: "uppercase",
-					}}
-				>
-					FASTEST LAP
-				</span>
-			</div>
+				<HeaderLabel colour={PURPLE}>FASTEST LAP</HeaderLabel>
+			</HeaderBar>
 
 			{/* Body */}
 			<div
 				style={{
-					padding: "12px 14px",
+					padding: "12px 14px 12px 8px",
 					background: FASTEST_GRAD,
 					display: "flex",
 					flexDirection: "column",
 					gap: 8,
-					borderTop: "1px solid #470063",
 				}}
 			>
 				{driver && (
 					<div
 						style={{
 							display: "flex",
-							alignItems: "center",
+							alignItems: "stretch",
 							gap: 10,
 						}}
 					>
-						<div
-							style={{
-								width: 5,
-								height: 36,
-								background: driver.teamColour,
-								flexShrink: 0,
-								borderRadius: 2,
-							}}
+						<ColourPill
+							colour={driver.teamColour}
+							inset={0}
+							width={4}
 						/>
 						<div
 							style={{
@@ -79,7 +58,7 @@ export function FastestLapPopout({
 						>
 							<span
 								style={{
-									fontWeight: 900,
+									fontWeight: 800,
 									color: "#fff",
 									fontSize: 22,
 									letterSpacing: "0.02em",
@@ -91,7 +70,7 @@ export function FastestLapPopout({
 							<span
 								style={{
 									fontSize: 10,
-									color: "#79797B",
+									color: TEXT_DIM,
 									letterSpacing: "0.1em",
 									textTransform: "uppercase",
 								}}
@@ -108,13 +87,14 @@ export function FastestLapPopout({
 						display: "flex",
 						alignItems: "baseline",
 						gap: 12,
-						borderTop: "1px solid #340047",
+						borderTop: `1px solid ${BORDER_DIM}`,
 						paddingTop: 8,
+						paddingLeft: 6,
 					}}
 				>
 					<span
 						style={{
-							fontWeight: 900,
+							fontWeight: 800,
 							color: PURPLE,
 							fontSize: 34,
 							fontVariantNumeric: "tabular-nums",
@@ -135,7 +115,7 @@ export function FastestLapPopout({
 							<span
 								style={{
 									fontSize: 9,
-									color: "#545457",
+									color: TEXT_DIM,
 									letterSpacing: "0.1em",
 									textTransform: "uppercase",
 								}}
@@ -145,7 +125,7 @@ export function FastestLapPopout({
 							<span
 								style={{
 									fontSize: 14,
-									color: "#6D6D6F",
+									color: TEXT_DIM,
 									fontVariantNumeric: "tabular-nums",
 									letterSpacing: "0.02em",
 								}}

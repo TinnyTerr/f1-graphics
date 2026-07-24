@@ -3,7 +3,6 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { SPRING } from "../../../shared/animations";
 import {
 	BORDER_DIM,
-	CHIP_BG,
 	FADED_BG,
 	FASTEST_GRAD,
 	FLASH_DOWN,
@@ -20,6 +19,7 @@ import {
 	TYRE_LABEL,
 } from "../../../shared/colours";
 import type { Driver, TowerMode } from "../../../shared/types";
+import { ColourPill, PositionChip } from "../primitives";
 import { PenaltyBadge } from "./PenaltyBadge";
 
 export const ROW_HEIGHT = 36;
@@ -133,69 +133,9 @@ function getInfoValue(
 	}
 }
 
-/** Position chip — white box for the leader, subtle box for the rest */
-function PositionChip({
-	position,
-	faded,
-	size = 22,
-}: {
-	position: number;
-	faded: boolean;
-	size?: number;
-}) {
-	const isLeader = position === 1 && !faded;
-	return (
-		<div
-			style={{
-				width: size,
-				height: size,
-				borderRadius: 0,
-				flexShrink: 0,
-				display: "flex",
-				alignItems: "center",
-				justifyContent: "center",
-				background: isLeader ? "#fff" : CHIP_BG,
-				color: isLeader ? "#0a0a10" : faded ? TEXT_DIM : "#fff",
-				fontSize: 13,
-				fontWeight: 800,
-				letterSpacing: "-0.03em",
-				fontVariantNumeric: "tabular-nums",
-			}}
-		>
-			{position}
-		</div>
-	);
-}
-
-/** Inset rounded team-colour pill */
-function TeamPill({ colour }: { colour: string }) {
-	return (
-		<div
-			style={{
-				width: 4,
-				alignSelf: "stretch",
-				margin: "5px 0 5px 5px",
-				borderRadius: 0,
-				background: colour,
-				flexShrink: 0,
-			}}
-		/>
-	);
-}
-
-/** Thin class-colour stripe, only rendered in multi-class sessions */
-function ClassPill({ colour }: { colour: string }) {
-	return (
-		<div
-			style={{
-				width: 3,
-				alignSelf: "stretch",
-				margin: "5px 0",
-				background: colour,
-				flexShrink: 0,
-			}}
-		/>
-	);
+function rowStripeColour(driver: Driver, faded: boolean): string {
+	if (faded) return "#3B3B41";
+	return driver.classColor ?? driver.teamColour;
 }
 
 export function TowerRow({
@@ -236,15 +176,14 @@ export function TowerRow({
 	const baseBg = isFastest
 		? FASTEST_GRAD
 		: onboard
-			? "#1C1808"
+			? "rgba(64, 52, 10, 0.72)"
 			: faded
 				? FADED_BG
 				: driver.position % 2 === 0
 					? ROW_EVEN
 					: ROW_ODD;
 
-	// Position-change flash replaces the row background outright — the flash
-	// colours are precomposited solids so nothing translucent is rendered.
+	// Position-change flash replaces the row background outright.
 	const rowBg =
 		flashDir === "up"
 			? FLASH_UP
@@ -263,13 +202,10 @@ export function TowerRow({
 					? "#fff"
 					: "#C4C4CA";
 
-	const teamCol = faded ? "#3B3B41" : driver.teamColour;
-
 	return (
 		<div style={{ position: "relative" }}>
 			<motion.div
 				layout
-				layoutId={`row-${driver.number}`}
 				transition={{ layout: SPRING.row }}
 				style={{
 					display: "flex",
@@ -285,10 +221,7 @@ export function TowerRow({
 					transition: "height 0.25s ease, max-height 0.25s ease",
 				}}
 			>
-				<TeamPill colour={teamCol} />
-				{driver.classColor && (
-					<ClassPill colour={faded ? "#3B3B41" : driver.classColor} />
-				)}
+				<ColourPill colour={rowStripeColour(driver, faded)} />
 
 				<PositionChip
 					position={driver.position}
@@ -300,6 +233,7 @@ export function TowerRow({
 				<div
 					style={{
 						width: isFullName ? 106 : 48,
+						transition: "width 0.25s ease",
 						color: faded ? TEXT_DIM : isFastest ? PURPLE : "#fff",
 						fontSize: isFullName ? 11 : 13,
 						fontWeight: 700,
@@ -415,7 +349,6 @@ export function MiniTowerRow({ driver }: { driver: Driver }) {
 		driver.status === "dns";
 	const isOut = driver.status === "out";
 	const faded = isDnf || isOut;
-	const teamCol = faded ? "#3B3B41" : driver.teamColour;
 
 	return (
 		<div
@@ -433,10 +366,7 @@ export function MiniTowerRow({ driver }: { driver: Driver }) {
 				flexShrink: 0,
 			}}
 		>
-			<TeamPill colour={teamCol} />
-			{driver.classColor && (
-				<ClassPill colour={faded ? "#3B3B41" : driver.classColor} />
-			)}
+			<ColourPill colour={rowStripeColour(driver, faded)} />
 			<PositionChip position={driver.position} faded={faded} />
 			<div
 				style={{
