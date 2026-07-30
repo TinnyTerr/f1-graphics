@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
+import { clockRemainingMs } from "../../../shared/clock";
 import {
 	BORDER_DIM,
 	FONT_BROADCAST,
@@ -47,9 +48,8 @@ function useCountdown(session: AppState["session"]): string | null {
 		return () => clearInterval(id);
 	}, [session.clockStartedAt]);
 
-	if (session.clockStartedAt !== null && session.clockTotalMs !== null) {
-		const remaining =
-			session.clockTotalMs - (Date.now() - session.clockStartedAt);
+	const remaining = clockRemainingMs(session);
+	if (remaining !== null) {
 		void tick;
 		return formatMs(remaining);
 	}

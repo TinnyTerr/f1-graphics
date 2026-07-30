@@ -1,3 +1,4 @@
+import { clockRemainingMs } from "../../client/shared/clock";
 import { deepMerge } from "../../client/shared/patch";
 import type { AppState, DeepPartial, Driver } from "../../client/shared/types";
 import { formatIssues } from "../../schemas/issues";
@@ -306,17 +307,44 @@ export class ReplayManager {
 			this._applyPositionTiming(sm, 0);
 		}
 
+		// A clock carried by the snapshot itself. The recorder converts the clock
+		// into a t=0 clockRemainingMs event, but files written by hand or by
+		// another exporter express it as clockStartedAt/clockTotalMs on the
+		// snapshot — honour that instead of dropping it, otherwise the session
+		// opens with no countdown at all and the overlay falls back to the
+		// (usually absent) timeRemaining string.
+		const snapshotRemainingMs = clockRemainingMs({
+			clockStartedAt:
+				schema.initialState?.session?.clockStartedAt ?? null,
+			clockTotalMs: schema.initialState?.session?.clockTotalMs ?? null,
+		});
+
 		sm.patch({
 			session: {
 				name:
 					schema.sessionName ??
 					schema.initialState?.session?.name ??
 					"REPLAY",
-				// Clear any live-connector clock so it cannot bleed into
-				// playback. Recorded clockRemainingMs events re-establish the
-				// countdown from t=0 onwards.
-				clockStartedAt: null,
-				clockTotalMs: null,
+				// Rebase the snapshot's clock onto playback t=0, or clear any
+				// live-connector clock so it cannot bleed into playback.
+				// Recorded clockRemainingMs events re-establish the countdown
+				// from t=0 onwards regardless.
+				...(snapshotRemainingMs !== null && !this._stepped
+					? {
+							clockStartedAt: Date.now(),
+							clockTotalMs: snapshotRemainingMs,
+							timeRemaining: null,
+						}
+					: {
+							clockStartedAt: null,
+							clockTotalMs: null,
+							...(snapshotRemainingMs !== null
+								? {
+										timeRemaining:
+											formatClock(snapshotRemainingMs),
+									}
+								: {}),
+						}),
 			},
 			// Engine status only. Playing a recording back no longer raises the
 			// on-air REPLAY bug — that is a separate, operator-owned graphic
@@ -330,6 +358,14 @@ export class ReplayManager {
 				durationMs: schema.durationMs ?? 0,
 			},
 		});
+
+		// Stepped playback virtualises the browser clock, so the snapshot's
+		// countdown is anchored at t=0 and synthesised by advanceTo().
+		if (this._stepped && snapshotRemainingMs !== null)
+			this._steppedClock = {
+				anchorMs: 0,
+				remainingMs: snapshotRemainingMs,
+			};
 
 		// Build timeline events
 		const events: import("./ReplayTimeline").TimedEvent[] = [];

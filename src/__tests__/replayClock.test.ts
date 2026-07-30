@@ -119,6 +119,65 @@ describe("clockRemainingMs round trip", () => {
 	});
 });
 
+describe("a clock carried by initialState", () => {
+	test("drives the countdown instead of being discarded", async () => {
+		// Hand-authored / externally exported file: the countdown lives on the
+		// snapshot rather than as a clockRemainingMs event. Playback used to null
+		// both fields, leaving the overlay with no clock and no timeRemaining.
+		const target = new StateManager(freshState());
+		const manager = new ReplayManager();
+		manager.store({
+			schemaVersion: 2,
+			sessionName: "PORPOISE CUP",
+			initialState: {
+				session: {
+					name: "PORPOISE CUP",
+					type: "timed",
+					clockStartedAt: Date.now() - 60_000,
+					clockTotalMs: 600_000,
+				},
+			},
+			events: [],
+			durationMs: 5000,
+		});
+		manager.start(target);
+		await new Promise((r) => setTimeout(r, 30));
+
+		const s = target.state.session;
+		expect(s.clockStartedAt).not.toBeNull();
+		// One minute of the ten had already run when the snapshot was taken.
+		expect(s.clockTotalMs!).toBeGreaterThan(530_000);
+		expect(s.clockTotalMs!).toBeLessThan(545_000);
+
+		manager.stop();
+	});
+
+	test("a seconds epoch is treated as seconds, not milliseconds", async () => {
+		// Some sources write clockStartedAt in seconds; the ms maths then made
+		// the elapsed term ~1.8e12 and pinned the countdown at zero.
+		const target = new StateManager(freshState());
+		const manager = new ReplayManager();
+		manager.store({
+			schemaVersion: 2,
+			initialState: {
+				session: {
+					type: "timed",
+					clockStartedAt: Math.floor((Date.now() - 30_000) / 1000),
+					clockTotalMs: 3_600_000,
+				},
+			},
+			events: [],
+		});
+		manager.start(target);
+		await new Promise((r) => setTimeout(r, 30));
+
+		expect(target.state.session.clockTotalMs!).toBeGreaterThan(3_560_000);
+		expect(target.state.session.clockTotalMs!).toBeLessThan(3_575_000);
+
+		manager.stop();
+	});
+});
+
 describe("replay playback no longer hides the live graphics", () => {
 	test("starting playback leaves the on-air REPLAY bug alone", async () => {
 		const sm = new StateManager(freshState());

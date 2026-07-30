@@ -1,3 +1,4 @@
+import { clockRemainingMs } from "../../client/shared/clock";
 import type {
 	AppState,
 	DeepPartial,
@@ -335,12 +336,12 @@ export class LmuConnector {
 				timeRemaining: null,
 			};
 		}
-		const s = this.sm.state.session;
-		if (s.clockStartedAt !== null && s.clockTotalMs !== null) {
-			const projected = s.clockTotalMs - (Date.now() - s.clockStartedAt);
-			if (Math.abs(projected - remainingMs) < CLOCK_DRIFT_TOLERANCE_MS)
-				return {};
-		}
+		const projected = clockRemainingMs(this.sm.state.session);
+		if (
+			projected !== null &&
+			Math.abs(projected - remainingMs) < CLOCK_DRIFT_TOLERANCE_MS
+		)
+			return {};
 		return {
 			clockStartedAt: Date.now(),
 			clockTotalMs: remainingMs,

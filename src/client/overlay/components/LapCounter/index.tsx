@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clockRemainingMs } from "../../../shared/clock";
 import { F1_RED, GOLD, TEXT_DIM, TEXT_MID } from "../../../shared/colours";
 import type { SessionInfo } from "../../../shared/types";
 import { ColourPill, Panel } from "../primitives";
@@ -22,9 +23,8 @@ function useCountdown(session: SessionInfo): string | null {
 		return () => clearInterval(id);
 	}, [session.clockStartedAt]);
 
-	if (session.clockStartedAt !== null && session.clockTotalMs !== null) {
-		const remaining =
-			session.clockTotalMs - (Date.now() - session.clockStartedAt);
+	const remaining = clockRemainingMs(session);
+	if (remaining !== null) {
 		void tick;
 		return formatMs(remaining);
 	}

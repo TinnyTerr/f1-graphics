@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { clockRemainingMs } from "../../shared/clock";
 import type {
 	AppState,
 	DeepPartial,
@@ -143,14 +144,13 @@ export function SessionPanel({
 	}
 
 	function stopClock() {
-		if (session.clockStartedAt !== null && session.clockTotalMs !== null) {
-			const remaining =
-				session.clockTotalMs - (Date.now() - session.clockStartedAt);
+		const remaining = clockRemainingMs(session);
+		if (remaining !== null) {
 			send({
 				session: {
 					clockStartedAt: null,
-					clockTotalMs: Math.max(0, remaining),
-					timeRemaining: formatMsToDisplay(Math.max(0, remaining)),
+					clockTotalMs: remaining,
+					timeRemaining: formatMsToDisplay(remaining),
 				},
 			});
 		} else {
@@ -301,15 +301,11 @@ export function SessionPanel({
 										}}
 										value={
 											clockRunning &&
-											session.clockStartedAt !== null &&
-											session.clockTotalMs !== null
+											clockRemainingMs(session) !== null
 												? formatMsToDisplay(
-														Math.max(
-															0,
-															session.clockTotalMs -
-																(Date.now() -
-																	session.clockStartedAt),
-														),
+														clockRemainingMs(
+															session,
+														) as number,
 													)
 												: clockInput ||
 													(session.clockTotalMs !==

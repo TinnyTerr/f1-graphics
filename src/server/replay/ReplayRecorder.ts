@@ -1,3 +1,4 @@
+import { clockRemainingMs } from "../../client/shared/clock";
 import { composePatch, replace } from "../../client/shared/patch";
 import type { AppState, DeepPartial } from "../../client/shared/types";
 import { log } from "../logger";
@@ -156,23 +157,15 @@ export class ReplayRecorder {
 		// describes a running clock. Reading them from the patch made `hasClock`
 		// false in that case, so both fields were stripped and *no* event was
 		// recorded in their place, silently dropping the update from the replay.
-		const { clockStartedAt: startedAt, clockTotalMs: totalMs } =
-			this.sm.state.session;
-		const hasClock =
-			typeof startedAt === "number" && typeof totalMs === "number";
+		const remaining = clockRemainingMs(this.sm.state.session);
 
 		delete session.clockStartedAt;
 		delete session.clockTotalMs;
 
-		if (hasClock) {
+		if (remaining !== null) {
 			// Static timeRemaining strings are redundant next to a live clock.
 			delete session.timeRemaining;
-			const remainingMs = Math.round(
-				Math.max(
-					0,
-					(totalMs as number) - (Date.now() - (startedAt as number)),
-				),
-			);
+			const remainingMs = Math.round(remaining);
 			// Skip clock re-syncs that agree with the already-recorded
 			// countdown — one event is enough for the whole session.
 			if (this._lastClock) {
