@@ -1,11 +1,14 @@
-import type { AppState, DeepPartial } from "../../client/shared/types";
+import { deepMerge } from "../../client/shared/patch";
+import type { AppState, DeepPartial, Driver } from "../../client/shared/types";
+import { formatIssues } from "../../schemas/issues";
+import { ReplayFileSchema } from "../../schemas/replay";
 import { log } from "../logger";
 import type { StateManager } from "../state/StateManager";
 import { migrateReplaySchema } from "./migrateReplay";
 import { PositionLapTimer } from "./PositionLapTimer";
 import { ReplayTimeline } from "./ReplayTimeline";
 
-type Flag =
+export type Flag =
 	| "green"
 	| "yellow"
 	| "fcy"
@@ -140,11 +143,24 @@ export class ReplayManager {
 		});
 	}
 
-	store(raw: ReplaySchema): void {
+	/**
+	 * Load a replay file. Returns any schema issues found: validation runs
+	 * *after* migration (a v1 file cannot satisfy the current schema by
+	 * definition) and is advisory — an imperfect file still plays, because
+	 * refusing to load one mid-broadcast is worse than rendering it imperfectly.
+	 */
+	store(raw: ReplaySchema): string[] {
 		// Old files are converted on the way in — including v1 checkpoint
 		// replays, whose cars[] become ordinary state events — so playback has
 		// a single code path regardless of a file's age.
 		const schema = migrateReplaySchema(raw);
+		const parsed = ReplayFileSchema.safeParse(schema);
+		const issues = parsed.success ? [] : formatIssues(parsed.error);
+		if (issues.length > 0)
+			log.warn("ReplayManager.store — file does not match the schema", {
+				issues: issues.slice(0, 20),
+				total: issues.length,
+			});
 		this._schema = schema;
 		this._positionTimer = new PositionLapTimer(
 			schema,
@@ -157,7 +173,9 @@ export class ReplayManager {
 			hasInitialState: schema.initialState !== undefined,
 			events: schema.events?.length ?? 0,
 			speedMultiplier: schema.speedMultiplier ?? 1,
+			schemaIssues: issues.length,
 		});
+		return issues;
 	}
 
 	start(sm: StateManager): void {
@@ -229,6 +247,31 @@ export class ReplayManager {
 			};
 		});
 		if (changed) sm.patch({ drivers });
+	}
+
+	/**
+	 * Apply a recorded state patch. `drivers` gets special treatment: a bare
+	 * array patch replaces the field outright, which wipes every field the
+	 * recording does not carry — so a replay whose source knew nothing about
+	 * tyres (converted v1 files) kept stomping operator-set tyre data every
+	 * time the field moved. Recorded entries are merged into the driver of the
+	 * same code instead, so absent keys keep whatever the operator set.
+	 */
+	private _applyStatePatch(
+		sm: StateManager,
+		patch: DeepPartial<AppState>,
+	): void {
+		const recorded = patch.drivers as DeepPartial<Driver>[] | undefined;
+		if (!recorded) {
+			sm.patch(patch);
+			return;
+		}
+		const current = new Map(sm.state.drivers.map((d) => [d.code, d]));
+		const drivers = recorded.map((entry) => {
+			const base = entry.code ? current.get(entry.code) : undefined;
+			return (base ? deepMerge(base, entry) : entry) as Driver;
+		});
+		sm.patch({ ...patch, drivers });
 	}
 
 	private _prepare(
@@ -382,7 +425,7 @@ export class ReplayManager {
 							keys: Object.keys(patch),
 							timeMs,
 						});
-						sm.patch(patch);
+						this._applyStatePatch(sm, patch);
 						if (patch.drivers)
 							this._applyPositionTiming(sm, timeMs);
 					},

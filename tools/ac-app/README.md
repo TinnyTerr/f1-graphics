@@ -67,8 +67,7 @@ external-connector REST API as LMU (and via the **AC** control-panel tab):
 | `POST` | `/api/external/ac/recording/stop` | Stop capturing |
 | `GET`  | `/api/external/ac/recording/export` | Download a replay JSON file |
 
-The REST endpoints require the `X-API-Key` header. The `/ac-ws` WebSocket does
-not (it carries no mutating control commands, only telemetry).
+The REST endpoints are unauthenticated, as is the `/ac-ws` WebSocket.
 
 ## Recording a replay file
 
@@ -77,4 +76,4 @@ not (it carries no mutating control commands, only telemetry).
    `checkpointIntervalSec` seconds of sim time.
 3. `POST /api/external/ac/recording/stop`.
 4. `GET /api/external/ac/recording/export` downloads a file that validates
-   against `src/replay.schema.json` and can be replayed via `POST /api/replay`.
+   against the replay schema (`src/schemas/replay.ts`, served at `GET /api/replay/schema`) and can be replayed via `POST /api/replay`.

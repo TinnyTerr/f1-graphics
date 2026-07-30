@@ -40,7 +40,7 @@ interface RecordingState {
 /**
  * Ingests telemetry snapshots POSTed by the in-game Assetto Corsa CSP Lua app
  * and turns them into live AppState patches. Mirrors `LmuConnector`, including
- * the recording → replay-file export pipeline (`replay.schema.json`).
+ * the recording → replay-file export pipeline (`src/schemas/replay.ts`).
  */
 export class AcConnector {
 	private lastSnapshot: AcSnapshot | null = null;
@@ -211,7 +211,7 @@ export class AcConnector {
 		log.info("AcConnector: recording stopped");
 	}
 
-	/** Build a replay file matching `replay.schema.json`, or null if nothing recorded. */
+	/** Build a replay file matching the replay schema, or null if nothing recorded. */
 	exportRecording(): object | null {
 		const rec = this.recording;
 		if (!rec || rec.driverInfo.size === 0) return null;

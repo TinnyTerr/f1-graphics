@@ -62,12 +62,10 @@ function Panel({
 	);
 }
 
-const API_KEY = "f1graphics";
-
 async function apiCall(path: string, method: string, body?: unknown) {
 	return fetch(`/api${path}`, {
 		method,
-		headers: { "X-API-Key": API_KEY, "Content-Type": "application/json" },
+		headers: { "Content-Type": "application/json" },
 		body: body ? JSON.stringify(body) : undefined,
 	});
 }
@@ -97,10 +95,30 @@ export function ReplayPanel({
 			const text = await file.text();
 			const schema = JSON.parse(text);
 			const res = await apiCall("/replay", "POST", schema);
+			const body = (await res.json().catch(() => null)) as {
+				warnings?: string[];
+				issues?: string[];
+				error?: string;
+			} | null;
 			if (res.ok) {
-				setStatus("Schema uploaded");
+				// The file loads either way; schema issues are worth showing
+				// because they usually explain a graphic that looks wrong.
+				const warnings = body?.warnings ?? [];
+				setStatus(
+					warnings.length > 0
+						? `Uploaded with ${warnings.length} schema issue${
+								warnings.length > 1 ? "s" : ""
+							}: ${warnings[0]}`
+						: "Schema uploaded",
+				);
 			} else {
-				setStatus(`Upload failed: ${res.statusText}`);
+				setStatus(
+					`Upload failed: ${
+						body?.issues?.join("; ") ??
+						body?.error ??
+						res.statusText
+					}`,
+				);
 			}
 		} catch (e) {
 			setStatus(`Parse error: ${String(e)}`);
@@ -116,9 +134,7 @@ export function ReplayPanel({
 		if (r.ok) setStatus("Recording stopped");
 	}
 	async function exportRecording() {
-		const res = await fetch("/api/replay/recording/export", {
-			headers: { "X-API-Key": API_KEY },
-		});
+		const res = await fetch("/api/replay/recording/export");
 		if (!res.ok) {
 			setStatus("Nothing recorded yet");
 			return;
@@ -437,7 +453,9 @@ export function ReplayPanel({
 								onChange={(e) =>
 									send({
 										graphics: {
-											replayBug: { label: e.target.value },
+											replayBug: {
+												label: e.target.value,
+											},
 										},
 									})
 								}

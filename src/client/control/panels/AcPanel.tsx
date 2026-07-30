@@ -67,8 +67,7 @@ function Panel({
 
 // ── API helpers ────────────────────────────────────────────────────────────
 
-const API_KEY = "f1graphics";
-const headers = { "X-API-Key": API_KEY, "Content-Type": "application/json" };
+const headers = { "Content-Type": "application/json" };
 
 async function apiGet(path: string) {
 	return fetch(`/api${path}`, { headers });

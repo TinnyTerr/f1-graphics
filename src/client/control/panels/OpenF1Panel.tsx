@@ -139,8 +139,7 @@ function Row({
 
 // ── API helpers ────────────────────────────────────────────────────────────
 
-const API_KEY = "f1graphics";
-const hdr = { "X-API-Key": API_KEY, "Content-Type": "application/json" };
+const hdr = { "Content-Type": "application/json" };
 
 async function apiPost(path: string, body?: unknown) {
 	return fetch(`/api${path}`, {

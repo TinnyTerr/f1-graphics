@@ -17,7 +17,6 @@
  *   --format <f>        prores | vp9 | both (default prores)
  *   --url <url>         Use an already-running server instead of spawning one
  *   --port <n>          Port for the spawned server (default 3111)
- *   --api-key <key>     X-API-Key (default f1graphics, or API_KEY env)
  *   --keep-frames       Keep the PNG frame directory after encoding
  *   --patch <json>      Deep-partial AppState patch applied before rendering,
  *                       e.g. '{"graphics":{"timingTowerMode":"gap"}}' —
@@ -39,7 +38,6 @@ interface Args {
 	format: "prores" | "vp9" | "both";
 	url: string | null;
 	port: number;
-	apiKey: string;
 	keepFrames: boolean;
 	patch: string | null;
 }
@@ -53,7 +51,6 @@ function parseArgs(argv: string[]): Args {
 		format: "prores",
 		url: null,
 		port: 3111,
-		apiKey: process.env.API_KEY ?? "f1graphics",
 		keepFrames: false,
 		patch: null,
 	};
@@ -85,9 +82,6 @@ function parseArgs(argv: string[]): Args {
 				break;
 			case "--port":
 				args.port = Number(next());
-				break;
-			case "--api-key":
-				args.apiKey = next();
 				break;
 			case "--keep-frames":
 				args.keepFrames = true;
@@ -211,10 +205,7 @@ async function main() {
 	const api = async (path: string, body?: unknown) => {
 		const res = await fetch(`${baseUrl}/api${path}`, {
 			method: "POST",
-			headers: {
-				"X-API-Key": args.apiKey,
-				"Content-Type": "application/json",
-			},
+			headers: { "Content-Type": "application/json" },
 			body: body === undefined ? undefined : JSON.stringify(body),
 		});
 		if (!res.ok)
@@ -232,10 +223,7 @@ async function main() {
 		if (args.patch) {
 			const res = await fetch(`${baseUrl}/api/state`, {
 				method: "PATCH",
-				headers: {
-					"X-API-Key": args.apiKey,
-					"Content-Type": "application/json",
-				},
+				headers: { "Content-Type": "application/json" },
 				body: args.patch,
 			});
 			if (!res.ok)

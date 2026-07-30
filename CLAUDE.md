@@ -26,7 +26,7 @@ bun test
 bun test src/__tests__/animations.test.ts
 ```
 
-Environment variables: `PORT` (default 3000), `API_KEY` (default `f1graphics`), `LOG_LEVEL`, `LMU_WS_URL`, `LMU_ORIGIN`, `LMU_BASE`.
+Environment variables: `PORT` (default 3000), `LOG_LEVEL`, `LMU_WS_URL`, `LMU_ORIGIN`, `LMU_BASE`.
 
 State persists across restarts in `.cache/state.json`.
 
@@ -40,10 +40,10 @@ Single Bun HTTP+WebSocket server (`src/index.ts` → `src/server/index.ts`). Ser
 - `StateManager` (`src/server/state/StateManager.ts`) — holds the in-memory `AppState`, applies deep-merge patches, and fires `onChange` listeners. The sole source of truth.
 - `ClientManager` (`src/server/ws/ClientManager.ts`) — tracks all connected WebSocket clients; broadcasts patches, events, and external status.
 - `PersistenceManager` (`src/server/state/PersistenceManager.ts`) — debounce-writes state to `.cache/state.json` on every change.
-- `ApiRouter` (`src/server/api/router.ts`) — REST API at `/api/*`, guarded by `X-API-Key` header. Key endpoints: `GET/PATCH /api/state`, `POST /api/graphics/event`, replay lifecycle, external connector management.
+- `ApiRouter` (`src/server/api/router.ts`) — REST API at `/api/*`, unauthenticated. Key endpoints: `GET/PATCH /api/state`, `POST /api/graphics/event`, replay lifecycle, external connector management. Bodies are validated with the zod schemas in `src/schemas/`; `GET /api/state/schema` and `GET /api/replay/schema` serve JSON Schema generated from them.
 
 **Replay** (`src/server/replay/`):
-- `ReplayRecorder` — listens to every `StateManager` patch and records a replay file: an `initialState` snapshot plus a stream of timed patch events (`src/replay.schema.json`). Consecutive patches within a merge window are coalesced; the live session clock is special-cased into compact `clockRemainingMs` events rather than raw timestamp spam.
+- `ReplayRecorder` — listens to every `StateManager` patch and records a replay file: an `initialState` snapshot plus a stream of timed patch events (`src/schemas/replay.ts`). Consecutive patches within a merge window are coalesced; the live session clock is special-cased into compact `clockRemainingMs` events rather than raw timestamp spam.
 - `ReplayTimeline` / `ReplayManager` — drive playback, seeking, and lifecycle (start/stop/load) for recorded sessions.
 
 **WebSocket wire protocol** (`src/client/shared/types.ts`):

@@ -82,11 +82,47 @@ function classDisplayDriver(d: Driver, classPos: number): Driver {
 	};
 }
 
+// "1:23.456" / "23.456" / "1:02:03.4" → seconds. NaN if unparsable.
+function parseClock(s: string): number {
+	let total = 0;
+	for (const part of s.split(":")) {
+		const n = Number(part);
+		if (!Number.isFinite(n)) return Number.NaN;
+		total = total * 60 + n;
+	}
+	return total;
+}
+
 function parseLapTime(t: string | null | undefined): number {
-	if (!t || t === "NO TIME" || t === "---") return Infinity;
-	const parts = t.split(":");
-	if (parts.length === 2) return Number(parts[0]) * 60 + Number(parts[1]);
-	return Number(t) || Infinity;
+	const s = t?.trim().replace(/^\+/, "") ?? "";
+	if (!s || s === "NO TIME" || s === "---") return Number.POSITIVE_INFINITY;
+	const v = parseClock(s);
+	return Number.isFinite(v) ? v : Number.POSITIVE_INFINITY;
+}
+
+// One lap down always sorts behind any time gap, however large.
+const LAP_WEIGHT = 1e6;
+
+// "LEADER" → 0, "+1.234" → 1.234, "+2 LAPS" → 2e6, unknown → Infinity.
+function parseGap(g: string | null | undefined): number {
+	const s = g?.trim().toUpperCase() ?? "";
+	if (!s || s === "---") return Number.POSITIVE_INFINITY;
+	if (s === "LEADER") return 0;
+	const laps = s.match(/^\+?\s*(\d+(?:\.\d+)?)\s*LAPS?$/);
+	if (laps) return Number(laps[1]) * LAP_WEIGHT;
+	const v = parseClock(s.replace(/^\+/, ""));
+	return Number.isFinite(v) ? v : Number.POSITIVE_INFINITY;
+}
+
+// Subtracting the keys breaks down when both are Infinity (NaN comparator →
+// the engine keeps the original order), so compare and fall back to position.
+function byKeyThenPosition(key: (d: Driver) => number) {
+	return (a: Driver, b: Driver): number => {
+		const ka = key(a);
+		const kb = key(b);
+		if (ka !== kb) return ka < kb ? -1 : 1;
+		return a.position - b.position;
+	};
 }
 
 // ── Class header strip ────────────────────────────────────────────────────────
@@ -283,7 +319,8 @@ export function TimingTower({ state }: { state: AppState }) {
 		scrollPage: forcePage,
 		timedSortMode,
 	} = graphics.tower;
-	const { drivers: escDriversRaw, pipDriver: escPiPDriver } = graphics.onboard;
+	const { drivers: escDriversRaw, pipDriver: escPiPDriver } =
+		graphics.onboard;
 	const escDrivers: string[] = escDriversRaw ?? [];
 	const escActive =
 		(graphics.onboard.active ?? false) && escDrivers.length > 0;
@@ -306,18 +343,14 @@ export function TimingTower({ state }: { state: AppState }) {
 		const arr = [...drivers];
 		if (isTimed && timedSortMode === "laptime") {
 			arr.sort(
-				(a, b) =>
-					parseLapTime(a.fastestLap ?? a.lastLap) -
-					parseLapTime(b.fastestLap ?? b.lastLap),
+				byKeyThenPosition((d) =>
+					parseLapTime(d.fastestLap ?? d.lastLap),
+				),
 			);
 		} else if (isTimed && timedSortMode === "gap") {
-			arr.sort((a, b) => {
-				if (a.gap === "LEADER") return -1;
-				if (b.gap === "LEADER") return 1;
-				return a.position - b.position;
-			});
+			arr.sort(byKeyThenPosition((d) => parseGap(d.gap)));
 		} else {
-			arr.sort((a, b) => a.position - b.position || 0);
+			arr.sort((a, b) => a.position - b.position);
 		}
 		return arr;
 	}, [drivers, isTimed, timedSortMode]);

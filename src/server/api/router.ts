@@ -1,10 +1,8 @@
-import type {
-	AppState,
-	DeepPartial,
-	Driver,
-	GraphicEvent,
-} from "../../client/shared/types";
-import jsonSchema from "../../replay.schema.json";
+import { z } from "zod";
+import type { Driver, GraphicEvent } from "../../client/shared/types";
+import { formatIssues } from "../../schemas/issues";
+import { ReplayFileSchema, ReplayUploadSchema } from "../../schemas/replay";
+import { AppStatePatchSchema, AppStateSchema } from "../../schemas/state";
 import type { AcConnector } from "../external/AcConnector";
 import type { AcConfig, AcSnapshot } from "../external/ac-types";
 import type { LmuConnector } from "../external/LmuConnector";
@@ -19,7 +17,6 @@ import { INITIAL_STATE } from "../state/initialState";
 import type { StateManager } from "../state/StateManager";
 import type { ClientManager } from "../ws/ClientManager";
 
-const API_KEY = process.env.API_KEY ?? "f1graphics";
 const LMU_BASE = process.env.LMU_BASE ?? "http://localhost:6397";
 
 function jsonRes(data: unknown, status = 200): Response {
@@ -27,6 +24,32 @@ function jsonRes(data: unknown, status = 200): Response {
 		status,
 		headers: { "Content-Type": "application/json" },
 	});
+}
+
+/**
+ * Parse a JSON body against a schema. Returns either the validated value or a
+ * 400 listing every issue, so a bad patch is rejected at the edge rather than
+ * deep-merged into live broadcast state.
+ */
+async function parseBody<T>(
+	req: Request,
+	schema: z.ZodType<T, unknown>,
+	label: string,
+): Promise<{ data: T } | { res: Response }> {
+	let raw: unknown;
+	try {
+		raw = await req.json();
+	} catch (err) {
+		log.warn(`${label} — body is not JSON`, { err: String(err) });
+		return { res: jsonRes({ error: "Body is not valid JSON" }, 400) };
+	}
+	const parsed = schema.safeParse(raw);
+	if (!parsed.success) {
+		const issues = formatIssues(parsed.error);
+		log.warn(`${label} — rejected by schema`, { issues });
+		return { res: jsonRes({ error: "Validation failed", issues }, 400) };
+	}
+	return { data: parsed.data };
 }
 
 export class ApiRouter {
@@ -41,13 +64,10 @@ export class ApiRouter {
 		private ac: AcConnector,
 	) {}
 
+	// The API is unauthenticated: it drives a broadcast overlay from the same
+	// machine/LAN as the operator, and the shared static key it used to check
+	// was hardcoded into every client anyway, so it only ever cost a header.
 	async handle(req: Request): Promise<Response> {
-		if (req.headers.get("X-API-Key") !== API_KEY) {
-			log.warn("API request rejected — invalid key", {
-				path: new URL(req.url).pathname,
-			});
-			return jsonRes({ error: "Unauthorized" }, 401);
-		}
 		const path = new URL(req.url).pathname.slice("/api".length);
 		const method = req.method;
 		log.debug("API request", { method, path });
@@ -83,16 +103,26 @@ export class ApiRouter {
 			return jsonRes(this.sm.state);
 		}
 
-		// GET /api/state/schema
+		// GET /api/state/schema — JSON Schema for the full state, generated from
+		// the zod schema, plus the all-optional patch shape PATCH accepts.
 		if (path === "/state/schema" && method === "GET") {
-			return jsonRes({ type: "AppState", description: "See types.ts" });
+			log.debug("API GET /state/schema");
+			return jsonRes({
+				state: z.toJSONSchema(AppStateSchema),
+				patch: z.toJSONSchema(AppStatePatchSchema),
+			});
 		}
 
 		// PATCH /api/state
 		if (path === "/state" && method === "PATCH") {
-			const body = (await req.json()) as DeepPartial<AppState>;
-			log.debug("API PATCH /state", { keys: Object.keys(body) });
-			this.sm.patch(body);
+			const body = await parseBody(
+				req,
+				AppStatePatchSchema,
+				"API PATCH /state",
+			);
+			if ("res" in body) return body.res;
+			log.debug("API PATCH /state", { keys: Object.keys(body.data) });
+			this.sm.patch(body.data);
 			return jsonRes({ ok: true });
 		}
 
@@ -159,18 +189,27 @@ export class ApiRouter {
 		}
 
 		// GET /api/replay/schema
-		if (path === "/replay/schema" && method === "GET")
-			return jsonRes(jsonSchema);
+		if (path === "/replay/schema" && method === "GET") {
+			log.debug("API GET /replay/schema");
+			return jsonRes(z.toJSONSchema(ReplayFileSchema));
+		}
 
 		// POST /api/replay
 		if (path === "/replay" && method === "POST") {
-			const schema = (await req.json()) as ReplaySchema;
+			const body = await parseBody(
+				req,
+				ReplayUploadSchema,
+				"API POST /replay",
+			);
+			if ("res" in body) return body.res;
+			const schema = body.data as ReplaySchema;
 			log.info("API POST /replay — storing schema", {
 				session: schema.sessionName,
 				cars: schema.cars?.length ?? 0,
 				hasInitialState: schema.initialState !== undefined,
 			});
-			this.replay.store(schema);
+			// Advisory: a file that misses the schema still loads and plays.
+			const warnings = this.replay.store(schema);
 			this.sm.patch({
 				replay: {
 					loaded: true,
@@ -178,7 +217,7 @@ export class ApiRouter {
 					currentTimeMs: 0,
 				},
 			});
-			return jsonRes({ ok: true });
+			return jsonRes({ ok: true, warnings });
 		}
 
 		// ── Global replay recording — records every state change ────────────

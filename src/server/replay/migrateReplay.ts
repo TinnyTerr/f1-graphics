@@ -1,7 +1,7 @@
 import type { AppState, DeepPartial, Driver } from "../../client/shared/types";
 import { log } from "../logger";
 import { detectVersion, migrateFragment } from "../state/migrate";
-import type { ReplayEvent, ReplaySchema } from "./ReplayManager";
+import type { Flag, ReplayEvent, ReplaySchema } from "./ReplayManager";
 
 /**
  * Forward-migration for recorded and hand-written replay files.
@@ -34,6 +34,20 @@ interface ReplayCar {
 	teamName: string;
 	teamColour: string;
 	checkpoints: string[];
+}
+
+/**
+ * v1 hand-written files (and the old JSON Schema that documented them) spelled
+ * the ending flags `safety_car_end` / `vsc_end`. The player never mapped those,
+ * so they silently fell back to a green flag; they are renamed here instead.
+ */
+const LEGACY_FLAGS: Record<string, Flag> = {
+	safety_car_end: "safety_car_ending",
+	vsc_end: "vsc_ending",
+};
+
+function normaliseFlag(flag: string): Flag {
+	return LEGACY_FLAGS[flag] ?? (flag as Flag);
 }
 
 function parseReplayTime(t: string): number {
@@ -225,10 +239,29 @@ function carsToStateEvents(
 
 	mutations.sort((a, b) => a.timeMs - b.timeMs);
 
+	// Everything the checkpoint format actually knows about. Later snapshots
+	// carry only these keys, so fields v1 never recorded — tyre, sectors, lap
+	// times — stay owned by whoever set them last (initial snapshot or
+	// operator) instead of being reset to the invented defaults on every
+	// crossing. Playback merges each entry by code (see ReplayManager).
+	function dynamicDrivers(): DeepPartial<Driver>[] {
+		return buildDrivers().map(
+			({ code, position, gap, interval, status }) => ({
+				code,
+				position,
+				gap,
+				interval,
+				status,
+			}),
+		);
+	}
+
 	// Emit one drivers snapshot per distinct timestamp, after all mutations at
 	// that instant have been applied — matching the old engine, where several
 	// events at the same time each rebuilt from the same accumulated state.
 	const out: ReplayEvent[] = [];
+	// The opening snapshot is complete: it has to populate drivers that are not
+	// in state at all, so every required Driver field must be present.
 	if (initialDrivers.length > 0)
 		out.push({
 			time: formatReplayTime(0),
@@ -244,7 +277,7 @@ function carsToStateEvents(
 		}
 		out.push({
 			time: formatReplayTime(t),
-			state: { drivers: buildDrivers() } as DeepPartial<AppState>,
+			state: { drivers: dynamicDrivers() } as DeepPartial<AppState>,
 		});
 	}
 
@@ -282,7 +315,8 @@ export function migrateReplaySchema(input: ReplaySchema): ReplaySchema {
 		events: events.length,
 	});
 
-	// Migrate every embedded AppState fragment into the v2 shape.
+	// Migrate every embedded AppState fragment into the v2 shape, and normalise
+	// the flag spellings v1 files used.
 	const migratedEvents: ReplayEvent[] = events.map((ev) => {
 		if ("state" in ev)
 			return {
@@ -292,6 +326,8 @@ export function migrateReplaySchema(input: ReplaySchema): ReplaySchema {
 					version,
 				) as DeepPartial<AppState>,
 			};
+		if ("flag" in ev)
+			return { time: ev.time, flag: normaliseFlag(ev.flag) };
 		return ev;
 	});
 
