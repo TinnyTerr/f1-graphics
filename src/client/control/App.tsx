@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useWebSocket } from "../overlay/hooks/useWebSocket";
+import { createDefaultState } from "../shared/defaultState";
+import { deepMerge } from "../shared/patch";
 import type {
 	AppState,
 	DeepPartial,
@@ -55,87 +57,6 @@ const TOWER_MODES: TowerMode[] = [
 	"header",
 	"hidden",
 ];
-
-const FALLBACK_STATE: AppState = {
-	session: {
-		name: "",
-		type: "laps",
-		round: 1,
-		lap: null,
-		totalLaps: null,
-		timeRemaining: null,
-		clockStartedAt: null,
-		clockTotalMs: null,
-		circuitKey: "",
-		sessionSegment: null,
-		isFinalLap: false,
-	},
-	drivers: [],
-	trackStatus: "green",
-	safetyCar: { deployed: false, type: null, ending: false },
-	pitLane: {},
-	championship: { visible: false, wdc: [], wcc: [] },
-	graphics: {
-		series: "F1",
-		timingTowerMode: "gap",
-		lowerThird: null,
-		popoutsEnabled: true,
-		trackMap: false,
-		trackMapSvg: null,
-		trackMapSize: 220,
-		trackMapDriverDots: true,
-		trackMapShowCodes: true,
-		trackMapSectorOffset: 0,
-		tyreOverlay: false,
-		replayMode: false,
-		livePiP: false,
-		timingTowerLayout: "mixed",
-		timingTowerScroll: false,
-		timingTowerScrollInterval: 8000,
-		timingTowerScrollWindowSize: 10,
-		timingTowerPinnedRows: 3,
-		timingTowerScrollPage: 0,
-		timedSortMode: "position",
-		escDrivers: [],
-		escActive: false,
-		escPiPDriver: null,
-	},
-	replay: {
-		active: false,
-		label: "REPLAY",
-		subLabel: null,
-		speedMultiplier: 1,
-		currentTimeMs: 0,
-	},
-	raceControl: [],
-	classes: [],
-	classFilter: null,
-	miniSectorFlags: [],
-	driverTrackPositions: {},
-};
-
-function deepMerge<T>(target: T, patch: Partial<T>): T {
-	if (!patch || typeof patch !== "object" || Array.isArray(patch))
-		return patch as T;
-	const result = { ...target } as Record<string, unknown>;
-	for (const key of Object.keys(patch) as Array<keyof typeof patch>) {
-		const pv = patch[key];
-		const tv = (target as Record<string, unknown>)[key as string];
-		if (
-			pv !== null &&
-			typeof pv === "object" &&
-			!Array.isArray(pv) &&
-			tv !== null &&
-			typeof tv === "object" &&
-			!Array.isArray(tv)
-		) {
-			result[key as string] = deepMerge(tv, pv as Partial<typeof tv>);
-		} else if (pv !== undefined) {
-			result[key as string] = pv;
-		}
-	}
-	return result as T;
-}
 
 // ── Quick-action bar — common controls without switching tabs ────────────────
 
@@ -192,11 +113,11 @@ function QuickBar({
 			<div style={{ display: "flex", alignItems: "center", gap: 6 }}>
 				<span style={quickLabel}>TOWER</span>
 				<select
-					value={graphics.timingTowerMode}
+					value={graphics.tower.mode}
 					onChange={(e) =>
 						send({
 							graphics: {
-								timingTowerMode: e.target.value as TowerMode,
+								tower: { mode: e.target.value as TowerMode },
 							},
 						})
 					}
@@ -249,13 +170,17 @@ function QuickBar({
 				<button
 					type="button"
 					onClick={() =>
-						send({ graphics: { trackMap: !graphics.trackMap } })
+						send({
+							graphics: {
+								trackMap: { visible: !graphics.trackMap.visible },
+							},
+						})
 					}
 					style={{
 						...quickBtn,
-						background: graphics.trackMap ? "#103318" : "#1a1a1f",
-						color: graphics.trackMap ? "#00C853" : "#999",
-						borderColor: graphics.trackMap ? "#1d5c2e" : "#2a2a30",
+						background: graphics.trackMap.visible ? "#103318" : "#1a1a1f",
+						color: graphics.trackMap.visible ? "#00C853" : "#999",
+						borderColor: graphics.trackMap.visible ? "#1d5c2e" : "#2a2a30",
 					}}
 				>
 					TRACK MAP
@@ -305,7 +230,7 @@ const quickBtn: React.CSSProperties = {
 // ── App shell ─────────────────────────────────────────────────────────────────
 
 function App() {
-	const [state, setState] = useState<AppState>(FALLBACK_STATE);
+	const [state, setState] = useState<AppState>(createDefaultState);
 	const [external, setExternal] = useState<ExternalStatusData | null>(null);
 	const [tab, setTab] = useState<Tab>("SESSION");
 	const { connected, send, subscribe } = useWebSocket(
@@ -315,7 +240,7 @@ function App() {
 	const handleMessage = useCallback((msg: ServerMessage) => {
 		if (msg.type === "state") setState(msg.data);
 		else if (msg.type === "patch")
-			setState((prev) => deepMerge(prev, msg.data as Partial<AppState>));
+			setState((prev) => deepMerge(prev, msg.data));
 		else if (msg.type === "external") setExternal(msg.data);
 	}, []);
 

@@ -68,7 +68,12 @@ export class ReplayTimeline {
 			multiplier,
 			durationMs: this._events.at(-1)?.timeMs ?? 0,
 		});
-		this._scheduleAll(0);
+		// Nothing has fired yet, so schedule from before the start — events
+		// sitting exactly at t=0 must be included. They previously fell foul
+		// of a `<= 0` skip and never fired at all, which silently killed the
+		// recorder's one and only clockRemainingMs event and left replays
+		// with no session countdown for their entire duration.
+		this._scheduleAll(Number.NEGATIVE_INFINITY, 0);
 	}
 
 	seek(timeMs: number): void {
@@ -89,8 +94,8 @@ export class ReplayTimeline {
 		}
 		log.debug("ReplayTimeline.seek catch-up fired", { caught, timeMs });
 
-		// Re-schedule remaining events
-		this._scheduleAll(timeMs);
+		// Re-schedule remaining events (those at exactly timeMs just fired)
+		this._scheduleAll(timeMs, timeMs);
 	}
 
 	setSpeed(multiplier: number): void {
@@ -103,7 +108,7 @@ export class ReplayTimeline {
 		this._clearHandles();
 		this._multiplier = multiplier;
 		this._origin = performance.now() - elapsed / multiplier;
-		this._scheduleAll(elapsed);
+		this._scheduleAll(elapsed, elapsed);
 	}
 
 	stop(): void {
@@ -113,11 +118,20 @@ export class ReplayTimeline {
 		log.debug("ReplayTimeline.stop", { pendingHandlesCleared: cleared });
 	}
 
-	private _scheduleAll(fromMs: number): void {
+	/**
+	 * Schedule every event strictly after `afterMs`, with delays measured from
+	 * playback position `baseMs`.
+	 *
+	 * The two are separate because starting playback must schedule events at
+	 * t=0 (afterMs = -Infinity) while still timing them from 0 (baseMs = 0). A
+	 * seek, by contrast, has already fired everything up to and including its
+	 * target synchronously, so both are the seek position.
+	 */
+	private _scheduleAll(afterMs: number, baseMs: number): void {
 		let scheduled = 0;
 		for (const ev of this._events) {
-			if (ev.timeMs <= fromMs) continue;
-			const delay = (ev.timeMs - fromMs) / this._multiplier;
+			if (ev.timeMs <= afterMs) continue;
+			const delay = Math.max(0, ev.timeMs - baseMs) / this._multiplier;
 			const handle = setTimeout(() => {
 				this._handles.delete(ev.id);
 				log.silly("ReplayTimeline event fired", {
@@ -129,7 +143,7 @@ export class ReplayTimeline {
 			this._handles.set(ev.id, handle);
 			scheduled++;
 		}
-		log.debug("ReplayTimeline._scheduleAll", { scheduled, fromMs });
+		log.debug("ReplayTimeline._scheduleAll", { scheduled, afterMs, baseMs });
 	}
 
 	private _clearHandles(): void {

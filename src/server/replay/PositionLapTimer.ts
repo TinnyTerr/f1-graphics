@@ -120,11 +120,11 @@ function collectSamples(schema: ReplaySchema): Map<string, Sample[]> {
 		}
 	};
 
-	push(0, schema.initialState?.driverTrackPositions);
+	push(0, schema.initialState?.trackMap?.driverPositions);
 	for (const ev of schema.events ?? []) {
 		if (!("state" in ev)) continue;
 		const timeMs = parseReplayTime(ev.time);
-		push(timeMs, ev.state.driverTrackPositions);
+		push(timeMs, ev.state.trackMap?.driverPositions);
 	}
 
 	for (const list of byCode.values()) list.sort((a, b) => a.atMs - b.atMs);

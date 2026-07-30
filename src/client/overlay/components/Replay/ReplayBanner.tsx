@@ -11,7 +11,7 @@ import {
 	SURFACE_GRAD,
 	TEXT_DIM,
 } from "../../../shared/colours";
-import type { ReplayStatus } from "../../../shared/types";
+import type { ReplayBugConfig } from "../../../shared/types";
 
 const dbg = (...args: unknown[]) => console.debug("[Replay]", ...args);
 
@@ -162,7 +162,7 @@ export function ReplayBug({
 	replay,
 	phase,
 }: {
-	replay: ReplayStatus;
+	replay: ReplayBugConfig;
 	phase: ReplayPhase;
 }) {
 	const visible = phase === "active";

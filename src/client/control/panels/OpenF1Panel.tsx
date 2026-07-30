@@ -1,5 +1,6 @@
 import mqtt from "mqtt";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useServerField } from "../useServerField";
 import type { AppState, DeepPartial } from "../../shared/types";
 // openf1 types and transforms are pure TS — safe to import in browser bundle
 import type {
@@ -177,13 +178,16 @@ export function OpenF1Panel({
 	send: (p: DeepPartial<AppState>) => void;
 	serverStatus: OpenF1Status | null;
 }) {
-	// Shared credentials
-	const [email, setEmail] = useState("");
-	const [password, setPassword] = useState("");
-	// Mode
+	// Credentials and the poll session key mirror the stored server config, so
+	// the panel opens showing what the connector is actually configured with
+	// instead of blank defaults that misrepresent it.
+	const email = useServerField(serverStatus?.config.email ?? "");
+	const password = useServerField(serverStatus?.config.password ?? "");
+	const sessionKeyInput = useServerField(
+		String(serverStatus?.config.sessionKey ?? "latest"),
+	);
+	// Mode is a view choice, not server state.
 	const [mode, setMode] = useState<"mqtt" | "poll">("mqtt");
-	// Poll-specific
-	const [sessionKeyInput, setSessionKeyInput] = useState("latest");
 
 	// Browser-side MQTT status
 	const [mqttUi, setMqttUi] = useState<MqttUiState>({
@@ -207,8 +211,8 @@ export function OpenF1Panel({
 	useEffect(() => {
 		if (!serverStatus || initialised.current) return;
 		initialised.current = true;
-		setSessionKeyInput(String(serverStatus.config.sessionKey));
-		if (serverStatus.config.email) setEmail(serverStatus.config.email);
+		sessionKeyInput.set(String(serverStatus.config.sessionKey));
+		if (serverStatus.config.email) email.set(serverStatus.config.email);
 	}, [serverStatus]);
 
 	// Disconnect MQTT on unmount
@@ -361,7 +365,7 @@ export function OpenF1Panel({
 		liveRef.current = emptyLive();
 
 		const client = mqtt.connect("wss://mqtt.openf1.org:8084/mqtt", {
-			username: email,
+			username: email.value,
 			password: access_token,
 			reconnectPeriod: 5000,
 			connectTimeout: 15000,
@@ -403,9 +407,16 @@ export function OpenF1Panel({
 	}
 
 	async function handlePollStart() {
-		const sessionKey =
-			sessionKeyInput.trim() === "latest" ? "latest" : Number(sessionKeyInput.trim());
-		await apiPost("/external/openf1/start", { email, password, sessionKey });
+		const raw = sessionKeyInput.value.trim();
+		const sessionKey = raw === "latest" ? "latest" : Number(raw);
+		await apiPost("/external/openf1/start", {
+			email: email.value,
+			password: password.value,
+			sessionKey,
+		});
+		email.commit();
+		password.commit();
+		sessionKeyInput.commit();
 	}
 
 	async function handlePollStop() {
@@ -417,7 +428,7 @@ export function OpenF1Panel({
 	const mqttActive = mqttUi.connected || mqttUi.connecting;
 	const pollActive = serverStatus?.polling ?? false;
 	const isActive = mode === "mqtt" ? mqttActive : pollActive;
-	const hasCredentials = email.trim().length > 0 && password.trim().length > 0;
+	const hasCredentials = email.value.trim().length > 0 && password.value.trim().length > 0;
 
 	const mqttStatusLabel = mqttUi.connected
 		? "CONNECTED"
@@ -475,8 +486,8 @@ export function OpenF1Panel({
 								<input
 									style={inp}
 									type="email"
-									value={email}
-									onChange={(e) => setEmail(e.target.value)}
+									value={email.value}
+									onChange={(e) => email.set(e.target.value)}
 									disabled={isActive}
 									placeholder="you@example.com"
 									autoComplete="username"
@@ -486,8 +497,8 @@ export function OpenF1Panel({
 								<input
 									style={inp}
 									type="password"
-									value={password}
-									onChange={(e) => setPassword(e.target.value)}
+									value={password.value}
+									onChange={(e) => password.set(e.target.value)}
 									disabled={isActive}
 									autoComplete="current-password"
 								/>
@@ -542,8 +553,8 @@ export function OpenF1Panel({
 									>
 										<input
 											style={inp}
-											value={sessionKeyInput}
-											onChange={(e) => setSessionKeyInput(e.target.value)}
+											value={sessionKeyInput.value}
+											onChange={(e) => sessionKeyInput.set(e.target.value)}
 											disabled={pollActive}
 											spellCheck={false}
 											placeholder="latest"

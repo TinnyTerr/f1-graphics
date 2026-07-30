@@ -1,6 +1,8 @@
+import { composePatch, replace } from "../../client/shared/patch";
 import type { AppState, DeepPartial } from "../../client/shared/types";
 import { log } from "../logger";
 import type { StateManager } from "../state/StateManager";
+import { REPLAY_SCHEMA_VERSION } from "./migrateReplay";
 import type { ReplayEvent, ReplaySchema } from "./ReplayManager";
 
 /**
@@ -30,32 +32,6 @@ function formatReplayTime(elapsedMs: number): string {
 	return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}.${cs.toString().padStart(2, "0")}`;
 }
 
-function deepMergeInto(
-	target: Record<string, unknown>,
-	patch: Record<string, unknown>,
-): void {
-	for (const key of Object.keys(patch)) {
-		const pv = patch[key];
-		const tv = target[key];
-		if (
-			pv !== null &&
-			typeof pv === "object" &&
-			!Array.isArray(pv) &&
-			tv !== null &&
-			tv !== undefined &&
-			typeof tv === "object" &&
-			!Array.isArray(tv)
-		) {
-			deepMergeInto(
-				tv as Record<string, unknown>,
-				pv as Record<string, unknown>,
-			);
-		} else {
-			target[key] = pv;
-		}
-	}
-}
-
 interface StateEvent {
 	time: string;
 	state: DeepPartial<AppState>;
@@ -73,7 +49,12 @@ export class ReplayRecorder {
 	private _lastDriversFlushMs = Number.NEGATIVE_INFINITY;
 
 	constructor(private sm: StateManager) {
-		sm.onChange((patch) => this._onPatch(patch));
+		sm.onChange((change) => {
+			// A wholesale replacement is recorded as a fresh full snapshot,
+			// since it cannot be expressed as a merge into the prior state.
+			if (change.kind === "replace") this._onReplace(change.state);
+			else this._onPatch(change.patch);
+		});
 	}
 
 	get isRecording(): boolean {
@@ -126,6 +107,7 @@ export class ReplayRecorder {
 		if (!this._initialState) return null;
 		this._flushDrivers(this._elapsedMs());
 		return {
+			schemaVersion: REPLAY_SCHEMA_VERSION,
 			sessionName: this._sessionName,
 			initialState: this._initialState,
 			events: this._events,
@@ -161,16 +143,23 @@ export class ReplayRecorder {
 		atMs: number,
 	): void {
 		if (!session) return;
-		const startedAt = session.clockStartedAt;
-		const totalMs = session.clockTotalMs;
-		const hasClock =
-			typeof startedAt === "number" && typeof totalMs === "number";
 		if (
 			!("clockStartedAt" in session) &&
 			!("clockTotalMs" in session) &&
 			!("timeRemaining" in session)
 		)
 			return;
+
+		// Resolve against the live state rather than this patch alone. Listeners
+		// run after the merge, so sm.state already reflects the change — and a
+		// connector that re-syncs only one of the two clock fields still
+		// describes a running clock. Reading them from the patch made `hasClock`
+		// false in that case, so both fields were stripped and *no* event was
+		// recorded in their place, silently dropping the update from the replay.
+		const { clockStartedAt: startedAt, clockTotalMs: totalMs } =
+			this.sm.state.session;
+		const hasClock =
+			typeof startedAt === "number" && typeof totalMs === "number";
 
 		delete session.clockStartedAt;
 		delete session.clockTotalMs;
@@ -213,6 +202,34 @@ export class ReplayRecorder {
 		this._pendingDrivers = null;
 	}
 
+	/**
+	 * A wholesale state replacement. Recorded as a single event carrying the
+	 * full state wrapped in replace(), so playback swaps the tree outright
+	 * rather than merging and leaving stale record keys behind.
+	 */
+	private _onReplace(state: AppState): void {
+		if (!this._recording) return;
+		const atMs = this._elapsedMs();
+
+		const clone = structuredClone(state) as unknown as Record<
+			string,
+			unknown
+		>;
+		delete clone.replay;
+		this._extractClock(clone.session as Record<string, unknown>, atMs);
+
+		// The full snapshot supersedes any driver patch still awaiting flush.
+		this._pendingDrivers = null;
+		this._lastDriversFlushMs = atMs;
+
+		this._events.push({
+			time: formatReplayTime(atMs),
+			state: replace(clone) as DeepPartial<AppState>,
+		});
+		// Never coalesce later patches into a wholesale replace.
+		this._lastStateEvent = null;
+	}
+
 	private _onPatch(patch: DeepPartial<AppState>): void {
 		if (!this._recording) return;
 		const atMs = this._elapsedMs();
@@ -237,14 +254,16 @@ export class ReplayRecorder {
 		if (Object.keys(clone).length === 0) return;
 
 		// Merge rapid-fire patches into one event to keep the file readable.
+		// composePatch (not deepMerge) preserves DELETE/replace markers, which
+		// have not met a target state yet and must still act during playback.
 		if (
 			this._lastStateEvent &&
 			atMs - this._lastStateEvent.atMs <= MERGE_WINDOW_MS
 		) {
-			deepMergeInto(
-				this._lastStateEvent.event.state as Record<string, unknown>,
-				clone,
-			);
+			this._lastStateEvent.event.state = composePatch(
+				this._lastStateEvent.event.state,
+				clone as DeepPartial<AppState>,
+			) as DeepPartial<AppState>;
 			return;
 		}
 

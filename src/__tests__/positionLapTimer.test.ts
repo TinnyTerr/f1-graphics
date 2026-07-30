@@ -5,7 +5,7 @@ import type { ReplaySchema } from "../server/replay/ReplayManager";
 function stateEvent(timeMs: number, frac: Record<string, number>) {
 	return {
 		time: formatReplayTime(timeMs),
-		state: { driverTrackPositions: frac },
+		state: { trackMap: { driverPositions: frac } },
 	};
 }
 
@@ -20,7 +20,7 @@ function formatReplayTime(ms: number): string {
 describe("PositionLapTimer", () => {
 	test("derives lap time from a downward wrap crossing frac 0", () => {
 		const schema: ReplaySchema = {
-			initialState: { driverTrackPositions: { VER: 0.9 } },
+			initialState: { trackMap: { driverPositions: { VER: 0.9 } } },
 			events: [
 				stateEvent(1000, { VER: 0.95 }),
 				stateEvent(2000, { VER: 0.02 }), // wraps between 1000-2000
@@ -41,7 +41,7 @@ describe("PositionLapTimer", () => {
 
 	test("no crossing yet yields null", () => {
 		const schema: ReplaySchema = {
-			initialState: { driverTrackPositions: { VER: 0.1 } },
+			initialState: { trackMap: { driverPositions: { VER: 0.1 } } },
 			events: [stateEvent(1000, { VER: 0.2 })],
 		};
 		const timer = new PositionLapTimer(schema, 0);
@@ -51,7 +51,7 @@ describe("PositionLapTimer", () => {
 
 	test("respects a non-zero reference fraction", () => {
 		const schema: ReplaySchema = {
-			initialState: { driverTrackPositions: { VER: 0.4 } },
+			initialState: { trackMap: { driverPositions: { VER: 0.4 } } },
 			events: [
 				stateEvent(1000, { VER: 0.5 }), // crosses ref 0.5 between 0-1000
 				stateEvent(2000, { VER: 0.9 }),
@@ -67,7 +67,7 @@ describe("PositionLapTimer", () => {
 
 	test("tracks fastest lap across drivers", () => {
 		const schema: ReplaySchema = {
-			initialState: { driverTrackPositions: { A: 0.9, B: 0.9 } },
+			initialState: { trackMap: { driverPositions: { A: 0.9, B: 0.9 } } },
 			events: [
 				stateEvent(1000, { A: 0.02, B: 0.02 }),
 				stateEvent(6000, { A: 0.9, B: 0.9 }), // A/B both approach wrap

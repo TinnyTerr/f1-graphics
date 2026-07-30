@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useServerField } from "../useServerField";
 // Pure type file — safe to import in browser bundle
 import type { UdpStatus } from "../../../server/external/udp-types";
 
@@ -89,20 +89,19 @@ async function apiPatch(path: string, body: unknown) {
  */
 export function UdpPanel({ status }: { status: UdpStatus }) {
 	const base = `/external/udp/${status.game.id}`;
-	const [port, setPort] = useState(status.config.port);
-	const [address, setAddress] = useState(status.config.address);
-	const initialised = useRef(false);
-
-	// Sync local fields with server config once on mount
-	useEffect(() => {
-		if (initialised.current) return;
-		initialised.current = true;
-		setPort(status.config.port);
-		setAddress(status.config.address);
-	}, [status]);
+	// Backed by the server config rather than a one-shot copy of it, so a
+	// restart or another operator window is reflected here instead of the
+	// fields quietly showing whatever they were seeded with on mount.
+	const port = useServerField(status.config.port);
+	const address = useServerField(status.config.address);
 
 	async function handleStart() {
-		await apiPost(`${base}/start`, { port, address });
+		await apiPost(`${base}/start`, {
+			port: port.value,
+			address: address.value,
+		});
+		port.commit();
+		address.commit();
 	}
 
 	async function handleStop() {
@@ -190,8 +189,8 @@ export function UdpPanel({ status }: { status: UdpStatus }) {
 									type="number"
 									min={1024}
 									max={65535}
-									value={port}
-									onChange={(e) => setPort(Number(e.target.value))}
+									value={port.value}
+									onChange={(e) => port.set(Number(e.target.value))}
 									disabled={listening}
 								/>
 							</label>
@@ -202,8 +201,8 @@ export function UdpPanel({ status }: { status: UdpStatus }) {
 								</div>
 								<input
 									style={{ ...inp, width: "100%", marginTop: 3 }}
-									value={address}
-									onChange={(e) => setAddress(e.target.value)}
+									value={address.value}
+									onChange={(e) => address.set(e.target.value)}
 									disabled={listening}
 									spellCheck={false}
 								/>

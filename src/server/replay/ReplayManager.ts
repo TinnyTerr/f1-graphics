@@ -1,6 +1,7 @@
-import type { AppState, DeepPartial, Driver } from "../../client/shared/types";
+import type { AppState, DeepPartial } from "../../client/shared/types";
 import { log } from "../logger";
 import type { StateManager } from "../state/StateManager";
+import { migrateReplaySchema } from "./migrateReplay";
 import { PositionLapTimer } from "./PositionLapTimer";
 import { ReplayTimeline } from "./ReplayTimeline";
 
@@ -42,6 +43,8 @@ export type ReplayEvent =
 	| { time: string; state: DeepPartial<AppState> };
 
 export interface ReplaySchema {
+	/** Absent on files predating versioning, which are treated as v1. */
+	schemaVersion?: number;
 	sessionName?: string;
 	speedMultiplier?: number;
 	/**
@@ -50,9 +53,9 @@ export interface ReplaySchema {
 	 */
 	initialState?: DeepPartial<AppState>;
 	/**
-	 * Checkpoint-based car list (hand-written replays / legacy recordings).
-	 * Optional — recorder-produced replays carry everything in
-	 * initialState + state events instead.
+	 * @deprecated v1 checkpoint-based car list. Converted into equivalent
+	 * `state` events by migrateReplaySchema() when the file is loaded, so
+	 * playback never sees it. Retained on the type only so old files parse.
 	 */
 	cars?: ReplayCar[];
 	events?: ReplayEvent[];
@@ -68,10 +71,6 @@ function parseReplayTime(t: string): number {
 		parseInt(s ?? "0", 10) * 1_000 +
 		parseInt(cs ?? "0", 10) * 10
 	);
-}
-
-function formatGap(ms: number): string {
-	return `+${(ms / 1_000).toFixed(3)}`;
 }
 
 function formatClock(ms: number): string | null {
@@ -141,23 +140,22 @@ export class ReplayManager {
 		});
 	}
 
-	store(schema: ReplaySchema): void {
+	store(raw: ReplaySchema): void {
+		// Old files are converted on the way in — including v1 checkpoint
+		// replays, whose cars[] become ordinary state events — so playback has
+		// a single code path regardless of a file's age.
+		const schema = migrateReplaySchema(raw);
 		this._schema = schema;
 		this._positionTimer = new PositionLapTimer(
 			schema,
 			this._timingReferenceFrac,
 		);
-		const cars = schema.cars ?? [];
-		const totalCheckpoints = cars.reduce(
-			(n, c) => n + c.checkpoints.length,
-			0,
-		);
 		log.info("ReplayManager.store — schema loaded", {
 			session: schema.sessionName,
-			cars: cars.length,
+			schemaVersion: schema.schemaVersion,
+			migratedFrom: raw.schemaVersion ?? 1,
 			hasInitialState: schema.initialState !== undefined,
 			events: schema.events?.length ?? 0,
-			totalCheckpoints,
 			speedMultiplier: schema.speedMultiplier ?? 1,
 		});
 	}
@@ -240,7 +238,7 @@ export class ReplayManager {
 		if (!this._schema) throw new Error("No replay stored");
 		log.info(`ReplayManager.${via}`, {
 			session: this._schema.sessionName,
-			cars: this._schema.cars?.length ?? 0,
+			events: this._schema.events?.length ?? 0,
 		});
 		this.stop();
 		this._running = true;
@@ -249,45 +247,12 @@ export class ReplayManager {
 		this._steppedClock = null;
 
 		const schema = this._schema;
-		const cars = schema.cars ?? [];
 		const speed = schema.speedMultiplier ?? 1;
 
-		// Build initial driver list
-		const initialDrivers: Driver[] = cars.map((car, i) => ({
-			position: i + 1,
-			code: car.code,
-			number: car.number,
-			firstName: car.firstName,
-			lastName: car.lastName,
-			teamName: car.teamName,
-			teamColour: car.teamColour,
-			tyre: "medium",
-			tyreAge: 0,
-			tyreIsNew: true,
-			gap: i === 0 ? "LEADER" : "---",
-			interval: "---",
-			lastLap: null,
-			fastestLap: null,
-			isFastestLap: false,
-			sectors: [
-				{ time: null, status: "grey" },
-				{ time: null, status: "grey" },
-				{ time: null, status: "grey" },
-			],
-			drs: "off",
-			status: "racing",
-			pitStops: 0,
-			positionChange: 0,
-			penalties: [],
-			inFight: null,
-		}));
-
-		log.debug("ReplayManager.start — initial drivers built", {
-			count: initialDrivers.length,
-		});
-
 		// Recorder-produced replays open from a full state snapshot, so the
-		// session begins exactly as it looked when recording started.
+		// session begins exactly as it looked when recording started. Legacy
+		// checkpoint files are converted into equivalent state events on load
+		// (see migrateReplay.ts), so this is the only path playback needs.
 		if (schema.initialState) {
 			const snapshot = structuredClone(schema.initialState) as Record<
 				string,
@@ -304,130 +269,27 @@ export class ReplayManager {
 					schema.sessionName ??
 					schema.initialState?.session?.name ??
 					"REPLAY",
-				// Clear any live-connector clock; clock events rebase the
-				// countdown onto playback time as they fire.
+				// Clear any live-connector clock so it cannot bleed into
+				// playback. Recorded clockRemainingMs events re-establish the
+				// countdown from t=0 onwards.
 				clockStartedAt: null,
 				clockTotalMs: null,
 			},
-			...(initialDrivers.length > 0 ? { drivers: initialDrivers } : {}),
+			// Engine status only. Playing a recording back no longer raises the
+			// on-air REPLAY bug — that is a separate, operator-owned graphic
+			// (graphics.replayBug), and conflating the two meant every other
+			// overlay was hidden for the whole of a recorded session.
 			replay: {
-				// Stepped playback feeds the overlay as if live — don't raise
-				// the on-air REPLAY bug (which suppresses the other overlays).
-				active: via !== "startStepped",
-				label: "REPLAY",
-				subLabel: null,
+				playing: true,
+				loaded: true,
 				speedMultiplier: speed,
 				currentTimeMs: 0,
+				durationMs: schema.durationMs ?? 0,
 			},
 		});
 
-		const progress: { cpIdx: number; timeMs: number }[] = cars.map(() => ({
-			cpIdx: -1,
-			timeMs: 0,
-		}));
-		const statusOverrides: { retired: boolean; inPit: boolean }[] =
-			cars.map(() => ({ retired: false, inPit: false }));
-
-		function gapBetween(behindIdx: number, aheadIdx: number): string {
-			const b = progress[behindIdx];
-			const a = progress[aheadIdx];
-			if (!b || !a || b.cpIdx < 0 || a.cpIdx < 0) return "---";
-			const common = Math.min(b.cpIdx, a.cpIdx);
-			const aheadCp = cars[aheadIdx]?.checkpoints[common];
-			const behindCp = cars[behindIdx]?.checkpoints[common];
-			if (!aheadCp || !behindCp) return "---";
-			return formatGap(
-				parseReplayTime(behindCp) - parseReplayTime(aheadCp),
-			);
-		}
-
-		function buildDrivers(): Driver[] {
-			const activeIdxs = cars
-				.map((_, i) => i)
-				.filter((i) => !statusOverrides[i]?.retired)
-				.sort((a, b) => {
-					const pa = progress[a];
-					const pb = progress[b];
-					if (!pa || !pb) return 0;
-					if (pb.cpIdx !== pa.cpIdx) return pb.cpIdx - pa.cpIdx;
-					return pa.timeMs - pb.timeMs;
-				});
-			const retiredIdxs = cars
-				.map((_, i) => i)
-				.filter((i) => statusOverrides[i]?.retired);
-			const leaderIdx = activeIdxs[0] ?? 0;
-
-			const active = activeIdxs
-				.map((ci, pos) => {
-					const cpIdx = progress[ci]?.cpIdx ?? -1;
-					const gap =
-						ci === leaderIdx
-							? "LEADER"
-							: cpIdx >= 0
-								? gapBetween(ci, leaderIdx)
-								: "---";
-					const interval =
-						pos > 0 && cpIdx >= 0
-							? gapBetween(ci, activeIdxs[pos - 1] ?? 0)
-							: "---";
-					const base = initialDrivers[ci];
-					if (!base) return null;
-					return {
-						...base,
-						status: statusOverrides[ci]?.inPit
-							? ("pit_in" as const)
-							: ("racing" as const),
-						position: pos + 1,
-						gap,
-						interval,
-					};
-				})
-				.filter((d): d is NonNullable<typeof d> => d !== null);
-
-			const retired = retiredIdxs
-				.map((ci, i) => {
-					const base = initialDrivers[ci];
-					if (!base) return null;
-					return {
-						...base,
-						status: "dnf" as const,
-						position: active.length + i + 1,
-						gap: "DNF",
-						interval: "---",
-					};
-				})
-				.filter((d): d is NonNullable<typeof d> => d !== null);
-
-			return [...active, ...retired];
-		}
-
 		// Build timeline events
 		const events: import("./ReplayTimeline").TimedEvent[] = [];
-
-		for (let ci = 0; ci < cars.length; ci++) {
-			const car = cars[ci];
-			if (!car) continue;
-			for (let j = 0; j < car.checkpoints.length; j++) {
-				const cp = car.checkpoints[j];
-				if (!cp) continue;
-				const timeMs = parseReplayTime(cp);
-				const capCi = ci;
-				const capJ = j;
-				events.push({
-					id: `cp-${ci}-${j}`,
-					timeMs,
-					fire: () => {
-						log.silly("Replay checkpoint", {
-							car: cars[capCi]?.code,
-							checkpoint: capJ,
-							timeMs,
-						});
-						progress[capCi] = { cpIdx: capJ, timeMs };
-						sm.patch({ drivers: buildDrivers() });
-					},
-				});
-			}
-		}
 
 		for (const ev of schema.events ?? []) {
 			const timeMs = parseReplayTime(ev.time);
@@ -452,14 +314,18 @@ export class ReplayManager {
 					id: `overlay-${timeMs}`,
 					timeMs,
 					fire: () => {
-						log.debug("Replay event: overlay", {
+						log.debug("Replay event: replay bug", {
 							visible,
 							label,
 							subLabel,
 							timeMs,
 						});
+						// This event always described the on-air REPLAY bug, so
+						// it drives the graphic, not the playback engine.
 						sm.patch({
-							replay: { active: visible, label, subLabel },
+							graphics: {
+								replayBug: { visible, label, subLabel },
+							},
 						});
 					},
 				});
@@ -521,50 +387,6 @@ export class ReplayManager {
 							this._applyPositionTiming(sm, timeMs);
 					},
 				});
-			} else if ("retired" in ev || "inPit" in ev) {
-				const ci = cars.findIndex(
-					(c) => c.code === (ev as { car: string }).car,
-				);
-				if (ci === -1) {
-					log.warn("Replay event: car not found", {
-						car: (ev as { car: string }).car,
-					});
-					continue;
-				}
-				if ("retired" in ev) {
-					const r = ev.retired;
-					events.push({
-						id: `ret-${ci}-${timeMs}`,
-						timeMs,
-						fire: () => {
-							log.debug("Replay event: retired", {
-								car: cars[ci]?.code,
-								retired: r,
-								timeMs,
-							});
-							const so = statusOverrides[ci];
-							if (so) so.retired = r;
-							sm.patch({ drivers: buildDrivers() });
-						},
-					});
-				}
-				if ("inPit" in ev) {
-					const p = ev.inPit;
-					events.push({
-						id: `pit-${ci}-${timeMs}`,
-						timeMs,
-						fire: () => {
-							log.debug("Replay event: pit", {
-								car: cars[ci]?.code,
-								inPit: p,
-								timeMs,
-							});
-							const so = statusOverrides[ci];
-							if (so) so.inPit = p;
-							sm.patch({ drivers: buildDrivers() });
-						},
-					});
-				}
 			}
 		}
 
@@ -580,7 +402,7 @@ export class ReplayManager {
 				fire: () => {
 					log.info("ReplayManager — replay finished");
 					this._running = false;
-					sm.patch({ replay: { active: false } });
+					sm.patch({ replay: { playing: false } });
 				},
 			});
 		}

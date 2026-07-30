@@ -171,6 +171,13 @@ export class ApiRouter {
 				hasInitialState: schema.initialState !== undefined,
 			});
 			this.replay.store(schema);
+			this.sm.patch({
+				replay: {
+					loaded: true,
+					durationMs: this.replay.durationMs,
+					currentTimeMs: 0,
+				},
+			});
 			return jsonRes({ ok: true });
 		}
 
@@ -180,6 +187,9 @@ export class ApiRouter {
 		if (path === "/replay/recording/start" && method === "POST") {
 			log.info("API POST /replay/recording/start");
 			this.recorder.start();
+			// Mirrored into state so every control panel reflects it — including
+			// one that connects later or reloads mid-recording.
+			this.sm.patch({ replay: { recording: true, recordedEvents: 0 } });
 			return jsonRes({ ok: true });
 		}
 
@@ -187,6 +197,12 @@ export class ApiRouter {
 		if (path === "/replay/recording/stop" && method === "POST") {
 			log.info("API POST /replay/recording/stop");
 			this.recorder.stop();
+			this.sm.patch({
+				replay: {
+					recording: false,
+					recordedEvents: this.recorder.stats.events,
+				},
+			});
 			return jsonRes({ ok: true });
 		}
 
@@ -237,7 +253,16 @@ export class ApiRouter {
 		if (path === "/replay/stop" && method === "POST") {
 			log.info("API POST /replay/stop");
 			this.replay.stop();
-			this.sm.patch({ replay: { active: false } });
+			this.sm.patch({ replay: { playing: false } });
+			return jsonRes({ ok: true });
+		}
+
+		// POST /api/replay/speed
+		if (path === "/replay/speed" && method === "POST") {
+			const { multiplier } = (await req.json()) as { multiplier: number };
+			log.info("API POST /replay/speed", { multiplier });
+			this.replay.setSpeed(multiplier);
+			this.sm.patch({ replay: { speedMultiplier: multiplier } });
 			return jsonRes({ ok: true });
 		}
 
@@ -246,6 +271,7 @@ export class ApiRouter {
 			const { timeMs } = (await req.json()) as { timeMs: number };
 			log.debug("API POST /replay/seek", { timeMs });
 			this.replay.seek(timeMs);
+			this.sm.patch({ replay: { currentTimeMs: timeMs } });
 			return jsonRes({ ok: true });
 		}
 

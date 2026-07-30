@@ -302,7 +302,7 @@ export class LmuConnector {
 			...(Object.values(this.trackStatusSources) as TrackStatus[]),
 		);
 
-		const existingClasses = this.sm.state.classes;
+		const existingClasses = this.sm.state.classes.list;
 		const updatedClasses = classNames.map((name) => {
 			const existing = existingClasses.find((c) => c.name === name);
 			return {
@@ -312,7 +312,11 @@ export class LmuConnector {
 			};
 		});
 
-		this.applyPatch({ drivers, trackStatus, classes: updatedClasses });
+		this.applyPatch({
+			drivers,
+			trackStatus,
+			classes: { list: updatedClasses },
+		});
 	}
 
 	/**

@@ -107,7 +107,8 @@ export function ClassesPanel({
 	state: AppState;
 	send: (p: DeepPartial<AppState>) => void;
 }) {
-	const { graphics, classes, classFilter } = state;
+	const { graphics } = state;
+	const { list: classes, filter: classFilter } = state.classes;
 
 	// New class form state
 	const [newName, setNewName] = useState("");
@@ -118,15 +119,21 @@ export function ClassesPanel({
 		send({ graphics: patch });
 	}
 
+	function sendTower(patch: Partial<AppState["graphics"]["tower"]>) {
+		send({ graphics: { tower: patch } });
+	}
+
 	function addClass() {
 		const name = newName.trim();
 		if (!name) return;
 		if (classes.some((c) => c.name === name)) return;
 		send({
-			classes: [
-				...classes,
-				{ name, color: newColor, driverLimit: newLimit },
-			],
+			classes: {
+				list: [
+					...classes,
+					{ name, color: newColor, driverLimit: newLimit },
+				],
+			},
 		});
 		setNewName("");
 		setNewColor("#ffffff");
@@ -137,11 +144,11 @@ export function ClassesPanel({
 		const updated = classes.map((c, i) =>
 			i === idx ? { ...c, ...patch } : c,
 		);
-		send({ classes: updated });
+		send({ classes: { list: updated } });
 	}
 
 	function removeClass(idx: number) {
-		send({ classes: classes.filter((_, i) => i !== idx) });
+		send({ classes: { list: classes.filter((_, i) => i !== idx) } });
 	}
 
 	function moveClass(idx: number, dir: -1 | 1) {
@@ -151,7 +158,7 @@ export function ClassesPanel({
 		const tmp = arr[idx] as RaceClass;
 		arr[idx] = arr[target] as RaceClass;
 		arr[target] = tmp;
-		send({ classes: arr });
+		send({ classes: { list: arr } });
 	}
 
 	return (
@@ -169,12 +176,12 @@ export function ClassesPanel({
 									key={v}
 									type="button"
 									style={btn(
-										graphics.timingTowerLayout === v,
+										graphics.tower.layout === v,
 										"#1a1a1a",
 										"#4477ff",
 									)}
 									onClick={() =>
-										sendGraphics({ timingTowerLayout: v })
+										sendTower({ layout: v })
 									}
 								>
 									{v === "mixed" ? "MIXED" : "PER CLASS"}
@@ -187,11 +194,10 @@ export function ClassesPanel({
 						<Label>Mode</Label>
 						<select
 							style={{ ...inp, width: 140 }}
-							value={graphics.timingTowerMode}
+							value={graphics.tower.mode}
 							onChange={(e) =>
-								sendGraphics({
-									timingTowerMode: e.target
-										.value as TowerMode,
+								sendTower({
+									mode: e.target.value as TowerMode,
 								})
 							}
 						>
@@ -209,7 +215,7 @@ export function ClassesPanel({
 							style={{ ...inp, width: 160 }}
 							value={classFilter ?? ""}
 							onChange={(e) =>
-								send({ classFilter: e.target.value || null })
+								send({ classes: { filter: e.target.value || null } })
 							}
 						>
 							<option value="">All classes</option>
@@ -233,18 +239,17 @@ export function ClassesPanel({
 						<button
 							type="button"
 							style={btn(
-								graphics.timingTowerScroll,
+								graphics.tower.scroll,
 								"#1a1a1a",
 								"#00C853",
 							)}
 							onClick={() =>
-								sendGraphics({
-									timingTowerScroll:
-										!graphics.timingTowerScroll,
+								sendTower({
+									scroll: !graphics.tower.scroll,
 								})
 							}
 						>
-							{graphics.timingTowerScroll ? "ON" : "OFF"}
+							{graphics.tower.scroll ? "ON" : "OFF"}
 						</button>
 					</Row>
 
@@ -255,12 +260,10 @@ export function ClassesPanel({
 							style={{ ...inp, width: 70 }}
 							min={0}
 							max={20}
-							value={graphics.timingTowerPinnedRows}
+							value={graphics.tower.pinnedRows}
 							onChange={(e) =>
-								sendGraphics({
-									timingTowerPinnedRows: Number(
-										e.target.value,
-									),
+								sendTower({
+									pinnedRows: Number(e.target.value),
 								})
 							}
 						/>
@@ -276,12 +279,10 @@ export function ClassesPanel({
 							style={{ ...inp, width: 70 }}
 							min={1}
 							max={30}
-							value={graphics.timingTowerScrollWindowSize}
+							value={graphics.tower.scrollWindowSize}
 							onChange={(e) =>
-								sendGraphics({
-									timingTowerScrollWindowSize: Number(
-										e.target.value,
-									),
+								sendTower({
+									scrollWindowSize: Number(e.target.value),
 								})
 							}
 						/>
@@ -298,19 +299,17 @@ export function ClassesPanel({
 							min={1000}
 							max={60000}
 							step={500}
-							value={graphics.timingTowerScrollInterval}
+							value={graphics.tower.scrollInterval}
 							onChange={(e) =>
-								sendGraphics({
-									timingTowerScrollInterval: Number(
-										e.target.value,
-									),
+								sendTower({
+									scrollInterval: Number(e.target.value),
 								})
 							}
 						/>
 						<span style={{ fontSize: 11, color: "#555" }}>ms</span>
 					</Row>
 
-					{!graphics.timingTowerScroll && (
+					{!graphics.tower.scroll && (
 						<Row>
 							<Label>Manual page</Label>
 							<button
@@ -321,10 +320,10 @@ export function ClassesPanel({
 									fontSize: 14,
 								}}
 								onClick={() =>
-									sendGraphics({
-										timingTowerScrollPage: Math.max(
+									sendTower({
+										scrollPage: Math.max(
 											0,
-											graphics.timingTowerScrollPage - 1,
+											graphics.tower.scrollPage - 1,
 										),
 									})
 								}
@@ -339,7 +338,7 @@ export function ClassesPanel({
 									textAlign: "center",
 								}}
 							>
-								{graphics.timingTowerScrollPage}
+								{graphics.tower.scrollPage}
 							</span>
 							<button
 								type="button"
@@ -349,9 +348,9 @@ export function ClassesPanel({
 									fontSize: 14,
 								}}
 								onClick={() =>
-									sendGraphics({
-										timingTowerScrollPage:
-											graphics.timingTowerScrollPage + 1,
+									sendTower({
+										scrollPage:
+											graphics.tower.scrollPage + 1,
 									})
 								}
 							>

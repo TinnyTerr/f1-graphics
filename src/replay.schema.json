@@ -10,7 +10,9 @@
 		"sessionName": {
 			"type": "string",
 			"description": "Displayed in the timing tower header",
-			"examples": ["F1 REPLAY"]
+			"examples": [
+				"F1 REPLAY"
+			]
 		},
 		"speedMultiplier": {
 			"type": "number",
@@ -20,7 +22,7 @@
 		},
 		"initialState": {
 			"type": "object",
-			"description": "Full AppState snapshot captured when recording started (see types.ts). Applied before any events fire, so playback opens exactly as the session looked. Recorder-produced replays always carry this; hand-written replays may omit it and use cars[] instead."
+			"description": "Full AppState snapshot captured when recording started (see types.ts). Applied before any events fire, so playback opens exactly as the session looked."
 		},
 		"durationMs": {
 			"type": "integer",
@@ -30,7 +32,7 @@
 		"cars": {
 			"type": "array",
 			"minItems": 1,
-			"description": "Checkpoint-based car list (hand-written replays). Optional when initialState/events carry the driver data. Cars in starting order (index 0 = initial P1)",
+			"description": "DEPRECATED (v1). Checkpoint-based car list. Still accepted: converted into equivalent drivers state events when the file is loaded. New files should use initialState + state events.",
 			"items": {
 				"type": "object",
 				"required": [
@@ -52,36 +54,55 @@
 					"code": {
 						"type": "string",
 						"description": "Short identifier used to reference this car in events",
-						"examples": ["RB1", "MCL1"]
+						"examples": [
+							"RB1",
+							"MCL1"
+						]
 					},
 					"firstName": {
 						"type": "string",
-						"examples": ["Max", "Lando"]
+						"examples": [
+							"Max",
+							"Lando"
+						]
 					},
 					"lastName": {
 						"type": "string",
-						"examples": ["Verstappen", "Norris"]
+						"examples": [
+							"Verstappen",
+							"Norris"
+						]
 					},
 					"team": {
 						"type": "string",
-						"examples": ["Red Bull Racing", "McLaren"]
+						"examples": [
+							"Red Bull Racing",
+							"McLaren"
+						]
 					},
 					"teamColor": {
 						"type": "string",
 						"pattern": "^#[0-9A-Fa-f]{6}$",
 						"description": "Hex team colour for the timing bar",
-						"examples": ["#3671C6"]
+						"examples": [
+							"#3671C6"
+						]
 					},
 					"class": {
 						"type": "string",
 						"description": "Multi-class category name, e.g. LMP2, GT3",
-						"examples": ["LMP2", "GT3"]
+						"examples": [
+							"LMP2",
+							"GT3"
+						]
 					},
 					"classColor": {
 						"type": "string",
 						"pattern": "^#[0-9A-Fa-f]{6}$",
 						"description": "Hex colour for the class badge stripe",
-						"examples": ["#FF8800"]
+						"examples": [
+							"#FF8800"
+						]
 					},
 					"checkpoints": {
 						"type": "array",
@@ -90,11 +111,15 @@
 							"type": "string",
 							"pattern": "^\\d{2}:\\d{2}\\.\\d{2}$",
 							"description": "MM:SS.cs (centiseconds)",
-							"examples": ["00:20.07", "01:13.61"]
+							"examples": [
+								"00:20.07",
+								"01:13.61"
+							]
 						}
 					}
 				}
-			}
+			},
+			"deprecated": true
 		},
 		"events": {
 			"type": "array",
@@ -105,13 +130,16 @@
 					{
 						"title": "FlagEvent",
 						"type": "object",
-						"required": ["time", "flag"],
+						"required": [
+							"time",
+							"flag"
+						],
 						"additionalProperties": false,
 						"properties": {
 							"time": {
 								"type": "string",
 								"pattern": "^\\d{2}:\\d{2}\\.\\d{2}$",
-								"description": "Absolute time from race start — MM:SS.cs"
+								"description": "Absolute time from race start \u2014 MM:SS.cs"
 							},
 							"flag": {
 								"type": "string",
@@ -130,7 +158,11 @@
 					{
 						"title": "RetiredEvent",
 						"type": "object",
-						"required": ["time", "car", "retired"],
+						"required": [
+							"time",
+							"car",
+							"retired"
+						],
 						"additionalProperties": false,
 						"properties": {
 							"time": {
@@ -150,7 +182,11 @@
 					{
 						"title": "PitEvent",
 						"type": "object",
-						"required": ["time", "car", "inPit"],
+						"required": [
+							"time",
+							"car",
+							"inPit"
+						],
 						"additionalProperties": false,
 						"properties": {
 							"time": {
@@ -169,9 +205,12 @@
 					},
 					{
 						"title": "ReplayOverlayEvent",
-						"description": "Show or hide the REPLAY bug on the broadcast output",
+						"description": "Show or hide the on-air REPLAY bug (graphics.replayBug). This is the broadcast graphic only \u2014 it does NOT control whether the playback engine is running.",
 						"type": "object",
-						"required": ["time", "replayOverlay"],
+						"required": [
+							"time",
+							"replayOverlay"
+						],
 						"additionalProperties": false,
 						"properties": {
 							"time": {
@@ -186,9 +225,12 @@
 					},
 					{
 						"title": "ClockEvent",
-						"description": "Session countdown sync: X ms were left on the clock at this point of the replay. Playback rebases this onto the shared countdown logic (clockStartedAt/clockTotalMs), so one event drives the whole clock — no periodic timeRemaining strings.",
+						"description": "Session countdown sync: X ms were left on the clock at this point of the replay. Playback rebases this onto the shared countdown logic (clockStartedAt/clockTotalMs), so one event drives the whole clock \u2014 no periodic timeRemaining strings.",
 						"type": "object",
-						"required": ["time", "clockRemainingMs"],
+						"required": [
+							"time",
+							"clockRemainingMs"
+						],
 						"additionalProperties": false,
 						"properties": {
 							"time": {
@@ -203,9 +245,12 @@
 					},
 					{
 						"title": "StateEvent",
-						"description": "Apply any partial AppState patch, matching the nested AppState shape (see src/client/shared/types.ts) — e.g. { \"session\": { \"lap\": 12, \"timeRemaining\": \"01:23:45\" } }, { \"trackStatus\": \"yellow\" }, { \"graphics\": { \"timingTowerMode\": \"gap\" } }.",
+						"description": "Apply any partial AppState patch, matching the nested AppState shape (see src/client/shared/types.ts) \u2014 e.g. { \"session\": { \"lap\": 12 } }, { \"trackStatus\": \"yellow\" }, { \"graphics\": { \"tower\": { \"mode\": \"gap\" } } }.",
 						"type": "object",
-						"required": ["time", "state"],
+						"required": [
+							"time",
+							"state"
+						],
 						"additionalProperties": false,
 						"properties": {
 							"time": {
@@ -214,7 +259,7 @@
 							},
 							"state": {
 								"type": "object",
-								"description": "Any subset of AppState fields (nested, not flattened) to merge into the live state — including full drivers[] snapshots as produced by the global recorder",
+								"description": "Any subset of AppState fields (nested, not flattened) to merge into the live state \u2014 including full drivers[] snapshots as produced by the global recorder",
 								"additionalProperties": true,
 								"properties": {
 									"session": {
@@ -222,37 +267,71 @@
 										"description": "Partial SessionInfo",
 										"additionalProperties": false,
 										"properties": {
-											"name": { "type": "string" },
+											"name": {
+												"type": "string"
+											},
 											"type": {
 												"type": "string",
-												"enum": ["laps", "timed"]
+												"enum": [
+													"laps",
+													"timed"
+												]
 											},
-											"round": { "type": "integer" },
+											"round": {
+												"type": "integer"
+											},
 											"lap": {
-												"type": ["integer", "null"],
+												"type": [
+													"integer",
+													"null"
+												],
 												"minimum": 0
 											},
 											"totalLaps": {
-												"type": ["integer", "null"],
+												"type": [
+													"integer",
+													"null"
+												],
 												"minimum": 0
 											},
 											"timeRemaining": {
-												"type": ["string", "null"],
+												"type": [
+													"string",
+													"null"
+												],
 												"description": "Countdown display, e.g. '01:23:45'"
 											},
 											"clockStartedAt": {
-												"type": ["integer", "null"],
-												"description": "Leave null/omit — use a ClockEvent (clockRemainingMs) to drive the countdown instead"
+												"type": [
+													"integer",
+													"null"
+												],
+												"description": "Leave null/omit \u2014 use a ClockEvent (clockRemainingMs) to drive the countdown instead"
 											},
 											"clockTotalMs": {
-												"type": ["integer", "null"]
+												"type": [
+													"integer",
+													"null"
+												]
 											},
-											"circuitKey": { "type": "string" },
+											"circuitKey": {
+												"type": "string"
+											},
 											"sessionSegment": {
-												"type": ["string", "null"],
-												"enum": ["Q1", "Q2", "Q3", null]
+												"type": [
+													"string",
+													"null"
+												],
+												"enum": [
+													"Q1",
+													"Q2",
+													"Q3",
+													null
+												]
 											},
-											"isFinalLap": { "type": "boolean" }
+											"isFinalLap": {
+												"type": "boolean"
+											}
 										}
 									},
 									"trackStatus": {
@@ -270,53 +349,132 @@
 										]
 									},
 									"classes": {
-										"type": "array",
-										"description": "Multi-class definitions",
-										"items": {
-											"type": "object",
-											"properties": {
-												"name": { "type": "string" },
-												"color": { "type": "string" },
-												"driverLimit": { "type": "integer" }
+										"type": "object",
+										"description": "Multi-class definitions and the active filter",
+										"properties": {
+											"list": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"name": {
+															"type": "string"
+														},
+														"color": {
+															"type": "string"
+														},
+														"driverLimit": {
+															"type": "integer"
+														}
+													}
+												}
+											},
+											"filter": {
+												"type": [
+													"string",
+													"null"
+												],
+												"description": "Show only this class in the timing tower (mixed layout)"
 											}
 										}
 									},
-									"classFilter": {
-										"type": ["string", "null"],
-										"description": "Show only this class in the timing tower (mixed layout)"
-									},
 									"graphics": {
 										"type": "object",
-										"description": "Partial GraphicsFlags — see GraphicsFlags in types.ts for the full field list",
+										"description": "Partial GraphicsFlags \u2014 see GraphicsFlags in types.ts for the full field list",
 										"properties": {
-											"timingTowerMode": {
-												"type": "string",
-												"enum": [
-													"gap",
-													"interval",
-													"tyres",
-													"positions",
-													"pitStops",
-													"names",
-													"header",
-													"mini_header",
-													"mini_tower",
-													"hidden"
-												]
+											"tower": {
+												"type": "object",
+												"properties": {
+													"mode": {
+														"type": "string",
+														"enum": [
+															"gap",
+															"interval",
+															"tyres",
+															"positions",
+															"pitStops",
+															"names",
+															"header",
+															"mini_header",
+															"mini_tower",
+															"hidden"
+														]
+													},
+													"layout": {
+														"type": "string",
+														"enum": [
+															"mixed",
+															"per_class"
+														]
+													}
+												}
 											},
-											"timingTowerLayout": {
-												"type": "string",
-												"enum": ["mixed", "per_class"]
+											"trackMap": {
+												"type": "object",
+												"properties": {
+													"visible": {
+														"type": "boolean"
+													},
+													"svg": {
+														"type": [
+															"string",
+															"null"
+														]
+													},
+													"size": {
+														"type": "integer"
+													}
+												}
+											},
+											"replayBug": {
+												"type": "object",
+												"description": "The on-air REPLAY bug graphic",
+												"properties": {
+													"visible": {
+														"type": "boolean"
+													},
+													"label": {
+														"type": "string"
+													},
+													"subLabel": {
+														"type": [
+															"string",
+															"null"
+														]
+													}
+												}
 											},
 											"lowerThird": {
-												"type": ["object", "null"],
-												"description": "LowerThirdConfig — see types.ts"
+												"type": [
+													"object",
+													"null"
+												],
+												"description": "LowerThirdConfig \u2014 see types.ts"
 											}
 										}
 									},
 									"raceControl": {
 										"type": "array",
 										"description": "Full RaceControlMessage list (state patches replace arrays, they don't append)"
+									},
+									"trackMap": {
+										"type": "object",
+										"description": "Live track-map telemetry (presentation options live under graphics.trackMap)",
+										"properties": {
+											"miniSectorFlags": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"driverPositions": {
+												"type": "object",
+												"additionalProperties": {
+													"type": "number"
+												},
+												"description": "Driver code to 0-1 fraction along the track path"
+											}
+										}
 									}
 								}
 							}
@@ -324,6 +482,12 @@
 					}
 				]
 			}
+		},
+		"schemaVersion": {
+			"type": "integer",
+			"minimum": 1,
+			"default": 2,
+			"description": "Replay file format version. Files without it are treated as v1 and migrated on load (cars[] converted to state events, embedded AppState fragments regrouped)."
 		}
 	}
 }

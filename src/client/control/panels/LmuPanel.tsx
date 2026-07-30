@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useServerField } from "../useServerField";
 // Pure type file — safe to import in browser bundle
 import type { LmuStatus } from "../../../server/external/lmu-types";
 import type { AppState, DeepPartial } from "../../shared/types";
@@ -103,25 +104,25 @@ export function LmuPanel({
 	send: (p: DeepPartial<AppState>) => void;
 	status: LmuStatus | null;
 }) {
-	const [wsUrl, setWsUrl] = useState(
-		"ws://localhost:6398/websocket/controlpanel",
+	// Backed by the server config so a reconnect or a second operator window is
+	// reflected, rather than the fields keeping whatever arrived first.
+	const wsUrl = useServerField(
+		status?.config.wsUrl ?? "ws://localhost:6398/websocket/controlpanel",
 	);
-	const [httpBase, setHttpBase] = useState("http://localhost:6397");
+	const httpBase = useServerField(
+		status?.config.httpBase ?? "http://localhost:6397",
+	);
 	const [error, setError] = useState("");
-	const initialised = useRef(false);
-
-	// Sync local URL fields with server config (once, when status first arrives)
-	useEffect(() => {
-		if (!status || initialised.current) return;
-		initialised.current = true;
-		setWsUrl(status.config.wsUrl);
-		setHttpBase(status.config.httpBase);
-	}, [status]);
 
 	async function handleConnect() {
 		setError("");
 		try {
-			await apiPost("/external/lmu/connect", { wsUrl, httpBase });
+			await apiPost("/external/lmu/connect", {
+				wsUrl: wsUrl.value,
+				httpBase: httpBase.value,
+			});
+			wsUrl.commit();
+			httpBase.commit();
 		} catch (err) {
 			setError(String(err));
 		}
@@ -278,8 +279,8 @@ export function LmuPanel({
 										width: "100%",
 										marginTop: 3,
 									}}
-									value={wsUrl}
-									onChange={(e) => setWsUrl(e.target.value)}
+									value={wsUrl.value}
+									onChange={(e) => wsUrl.set(e.target.value)}
 									disabled={connected}
 									spellCheck={false}
 								/>
@@ -292,9 +293,9 @@ export function LmuPanel({
 										width: "100%",
 										marginTop: 3,
 									}}
-									value={httpBase}
+									value={httpBase.value}
 									onChange={(e) =>
-										setHttpBase(e.target.value)
+										httpBase.set(e.target.value)
 									}
 									disabled={connected}
 									spellCheck={false}

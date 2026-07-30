@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useServerField } from "../useServerField";
 import type {
 	AppState,
 	DeepPartial,
@@ -107,25 +108,34 @@ export function GraphicsPanel({
 }) {
 	const { graphics } = state;
 	const lt = graphics.lowerThird;
-	const escDrivers: string[] = graphics.escDrivers ?? [];
-	const [ltType, setLtType] = useState<LTType>("simple");
-	const [ltDrivers, setLtDrivers] = useState<string[]>([]);
+	const escDrivers: string[] = graphics.onboard.drivers ?? [];
 
-	// Fight group state — staged locally, sent on commit
-	const [committedFightId, setCommittedFightId] = useState<string | null>(
-		null,
-	);
+	// The staging selection is genuinely local — it's what the operator is
+	// building before hitting SHOW — but it seeds from whatever is currently
+	// on air, so the panel opens reflecting reality instead of "simple/none".
+	const ltType = useServerField<LTType>(lt?.type ?? "simple");
+	const ltDrivers = useServerField<string[]>(lt?.drivers ?? []);
+
+	// Fight groups live on the drivers themselves (driver.inFight). Deriving the
+	// active group from state rather than remembering a client-generated id means
+	// a reload or a second operator window still sees the group that is on air.
+	const activeFightDrivers = sorted
+		.filter((d) => d.inFight)
+		.map((d) => d.code);
 	const [stagedDrivers, setStagedDrivers] = useState<string[]>([]);
 
-	const activeFightDrivers = sorted
-		.filter((d) => committedFightId && d.inFight === committedFightId)
-		.map((d) => d.code);
-
 	function applyLowerThird() {
-		if (ltDrivers.length === 0) return;
+		if (ltDrivers.value.length === 0) return;
 		send({
-			graphics: { lowerThird: { type: ltType, drivers: ltDrivers } },
+			graphics: {
+				lowerThird: {
+					type: ltType.value,
+					drivers: ltDrivers.value,
+				},
+			},
 		});
+		ltType.commit();
+		ltDrivers.commit();
 	}
 
 	function hideLowerThird() {
@@ -143,7 +153,6 @@ export function GraphicsPanel({
 	function commitFight() {
 		if (stagedDrivers.length < 2) return;
 		const id = `fight-${Date.now()}`;
-		setCommittedFightId(id);
 		const drivers = state.drivers.map((d) => ({
 			...d,
 			inFight: stagedDrivers.includes(d.code) ? id : null,
@@ -155,12 +164,12 @@ export function GraphicsPanel({
 	function clearFight() {
 		const drivers = state.drivers.map((d) => ({ ...d, inFight: null }));
 		send({ drivers });
-		setCommittedFightId(null);
 		setStagedDrivers([]);
 	}
 
 	function toggleDriver(code: string) {
-		setLtDrivers((prev) =>
+		const prev = ltDrivers.value;
+		ltDrivers.set(
 			prev.includes(code)
 				? prev.filter((c) => c !== code)
 				: [...prev, code],
@@ -171,12 +180,14 @@ export function GraphicsPanel({
 		const next = escDrivers.includes(code)
 			? escDrivers.filter((c) => c !== code)
 			: [...escDrivers, code];
-		send({ graphics: { escDrivers: next } });
+		send({ graphics: { onboard: { drivers: next } } });
 	}
 
 	function clearEscDrivers() {
 		send({
-			graphics: { escDrivers: [], escActive: false, escPiPDriver: null },
+			graphics: {
+				onboard: { drivers: [], active: false, pipDriver: null },
+			},
 		});
 	}
 
@@ -200,17 +211,17 @@ export function GraphicsPanel({
 									gap: 10,
 									padding: "8px 12px",
 									background:
-										graphics.timingTowerMode === m.value
+										graphics.tower.mode === m.value
 											? "rgba(255,255,255,0.1)"
 											: "#1a1a1a",
-									border: `1px solid ${graphics.timingTowerMode === m.value ? "rgba(255,255,255,0.3)" : "#2a2a2a"}`,
+									border: `1px solid ${graphics.tower.mode === m.value ? "rgba(255,255,255,0.3)" : "#2a2a2a"}`,
 									borderRadius: 5,
 									cursor: "pointer",
 									textAlign: "left",
 								} as React.CSSProperties
 							}
 							onClick={() =>
-								send({ graphics: { timingTowerMode: m.value } })
+								send({ graphics: { tower: { mode: m.value } } })
 							}
 						>
 							<span
@@ -221,7 +232,7 @@ export function GraphicsPanel({
 									fontWeight: 800,
 									letterSpacing: "0.1em",
 									color:
-										graphics.timingTowerMode === m.value
+										graphics.tower.mode === m.value
 											? "#fff"
 											: "#888",
 									width: 44,
@@ -236,7 +247,7 @@ export function GraphicsPanel({
 										"Titillium Web, Arial, sans-serif",
 									fontSize: 10,
 									color:
-										graphics.timingTowerMode === m.value
+										graphics.tower.mode === m.value
 											? "#bbb"
 											: "#444",
 								}}
@@ -336,13 +347,13 @@ export function GraphicsPanel({
 								type="button"
 								key={t}
 								style={{
-									...btn(ltType === t),
+									...btn(ltType.value === t),
 									fontSize: 10,
 									padding: "4px 8px",
 								}}
 								onClick={() => {
-									setLtType(t);
-									setLtDrivers([]);
+									ltType.set(t);
+									ltDrivers.set([]);
 								}}
 							>
 								{t.toUpperCase()}
@@ -364,14 +375,14 @@ export function GraphicsPanel({
 								style={
 									{
 										padding: "4px 9px",
-										border: ltDrivers.includes(d.code)
+										border: ltDrivers.value.includes(d.code)
 											? `1px solid ${d.teamColour}`
 											: "1px solid #2a2a2a",
 										borderRadius: 4,
-										background: ltDrivers.includes(d.code)
+										background: ltDrivers.value.includes(d.code)
 											? `${d.teamColour}22`
 											: "#1a1a1a",
-										color: ltDrivers.includes(d.code)
+										color: ltDrivers.value.includes(d.code)
 											? "#fff"
 											: "#888",
 										fontFamily:
@@ -393,7 +404,7 @@ export function GraphicsPanel({
 							style={btn(false, "#1e2a4a", "#4477ff")}
 							onClick={applyLowerThird}
 						>
-							SHOW ({ltDrivers.length})
+							SHOW ({ltDrivers.value.length})
 						</button>
 						<button
 							type="button"
@@ -585,23 +596,25 @@ export function GraphicsPanel({
 							type="button"
 							style={{
 								...btn(
-									!!graphics.escActive,
+									!!graphics.onboard.active,
 									"#1a1500",
 									"#FFD700",
 								),
 								opacity: escDrivers.length > 0 ? 1 : 0.4,
-								color: graphics.escActive ? "#111" : "#FFD700",
+								color: graphics.onboard.active ? "#111" : "#FFD700",
 							}}
 							disabled={escDrivers.length === 0}
 							onClick={() =>
 								send({
 									graphics: {
-										escActive: !graphics.escActive,
+										onboard: {
+											active: !graphics.onboard.active,
+										},
 									},
 								})
 							}
 						>
-							ON BOARD {graphics.escActive ? "ON" : "OFF"}
+							ON BOARD {graphics.onboard.active ? "ON" : "OFF"}
 						</button>
 						{escDrivers.length > 0 && (
 							<button
@@ -649,7 +662,7 @@ export function GraphicsPanel({
 										type="button"
 										style={{
 											...btn(
-												graphics.escPiPDriver === null,
+												graphics.onboard.pipDriver === null,
 												"#1a1a1a",
 												"#333",
 											),
@@ -659,7 +672,7 @@ export function GraphicsPanel({
 										onClick={() =>
 											send({
 												graphics: {
-													escPiPDriver: null,
+													onboard: { pipDriver: null },
 												},
 											})
 										}
@@ -678,18 +691,18 @@ export function GraphicsPanel({
 													{
 														padding: "3px 9px",
 														border:
-															graphics.escPiPDriver ===
+															graphics.onboard.pipDriver ===
 															d.code
 																? `1px solid ${d.teamColour}`
 																: "1px solid #2a2a2a",
 														borderRadius: 4,
 														background:
-															graphics.escPiPDriver ===
+															graphics.onboard.pipDriver ===
 															d.code
 																? `${d.teamColour}22`
 																: "#1a1a1a",
 														color:
-															graphics.escPiPDriver ===
+															graphics.onboard.pipDriver ===
 															d.code
 																? "#fff"
 																: "#888",
@@ -703,11 +716,15 @@ export function GraphicsPanel({
 												onClick={() =>
 													send({
 														graphics: {
-															escPiPDriver:
-																graphics.escPiPDriver ===
-																d.code
-																	? null
-																	: d.code,
+															onboard: {
+																pipDriver:
+																	graphics
+																		.onboard
+																		.pipDriver ===
+																	d.code
+																		? null
+																		: d.code,
+															},
 														},
 													})
 												}

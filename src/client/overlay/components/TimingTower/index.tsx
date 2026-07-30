@@ -271,23 +271,22 @@ type TowerEntry =
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function TimingTower({ state }: { state: AppState }) {
-	const { graphics, drivers, session, trackStatus, classes, classFilter } =
-		state;
+	const { graphics, drivers, session, trackStatus } = state;
+	const { list: classes, filter: classFilter } = state.classes;
 	const {
-		timingTowerMode: rawMode,
-		timingTowerLayout: layout,
-		timingTowerScroll: scrollEnabled,
-		timingTowerScrollInterval: scrollInterval,
-		timingTowerScrollWindowSize: windowSize,
-		timingTowerPinnedRows: pinnedRows,
-		timingTowerScrollPage: forcePage,
+		mode: rawMode,
+		layout,
+		scroll: scrollEnabled,
+		scrollInterval,
+		scrollWindowSize: windowSize,
+		pinnedRows,
+		scrollPage: forcePage,
 		timedSortMode,
-		escDrivers: escDriversRaw,
-		escActive: escActiveRaw,
-		escPiPDriver,
-	} = graphics;
+	} = graphics.tower;
+	const { drivers: escDriversRaw, pipDriver: escPiPDriver } = graphics.onboard;
 	const escDrivers: string[] = escDriversRaw ?? [];
-	const escActive = (escActiveRaw ?? false) && escDrivers.length > 0;
+	const escActive =
+		(graphics.onboard.active ?? false) && escDrivers.length > 0;
 
 	// Hidden fades out at the App level — keep rendering the last visible mode
 	// so the panel doesn't resize or swap content on the way out.

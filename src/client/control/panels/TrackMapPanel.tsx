@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { DELETE } from "../../shared/patch";
+import { useServerField } from "../useServerField";
 import type { AppState, DeepPartial, Driver } from "../../shared/types";
 
 const FLAG_OPTIONS = [
@@ -72,12 +74,15 @@ export function TrackMapPanel({
 	sorted: Driver[];
 }) {
 	const { graphics } = state;
-	const miniSectorFlags = state.miniSectorFlags ?? [];
-	const driverPositions = state.driverTrackPositions ?? {};
+	const miniSectorFlags = state.trackMap.miniSectorFlags ?? [];
+	const driverPositions = state.trackMap.driverPositions ?? {};
 
 	const fileInputRef = useRef<HTMLInputElement>(null);
+	// svgText is a genuine local draft (a file the operator has loaded but not
+	// applied). sectorCount tracks the live flag count instead of freezing
+	// whatever it happened to be on mount.
 	const [svgText, setSvgText] = useState("");
-	const [sectorCount, setSectorCount] = useState(
+	const sectorCount = useServerField(
 		miniSectorFlags.length > 0 ? miniSectorFlags.length : 20,
 	);
 
@@ -92,11 +97,11 @@ export function TrackMapPanel({
 	function applySvg() {
 		const content = svgText.trim();
 		if (!content) return;
-		send({ graphics: { trackMapSvg: content } });
+		send({ graphics: { trackMap: { svg: content } } });
 	}
 
 	function clearSvg() {
-		send({ graphics: { trackMapSvg: null } });
+		send({ graphics: { trackMap: { svg: null } } });
 		setSvgText("");
 	}
 
@@ -104,34 +109,44 @@ export function TrackMapPanel({
 		const updated = [...miniSectorFlags];
 		while (updated.length <= index) updated.push("green");
 		updated[index] = flag;
-		send({ miniSectorFlags: updated });
+		send({ trackMap: { miniSectorFlags: updated } });
 	}
 
 	function setAllSectors(flag: string) {
 		send({
-			miniSectorFlags: Array.from({ length: sectorCount }, () => flag),
+			trackMap: {
+				miniSectorFlags: Array.from(
+					{ length: sectorCount.value },
+					() => flag,
+				),
+			},
 		});
 	}
 
 	function initSectors() {
 		send({
-			miniSectorFlags: Array.from({ length: sectorCount }, () => "green"),
+			trackMap: {
+				miniSectorFlags: Array.from(
+					{ length: sectorCount.value },
+					() => "green",
+				),
+			},
 		});
 	}
 
 	function setDriverPosition(code: string, frac: number) {
-		send({ driverTrackPositions: { ...driverPositions, [code]: frac } });
+		send({ trackMap: { driverPositions: { [code]: frac } } });
 	}
 
 	function removeDriverFromMap(code: string) {
-		const next = { ...driverPositions };
-		delete next[code];
-		send({ driverTrackPositions: next });
+		// DELETE removes the key outright — a merged patch could never clear it,
+		// so the dot used to linger on the map after being "removed".
+		send({ trackMap: { driverPositions: { [code]: DELETE } } });
 	}
 
 	function addDriverToMap(code: string) {
 		if (code in driverPositions) return;
-		send({ driverTrackPositions: { ...driverPositions, [code]: 0 } });
+		send({ trackMap: { driverPositions: { [code]: 0 } } });
 	}
 
 	const placedCodes = new Set(Object.keys(driverPositions));
@@ -201,7 +216,7 @@ export function TrackMapPanel({
 								APPLY
 							</button>
 						)}
-						{graphics.trackMapSvg && (
+						{graphics.trackMap.svg && (
 							<button
 								type="button"
 								style={{ ...btn(false), color: "#ff6666" }}
@@ -211,7 +226,7 @@ export function TrackMapPanel({
 							</button>
 						)}
 					</div>
-					{svgText && !graphics.trackMapSvg && (
+					{svgText && !graphics.trackMap.svg && (
 						<div
 							style={{
 								fontSize: 10,
@@ -224,7 +239,7 @@ export function TrackMapPanel({
 							{svgText.length} chars loaded — click APPLY
 						</div>
 					)}
-					{graphics.trackMapSvg && (
+					{graphics.trackMap.svg && (
 						<div
 							style={{
 								fontSize: 10,
@@ -234,7 +249,7 @@ export function TrackMapPanel({
 								padding: "4px 8px",
 							}}
 						>
-							Active ({graphics.trackMapSvg.length} chars)
+							Active ({graphics.trackMap.svg.length} chars)
 						</div>
 					)}
 				</Panel>
@@ -242,16 +257,13 @@ export function TrackMapPanel({
 				<Panel title="Display">
 					{(
 						[
-							{ label: "Show Map", key: "trackMap" as const },
-							{
-								label: "Driver Dots",
-								key: "trackMapDriverDots" as const,
-							},
-							{
-								label: "Driver Codes",
-								key: "trackMapShowCodes" as const,
-							},
-						] as { label: string; key: keyof typeof graphics }[]
+							{ label: "Show Map", key: "visible" },
+							{ label: "Driver Dots", key: "driverDots" },
+							{ label: "Driver Codes", key: "showCodes" },
+						] as {
+							label: string;
+							key: "visible" | "driverDots" | "showCodes";
+						}[]
 					).map(({ label, key }) => (
 						<div
 							key={key}
@@ -269,7 +281,7 @@ export function TrackMapPanel({
 								type="button"
 								style={{
 									...btn(
-										!!graphics[key],
+										!!graphics.trackMap[key],
 										"#252525",
 										"#4488ff",
 									),
@@ -278,11 +290,15 @@ export function TrackMapPanel({
 								}}
 								onClick={() =>
 									send({
-										graphics: { [key]: !graphics[key] },
+										graphics: {
+											trackMap: {
+												[key]: !graphics.trackMap[key],
+											},
+										},
 									})
 								}
 							>
-								{graphics[key] ? "ON" : "OFF"}
+								{graphics.trackMap[key] ? "ON" : "OFF"}
 							</button>
 						</div>
 					))}
@@ -308,13 +324,13 @@ export function TrackMapPanel({
 								min={120}
 								max={400}
 								step={10}
-								value={graphics.trackMapSize ?? 220}
+								value={graphics.trackMap.size ?? 220}
 								onChange={(e) =>
 									send({
 										graphics: {
-											trackMapSize: Number(
-												e.target.value,
-											),
+											trackMap: {
+												size: Number(e.target.value),
+											},
 										},
 									})
 								}
@@ -328,7 +344,7 @@ export function TrackMapPanel({
 									textAlign: "right",
 								}}
 							>
-								{graphics.trackMapSize ?? 220}
+								{graphics.trackMap.size ?? 220}
 							</span>
 						</div>
 					</div>
@@ -483,9 +499,9 @@ export function TrackMapPanel({
 							type="number"
 							min={1}
 							max={120}
-							value={sectorCount}
+							value={sectorCount.value}
 							onChange={(e) =>
-								setSectorCount(Number(e.target.value))
+								sectorCount.set(Number(e.target.value))
 							}
 							style={{
 								width: 52,
@@ -534,13 +550,15 @@ export function TrackMapPanel({
 								min={0}
 								max={miniSectorFlags.length - 1}
 								step={1}
-								value={graphics.trackMapSectorOffset ?? 0}
+								value={graphics.trackMap.sectorOffset ?? 0}
 								onChange={(e) =>
 									send({
 										graphics: {
-											trackMapSectorOffset: Number(
-												e.target.value,
-											),
+											trackMap: {
+												sectorOffset: Number(
+													e.target.value,
+												),
+											},
 										},
 									})
 								}
@@ -555,7 +573,7 @@ export function TrackMapPanel({
 									fontVariantNumeric: "tabular-nums",
 								}}
 							>
-								{(graphics.trackMapSectorOffset ?? 0) + 1}
+								{(graphics.trackMap.sectorOffset ?? 0) + 1}
 							</span>
 						</div>
 					)}

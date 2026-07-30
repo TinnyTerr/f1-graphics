@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { TIMING } from "../shared/animations";
+import { createDefaultState } from "../shared/defaultState";
+import { deepMerge } from "../shared/patch";
 import type { AppState, ServerMessage } from "../shared/types";
 import { LowerThird } from "./components/LowerThird";
 import { NotificationBanner } from "./components/Notification/NotificationBanner";
@@ -19,66 +21,8 @@ import { useWebSocket } from "./hooks/useWebSocket";
 
 const dbg = (...args: unknown[]) => console.debug("[Overlay]", ...args);
 
-const FALLBACK_STATE: AppState = {
-	session: {
-		name: "",
-		type: "laps",
-		round: 1,
-		lap: null,
-		totalLaps: null,
-		timeRemaining: null,
-		clockStartedAt: null,
-		clockTotalMs: null,
-		circuitKey: "",
-		sessionSegment: null,
-		isFinalLap: false,
-	},
-	drivers: [],
-	trackStatus: "green",
-	safetyCar: { deployed: false, type: null, ending: false },
-	pitLane: {},
-	championship: { visible: false, wdc: [], wcc: [] },
-	graphics: {
-		series: "F1",
-		timingTowerMode: "gap",
-		lowerThird: null,
-		popoutsEnabled: true,
-		trackMap: false,
-		trackMapSvg: null,
-		trackMapSize: 220,
-		trackMapDriverDots: true,
-		trackMapShowCodes: true,
-		trackMapSectorOffset: 0,
-		tyreOverlay: false,
-		replayMode: false,
-		livePiP: false,
-		timingTowerLayout: "mixed",
-		timingTowerScroll: false,
-		timingTowerScrollInterval: 8000,
-		timingTowerScrollWindowSize: 10,
-		timingTowerPinnedRows: 3,
-		timingTowerScrollPage: 0,
-		timedSortMode: "position",
-		escDrivers: [],
-		escActive: false,
-		escPiPDriver: null,
-	},
-	replay: {
-		active: false,
-		label: "REPLAY",
-		subLabel: null,
-		speedMultiplier: 1,
-		currentTimeMs: 0,
-	},
-	raceControl: [],
-	classes: [],
-	classFilter: null,
-	miniSectorFlags: [],
-	driverTrackPositions: {},
-};
-
 function App() {
-	const [state, setState] = useState<AppState>(FALLBACK_STATE);
+	const [state, setState] = useState<AppState>(createDefaultState);
 	const { connected, subscribe } = useWebSocket(`ws://${location.host}/ws`);
 	const { queue: eventQueue, push: pushEvent } = useGraphicEvents();
 
@@ -93,9 +37,7 @@ function App() {
 				setState(msg.data);
 			} else if (msg.type === "patch") {
 				dbg("patch received", { keys: Object.keys(msg.data) });
-				setState((prev) =>
-					deepMerge(prev, msg.data as Partial<AppState>),
-				);
+				setState((prev) => deepMerge(prev, msg.data));
 			} else if (msg.type === "event") {
 				dbg("graphic event received", { kind: msg.data.kind });
 				pushEvent(msg.data);
@@ -108,7 +50,12 @@ function App() {
 
 	useEffect(() => subscribe(handleMessage), [subscribe, handleMessage]);
 
-	const replayPhase = useReplayPhase(state.replay.active);
+	// Suppression follows the on-air REPLAY bug — i.e. "replay footage is on
+	// the programme feed, hide the live graphics" — and NOT the playback engine.
+	// These were one flag until now, which meant playing back a recorded
+	// session blanked the tower, lower third, race control, popouts and track
+	// map for its entire duration.
+	const replayPhase = useReplayPhase(state.graphics.replayBug.visible);
 	const suppress = replayPhase !== "idle";
 
 	useEffect(() => {
@@ -133,7 +80,7 @@ function App() {
 	}
 
 	const towerVisible =
-		!suppress && state.graphics.timingTowerMode !== "hidden";
+		!suppress && state.graphics.tower.mode !== "hidden";
 	const showLower = !suppress && !!state.graphics.lowerThird;
 	const showRC = !suppress && state.raceControl.length > 0;
 	const showPiP = replayPhase === "active" && state.graphics.livePiP;
@@ -157,7 +104,7 @@ function App() {
 			</AnimatePresence>
 
 			{/* ── REPLAY bug — top-left ── */}
-			<ReplayBug replay={state.replay} phase={replayPhase} />
+			<ReplayBug replay={state.graphics.replayBug} phase={replayPhase} />
 
 			{/* ── Live PiP — top-right during replay ── */}
 			<LivePiP visible={showPiP} />
@@ -220,7 +167,7 @@ function App() {
 			</div>
 
 			{/* ── Track map — top-right ── */}
-			{state.graphics.trackMapSvg && (
+			{state.graphics.trackMap.svg && (
 				<div
 					style={{
 						position: "absolute",
@@ -230,15 +177,15 @@ function App() {
 					}}
 				>
 					<TrackMap
-						svgContent={state.graphics.trackMapSvg}
-						miniSectorFlags={state.miniSectorFlags ?? []}
-						sectorOffset={state.graphics.trackMapSectorOffset ?? 0}
-						driverPositions={state.driverTrackPositions ?? {}}
+						svgContent={state.graphics.trackMap.svg}
+						miniSectorFlags={state.trackMap.miniSectorFlags ?? []}
+						sectorOffset={state.graphics.trackMap.sectorOffset ?? 0}
+						driverPositions={state.trackMap.driverPositions ?? {}}
 						drivers={state.drivers}
-						showDots={state.graphics.trackMapDriverDots ?? true}
-						showCodes={state.graphics.trackMapShowCodes ?? true}
-						displaySize={state.graphics.trackMapSize ?? 220}
-						visible={!suppress && state.graphics.trackMap}
+						showDots={state.graphics.trackMap.driverDots ?? true}
+						showCodes={state.graphics.trackMap.showCodes ?? true}
+						displaySize={state.graphics.trackMap.size ?? 220}
+						visible={!suppress && state.graphics.trackMap.visible}
 					/>
 				</div>
 			)}
@@ -249,30 +196,6 @@ function App() {
 			)}
 		</div>
 	);
-}
-
-// Simple deep merge for state patches (same logic as server-side)
-function deepMerge<T>(target: T, patch: Partial<T>): T {
-	if (!patch || typeof patch !== "object" || Array.isArray(patch))
-		return patch as T;
-	const result = { ...target } as Record<string, unknown>;
-	for (const key of Object.keys(patch) as Array<keyof typeof patch>) {
-		const pv = patch[key];
-		const tv = (target as Record<string, unknown>)[key as string];
-		if (
-			pv !== null &&
-			typeof pv === "object" &&
-			!Array.isArray(pv) &&
-			tv !== null &&
-			typeof tv === "object" &&
-			!Array.isArray(tv)
-		) {
-			result[key as string] = deepMerge(tv, pv as Partial<typeof tv>);
-		} else if (pv !== undefined) {
-			result[key as string] = pv;
-		}
-	}
-	return result as T;
 }
 
 const container = document.getElementById("root") as HTMLElement;

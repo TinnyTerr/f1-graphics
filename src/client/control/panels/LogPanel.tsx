@@ -19,8 +19,6 @@ function summarise(msg: ServerMessage): string {
 			return `Patch — keys: ${Object.keys(msg.data).join(", ")}`;
 		case "event":
 			return `Event: ${msg.data.kind}`;
-		case "replay":
-			return `Replay: active=${msg.data.active}`;
 		default:
 			return JSON.stringify(msg).slice(0, 80);
 	}

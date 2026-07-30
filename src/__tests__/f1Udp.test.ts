@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { deepMerge } from "../client/shared/patch";
 import type { AppState, DeepPartial, Driver } from "../client/shared/types";
 import { F1UdpConnector } from "../server/external/F1UdpConnector";
 import {
@@ -382,8 +383,43 @@ describe("F1UdpConnector", () => {
 		expect(drivers[1]!.gap).toBe("+2.145");
 		expect(drivers[1]!.pitStops).toBe(1);
 
-		// Track map positions derived from lapDistance / trackLength
-		expect(patch.driverTrackPositions?.VER).toBeCloseTo(0.5, 3);
+		// Track map positions derived from lapDistance / trackLength. The
+		// connector rebuilds this record each tick and sends it wrapped in
+		// replace(), so assert on the applied result rather than the raw patch.
+		const applied = deepMerge<Partial<AppState>>({}, patch);
+		expect(applied.trackMap?.driverPositions?.VER).toBeCloseTo(0.5, 3);
+	});
+
+	test("track positions replace rather than merge, clearing stale dots", () => {
+		const { feed, patches } = makeConnector();
+		feed(
+			makeParticipantsPacket([
+				{ name: "VERSTAPPEN", teamId: 2, raceNumber: 1 },
+			]),
+		);
+		feed(
+			makeSessionPacket({
+				sessionType: 15,
+				trackId: 3,
+				trackLength: 5412,
+			}),
+		);
+		feed(makeLapDataPacket([{ position: 1, lapDistance: 2706 }]));
+
+		// Applied over a state that still holds a driver who has since left the
+		// field. Under the old merge semantics NOR's entry was unreachable and
+		// their dot stayed pinned to the track map forever.
+		const stale: Partial<AppState> = {
+			trackMap: {
+				miniSectorFlags: [],
+				driverPositions: { VER: 0.1, NOR: 0.9 },
+			},
+		};
+		const applied = deepMerge(stale, patches.at(-1)!);
+		expect(Object.keys(applied.trackMap?.driverPositions ?? {})).toEqual([
+			"VER",
+		]);
+		expect(applied.trackMap?.driverPositions?.VER).toBeCloseTo(0.5, 3);
 	});
 
 	test("safety car and red flag drive trackStatus", () => {
@@ -414,8 +450,8 @@ describe("F1UdpConnector", () => {
 		feed(makeLapDataPacket([{ position: 1 }]));
 		const patch = patches.at(-1)!;
 		expect(patch.trackStatus).toBe("fcy");
-		expect(patch.miniSectorFlags?.[1]).toBe("yellow");
-		expect(patch.miniSectorFlags?.[0]).toBe("green");
+		expect(patch.trackMap?.miniSectorFlags?.[1]).toBe("yellow");
+		expect(patch.trackMap?.miniSectorFlags?.[0]).toBe("green");
 	});
 
 	test("ignores unknown packet formats", () => {

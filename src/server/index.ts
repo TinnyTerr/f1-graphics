@@ -63,9 +63,13 @@ export async function createServer(
 		ac,
 	);
 
-	sm.onChange((patch) => {
-		log.silly("StateManager onChange triggered — broadcasting patch");
-		cm.broadcastPatch(patch);
+	sm.onChange((change) => {
+		log.silly("StateManager onChange triggered — broadcasting");
+		// A replacement is broadcast as a full state dump: merging a whole
+		// state into the clients' copies would leave stale keys behind in
+		// records like pitLane and driverTrackPositions.
+		if (change.kind === "replace") cm.broadcastState(change.state);
+		else cm.broadcastPatch(change.patch);
 		persistence.scheduleWrite(sm.state);
 	});
 

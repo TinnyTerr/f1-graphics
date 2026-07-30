@@ -80,10 +80,14 @@ export function ReplayPanel({
 	send: (p: DeepPartial<AppState>) => void;
 }) {
 	const { replay } = state;
+	const bug = state.graphics.replayBug;
 	const fileRef = useRef<HTMLInputElement>(null);
-	const [uploaded, setUploaded] = useState(false);
-	const [recording, setRecording] = useState(false);
-	const [speed, setSpeed] = useState(1);
+	// Recorder/playback status is server-owned and arrives on the patch stream,
+	// so it stays correct across reloads and across multiple operator windows.
+	// Only genuinely local UI state lives here.
+	const recording = replay.recording;
+	const uploaded = replay.loaded;
+	const speed = replay.speedMultiplier;
 	const [seekMs, setSeekMs] = useState(0);
 	const [status, setStatus] = useState<string>("");
 	const [timingReferencePct, setTimingReferencePct] = useState(0);
@@ -94,7 +98,6 @@ export function ReplayPanel({
 			const schema = JSON.parse(text);
 			const res = await apiCall("/replay", "POST", schema);
 			if (res.ok) {
-				setUploaded(true);
 				setStatus("Schema uploaded");
 			} else {
 				setStatus(`Upload failed: ${res.statusText}`);
@@ -106,17 +109,11 @@ export function ReplayPanel({
 
 	async function startRecording() {
 		const r = await apiCall("/replay/recording/start", "POST");
-		if (r.ok) {
-			setRecording(true);
-			setStatus("Recording — capturing all state changes");
-		}
+		if (r.ok) setStatus("Recording — capturing all state changes");
 	}
 	async function stopRecording() {
 		const r = await apiCall("/replay/recording/stop", "POST");
-		if (r.ok) {
-			setRecording(false);
-			setStatus("Recording stopped");
-		}
+		if (r.ok) setStatus("Recording stopped");
 	}
 	async function exportRecording() {
 		const res = await fetch("/api/replay/recording/export", {
@@ -134,6 +131,11 @@ export function ReplayPanel({
 		a.click();
 		URL.revokeObjectURL(url);
 		setStatus("Replay exported");
+	}
+
+	async function applySpeed(multiplier: number) {
+		const r = await apiCall("/replay/speed", "POST", { multiplier });
+		setStatus(r.ok ? `Speed ${multiplier}×` : "Error");
 	}
 
 	async function startReplay() {
@@ -250,7 +252,7 @@ export function ReplayPanel({
 					<div style={{ display: "flex", gap: 6 }}>
 						<button
 							type="button"
-							style={btn(!replay.active, "#1e2a1a", "#00C853")}
+							style={btn(!replay.playing, "#1e2a1a", "#00C853")}
 							onClick={startReplay}
 							disabled={!uploaded}
 						>
@@ -284,7 +286,7 @@ export function ReplayPanel({
 									padding: "4px 10px",
 									fontSize: 11,
 								}}
-								onClick={() => setSpeed(s)}
+								onClick={() => applySpeed(s)}
 							>
 								{s}×
 							</button>
@@ -298,7 +300,7 @@ export function ReplayPanel({
 							step={0.1}
 							value={speed}
 							onChange={(e) =>
-								setSpeed(parseFloat(e.target.value) || 1)
+								applySpeed(parseFloat(e.target.value) || 1)
 							}
 						/>
 						<button
@@ -390,7 +392,10 @@ export function ReplayPanel({
 			</div>
 
 			<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-				<Panel title="Replay Overlay">
+				{/* The on-air REPLAY bug — a graphic the operator raises when
+				    replay footage is on the programme feed. Independent of the
+				    playback engine below. */}
+				<Panel title="Replay Overlay (on-air bug)">
 					<div
 						style={{
 							display: "flex",
@@ -401,14 +406,18 @@ export function ReplayPanel({
 						<div style={{ display: "flex", gap: 6 }}>
 							<button
 								type="button"
-								style={btn(replay.active, "#1a1a1a", "#fff")}
+								style={btn(bug.visible, "#1a1a1a", "#fff")}
 								onClick={() =>
-									send({ replay: { active: !replay.active } })
+									send({
+										graphics: {
+											replayBug: {
+												visible: !bug.visible,
+											},
+										},
+									})
 								}
 							>
-								{replay.active
-									? "REPLAY ACTIVE"
-									: "REPLAY INACTIVE"}
+								{bug.visible ? "ON AIR" : "OFF AIR"}
 							</button>
 						</div>
 						<div>
@@ -424,9 +433,13 @@ export function ReplayPanel({
 							</div>
 							<input
 								style={{ ...inp, width: "100%" }}
-								value={replay.label}
+								value={bug.label}
 								onChange={(e) =>
-									send({ replay: { label: e.target.value } })
+									send({
+										graphics: {
+											replayBug: { label: e.target.value },
+										},
+									})
 								}
 								placeholder="REPLAY"
 							/>
@@ -444,11 +457,14 @@ export function ReplayPanel({
 							</div>
 							<input
 								style={{ ...inp, width: "100%" }}
-								value={replay.subLabel ?? ""}
+								value={bug.subLabel ?? ""}
 								onChange={(e) =>
 									send({
-										replay: {
-											subLabel: e.target.value || null,
+										graphics: {
+											replayBug: {
+												subLabel:
+													e.target.value || null,
+											},
 										},
 									})
 								}
@@ -480,13 +496,23 @@ export function ReplayPanel({
 						style={{ fontSize: 12, color: "#ddd", marginBottom: 6 }}
 					>
 						<div>
-							Active:{" "}
+							Playing:{" "}
 							<span
 								style={{
-									color: replay.active ? "#00C853" : "#555",
+									color: replay.playing ? "#00C853" : "#555",
 								}}
 							>
-								{replay.active ? "YES" : "NO"}
+								{replay.playing ? "YES" : "NO"}
+							</span>
+						</div>
+						<div>
+							On-air bug:{" "}
+							<span
+								style={{
+									color: bug.visible ? "#00C853" : "#555",
+								}}
+							>
+								{bug.visible ? "SHOWN" : "HIDDEN"}
 							</span>
 						</div>
 						<div>

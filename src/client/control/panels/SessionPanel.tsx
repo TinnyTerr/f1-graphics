@@ -416,7 +416,7 @@ export function SessionPanel({
 											key={value}
 											style={{
 												...btnBase(
-													state.graphics
+													state.graphics.tower
 														.timedSortMode ===
 														value,
 												),
@@ -426,7 +426,10 @@ export function SessionPanel({
 											onClick={() =>
 												send({
 													graphics: {
-														timedSortMode: value,
+														tower: {
+															timedSortMode:
+																value,
+														},
 													},
 												})
 											}

@@ -1,4 +1,5 @@
 import type dgram from "node:dgram";
+import { replace } from "../../client/shared/patch";
 import type {
 	Driver,
 	DriverStatus,
@@ -342,10 +343,15 @@ export class F1UdpConnector extends UdpConnector {
 							: null,
 				ending: this.safetyCarEnding,
 			},
-			miniSectorFlags: s.marshalZoneFlags.map((f) =>
-				f === 4 ? "red" : f === 3 ? "yellow" : "green",
-			),
-			driverTrackPositions: this.buildTrackPositions(),
+			trackMap: {
+				miniSectorFlags: s.marshalZoneFlags.map((f) =>
+					f === 4 ? "red" : f === 3 ? "yellow" : "green",
+				),
+				// Rebuilt from scratch each tick — replace() rather than merge,
+				// so a driver who drops out loses their track-map dot instead
+				// of it lingering forever at its last position.
+				driverPositions: replace(this.buildTrackPositions()),
+			},
 		});
 	}
 

@@ -4,7 +4,6 @@ import type {
 	DeepPartial,
 	ExternalStatusData,
 	GraphicEvent,
-	ReplayStatus,
 } from "../../client/shared/types";
 import { log } from "../logger";
 
@@ -24,6 +23,20 @@ export class ClientManager {
 	disconnect(ws: ServerWebSocket<unknown>): void {
 		this._clients.delete(ws);
 		log.debug("ClientManager.disconnect", { total: this._clients.size });
+	}
+
+	/** Full state dump to every client — used for wholesale replacements. */
+	broadcastState(state: AppState): void {
+		if (this._clients.size === 0) {
+			log.silly("broadcastState skipped — no clients");
+			return;
+		}
+		log.debug("ClientManager.broadcastState", {
+			clients: this._clients.size,
+			drivers: state.drivers.length,
+		});
+		const json = JSON.stringify({ type: "state", data: state });
+		for (const client of this._clients) client.send(json);
 	}
 
 	broadcastPatch(patch: DeepPartial<AppState>): void {
@@ -66,19 +79,6 @@ export class ClientManager {
 			clients: this._clients.size,
 		});
 		const json = JSON.stringify({ type: "external", data });
-		for (const client of this._clients) client.send(json);
-	}
-
-	broadcastReplay(status: ReplayStatus): void {
-		if (this._clients.size === 0) {
-			log.silly("broadcastReplay skipped — no clients");
-			return;
-		}
-		log.debug("ClientManager.broadcastReplay", {
-			active: status.active,
-			clients: this._clients.size,
-		});
-		const json = JSON.stringify({ type: "replay", data: status });
 		for (const client of this._clients) client.send(json);
 	}
 

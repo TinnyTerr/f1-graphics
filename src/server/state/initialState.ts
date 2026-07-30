@@ -1,3 +1,4 @@
+import { createDefaultState } from "../../client/shared/defaultState";
 import type { AppState, Driver } from "../../client/shared/types";
 
 const makeDriver = (
@@ -315,69 +316,19 @@ export const INITIAL_DRIVERS: Driver[] = [
 	),
 ];
 
+/**
+ * Demo state used on a cold start — the canonical empty state plus a sample
+ * session and grid, so the overlay has something to render before a connector
+ * or the operator supplies real data.
+ */
 export const INITIAL_STATE: AppState = {
+	...createDefaultState(),
 	session: {
+		...createDefaultState().session,
 		name: "BAHRAIN GRAND PRIX",
-		type: "laps",
-		round: 1,
 		lap: 23,
 		totalLaps: 58,
-		timeRemaining: null,
-		clockStartedAt: null,
-		clockTotalMs: null,
 		circuitKey: "bahrain",
-		sessionSegment: null,
-		isFinalLap: false,
 	},
 	drivers: INITIAL_DRIVERS,
-	trackStatus: "green",
-	safetyCar: {
-		deployed: false,
-		type: null,
-		ending: false,
-	},
-	pitLane: {},
-	championship: {
-		visible: false,
-		wdc: [],
-		wcc: [],
-	},
-	graphics: {
-		series: "F1",
-		timingTowerMode: "gap",
-		sessionLabel: null,
-		lowerThird: null,
-		popoutsEnabled: true,
-		trackMap: false,
-		trackMapSvg: null,
-		trackMapSize: 220,
-		trackMapDriverDots: true,
-		trackMapShowCodes: true,
-		trackMapSectorOffset: 0,
-		tyreOverlay: false,
-		replayMode: false,
-		livePiP: false,
-		timingTowerLayout: "mixed",
-		timingTowerScroll: false,
-		timingTowerScrollInterval: 8000,
-		timingTowerScrollWindowSize: 30,
-		timingTowerPinnedRows: 3,
-		timingTowerScrollPage: 0,
-		timedSortMode: "position",
-		escDrivers: [],
-		escActive: false,
-		escPiPDriver: null,
-	},
-	replay: {
-		active: false,
-		label: "REPLAY",
-		subLabel: null,
-		speedMultiplier: 1,
-		currentTimeMs: 0,
-	},
-	raceControl: [],
-	classes: [],
-	classFilter: null,
-	miniSectorFlags: [],
-	driverTrackPositions: {},
 };

@@ -6,23 +6,46 @@ import type { LmuStatus } from "../../server/external/lmu-types";
 import type { OpenF1Status } from "../../server/external/openf1-types";
 import type { UdpStatus } from "../../server/external/udp-types";
 
+/**
+ * Bumped whenever the shape of AppState changes incompatibly. Persisted state
+ * and recorded replay files both carry it, and are migrated forward on load —
+ * see src/server/state/migrate.ts.
+ */
+export const APP_STATE_VERSION = 2;
+
 export interface AppState {
+	schemaVersion: number;
+
+	// ── Race data (fed by connectors or the operator) ───────────────────────
 	session: SessionInfo;
 	drivers: Driver[];
 	trackStatus: TrackStatus;
 	safetyCar: SafetyCarState;
 	pitLane: Record<string, PitEntry>;
 	championship: ChampionshipState;
-	graphics: GraphicsFlags;
-	replay: ReplayStatus;
 	raceControl: RaceControlMessage[];
-	// Multi-class racing
-	classes: RaceClass[];
-	classFilter: string | null; // null = show all; string = only this class
-	// Track map mini-sector flags — indexed 0-based, values match TrackStatus keys
+	classes: ClassState;
+	/** Live track-map telemetry. Presentation options live in graphics.trackMap. */
+	trackMap: TrackMapData;
+
+	// ── Broadcast-visible overlay state (operator-owned) ────────────────────
+	graphics: GraphicsFlags;
+
+	// ── Replay playback engine status (server-owned, not a graphic) ─────────
+	replay: ReplayPlayback;
+}
+
+export interface ClassState {
+	list: RaceClass[];
+	/** null = show all classes; string = only this class. */
+	filter: string | null;
+}
+
+export interface TrackMapData {
+	/** Mini-sector flags, 0-based; values match TrackStatus keys. */
 	miniSectorFlags: string[];
-	// Track map driver positions — code → 0–1 fraction along the path
-	driverTrackPositions: Record<string, number>;
+	/** Driver code → 0–1 fraction along the track path. */
+	driverPositions: Record<string, number>;
 }
 
 export interface RaceClass {
@@ -134,38 +157,65 @@ export interface ChampionshipEntry {
 	points: number;
 }
 
+/**
+ * Everything broadcast-visible. Each overlay owns a named sub-object rather
+ * than a prefixed slice of one flat bag, so a control-panel tab and the overlay
+ * component it drives read the same subtree.
+ */
 export interface GraphicsFlags {
 	series: Series;
-	timingTowerMode: TowerMode;
 	// Manual override for the session-type label in the tower header
 	// (e.g. "HYPERPOLE"). null/undefined = auto-derive from the session name.
 	sessionLabel?: string | null;
 	lowerThird: LowerThirdConfig | null;
 	popoutsEnabled: boolean;
-	trackMap: boolean;
-	trackMapSvg: string | null;
-	trackMapSize: number;
-	trackMapDriverDots: boolean;
-	trackMapShowCodes: boolean;
-	trackMapSectorOffset: number; // rotate which sector index is physically "first"
 	tyreOverlay: boolean;
-	replayMode: boolean;
 	livePiP: boolean;
-	// Layout / class
-	timingTowerLayout: "mixed" | "per_class";
-	// Scroll
-	timingTowerScroll: boolean;
-	timingTowerScrollInterval: number; // ms between auto-advances
-	timingTowerScrollWindowSize: number; // rows per page (0 = fill visible area)
-	timingTowerPinnedRows: number; // always-visible top rows
-	timingTowerScrollPage: number; // current manual page (used when scroll=false)
-	// Timed session sort
+	tower: TowerConfig;
+	trackMap: TrackMapConfig;
+	onboard: OnboardConfig;
+	/**
+	 * The on-air REPLAY bug — an operator-triggered graphic shown while replay
+	 * footage is on the programme feed. Deliberately independent of whether the
+	 * replay *engine* is playing a recording back (see AppState.replay): the two
+	 * were previously one flag, so playing back a recording blanked every other
+	 * overlay.
+	 */
+	replayBug: ReplayBugConfig;
+}
+
+export interface TowerConfig {
+	mode: TowerMode;
+	layout: "mixed" | "per_class";
+	scroll: boolean;
+	scrollInterval: number; // ms between auto-advances
+	scrollWindowSize: number; // rows per page (0 = fill visible area)
+	pinnedRows: number; // always-visible top rows
+	scrollPage: number; // current manual page (used when scroll=false)
 	timedSortMode: "position" | "laptime" | "gap";
-	// On Board — manually selected driver codes; escActive highlights these in the tower
-	escDrivers: string[];
-	escActive: boolean;
-	// Which driver's onboard PiP to extend from the tower (null = no PiP)
-	escPiPDriver: string | null;
+}
+
+export interface TrackMapConfig {
+	visible: boolean;
+	svg: string | null;
+	size: number;
+	driverDots: boolean;
+	showCodes: boolean;
+	sectorOffset: number; // rotate which sector index is physically "first"
+}
+
+export interface OnboardConfig {
+	/** Manually selected driver codes; `active` highlights them in the tower. */
+	drivers: string[];
+	active: boolean;
+	/** Which driver's onboard PiP extends from the tower (null = none). */
+	pipDriver: string | null;
+}
+
+export interface ReplayBugConfig {
+	visible: boolean;
+	label: string;
+	subLabel: string | null;
 }
 
 export type TowerMode =
@@ -193,12 +243,22 @@ export interface RaceControlMessage {
 	timestamp: number;
 }
 
-export interface ReplayStatus {
-	active: boolean;
-	label: string;
-	subLabel: string | null;
+/**
+ * Replay *engine* status — owned by the server, reported to the control panel.
+ * Not a graphic: showing the on-air REPLAY bug is graphics.replayBug.
+ */
+export interface ReplayPlayback {
+	/** A recording is loaded and currently playing back. */
+	playing: boolean;
+	/** A replay file has been uploaded and is ready to start. */
+	loaded: boolean;
+	/** The recorder is capturing state changes right now. */
+	recording: boolean;
+	/** Events captured so far by the recorder. */
+	recordedEvents: number;
 	speedMultiplier: number;
 	currentTimeMs: number;
+	durationMs: number;
 }
 
 // External connector statuses, pushed over the main WebSocket whenever they
@@ -215,7 +275,6 @@ export type ServerMessage =
 	| { type: "state"; data: AppState }
 	| { type: "patch"; data: DeepPartial<AppState> }
 	| { type: "event"; data: GraphicEvent }
-	| { type: "replay"; data: ReplayStatus }
 	| { type: "external"; data: ExternalStatusData };
 
 export type ClientMessage =

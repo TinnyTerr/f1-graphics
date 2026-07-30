@@ -1,32 +1,20 @@
+import { deepMerge } from "../../client/shared/patch";
 import type { AppState, DeepPartial } from "../../client/shared/types";
 import { log } from "../logger";
 
-function deepMerge<T>(target: T, patch: DeepPartial<T>): T {
-	if (patch === null || patch === undefined) return target;
-	if (typeof patch !== "object" || Array.isArray(patch)) return patch as T;
-	const result = { ...target } as Record<string, unknown>;
-	for (const key of Object.keys(patch) as Array<keyof typeof patch>) {
-		const pv = patch[key];
-		const tv = (target as Record<string, unknown>)[key as string];
-		if (
-			pv !== null &&
-			typeof pv === "object" &&
-			!Array.isArray(pv) &&
-			tv !== null &&
-			typeof tv === "object" &&
-			!Array.isArray(tv)
-		) {
-			result[key as string] = deepMerge(tv, pv as DeepPartial<typeof tv>);
-		} else if (pv !== undefined) {
-			result[key as string] = pv;
-		}
-	}
-	return result as T;
-}
+/**
+ * How a state change reached the listeners: an incremental `patch`, or a
+ * wholesale `replace`. Replacements cannot be expressed as a merge — merging a
+ * full state leaves stale keys behind in records like pitLane — so listeners
+ * are told which they received and forward it accordingly.
+ */
+export type StateChange =
+	| { kind: "patch"; patch: DeepPartial<AppState> }
+	| { kind: "replace"; state: AppState };
 
 export class StateManager {
 	private _state: AppState;
-	private _listeners = new Set<(patch: DeepPartial<AppState>) => void>();
+	private _listeners = new Set<(change: StateChange) => void>();
 
 	constructor(initial: AppState) {
 		this._state = structuredClone(initial);
@@ -48,7 +36,7 @@ export class StateManager {
 		});
 		this._state = deepMerge(this._state, update);
 		log.silly("StateManager.patch merged — notifying listeners");
-		for (const fn of this._listeners) fn(update);
+		for (const fn of this._listeners) fn({ kind: "patch", patch: update });
 	}
 
 	replace(next: AppState): void {
@@ -57,10 +45,11 @@ export class StateManager {
 			drivers: next.drivers.length,
 		});
 		this._state = structuredClone(next);
-		for (const fn of this._listeners) fn(next as DeepPartial<AppState>);
+		for (const fn of this._listeners)
+			fn({ kind: "replace", state: this._state });
 	}
 
-	onChange(fn: (patch: DeepPartial<AppState>) => void): () => void {
+	onChange(fn: (change: StateChange) => void): () => void {
 		this._listeners.add(fn);
 		log.silly("StateManager.onChange registered", {
 			total: this._listeners.size,
