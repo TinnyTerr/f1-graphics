@@ -132,6 +132,33 @@ export function ColourPill({
 	);
 }
 
+/**
+ * Solid team-colour mark, sized by its caller. Used where a full ColourPill
+ * would be too tall — beside a team name on the lower third, for instance.
+ */
+export function TeamBadge({
+	colour,
+	width = 26,
+	height = 16,
+}: {
+	colour: string;
+	width?: number;
+	height?: number;
+}) {
+	return (
+		<span
+			style={{
+				display: "block",
+				width,
+				height,
+				borderRadius: 2,
+				background: colour,
+				flexShrink: 0,
+			}}
+		/>
+	);
+}
+
 /** Position chip — white box for the leader, subtle box for the rest. */
 export function PositionChip({
 	position,

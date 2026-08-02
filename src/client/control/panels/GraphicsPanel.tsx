@@ -1,74 +1,27 @@
 import { useState } from "react";
-import { useServerField } from "../useServerField";
 import type {
 	AppState,
 	DeepPartial,
 	Driver,
+	DriverIdent,
 	LowerThirdConfig,
 	Series,
+	TowerLayout,
 	TowerMode,
 } from "../../shared/types";
-
-const _inp: React.CSSProperties = {
-	background: "#1e1e1e",
-	border: "1px solid #333",
-	borderRadius: 4,
-	color: "#ddd",
-	fontSize: 12,
-	padding: "5px 8px",
-	fontFamily: "Titillium Web, Arial, sans-serif",
-	outline: "none",
-	boxSizing: "border-box",
-};
-const btn = (
-	active: boolean,
-	bg = "#252525",
-	activeBg = "#fff",
-): React.CSSProperties => ({
-	padding: "7px 13px",
-	border: "none",
-	borderRadius: 5,
-	background: active ? activeBg : bg,
-	color: active ? "#111" : "#bbb",
-	fontFamily: "Titillium Web, Arial, sans-serif",
-	fontSize: 12,
-	fontWeight: 700,
-	letterSpacing: "0.06em",
-	cursor: "pointer",
-});
-
-function Panel({
-	title,
-	children,
-}: {
-	title: string;
-	children: React.ReactNode;
-}) {
-	return (
-		<div
-			style={{
-				background: "#181818",
-				borderRadius: 8,
-				padding: "12px 14px",
-				border: "1px solid #272727",
-			}}
-		>
-			<div
-				style={{
-					fontSize: 10,
-					fontWeight: 700,
-					letterSpacing: "0.12em",
-					color: "#555",
-					marginBottom: 10,
-					textTransform: "uppercase",
-				}}
-			>
-				{title}
-			</div>
-			{children}
-		</div>
-	);
-}
+import {
+	inp as _inp,
+	btn,
+	DriverChip,
+	Hint,
+	Label,
+	NumberField,
+	Panel,
+	Row,
+	Segmented,
+	Toggle,
+} from "../ui";
+import { useServerField } from "../useServerField";
 
 const TOWER_MODES: { value: TowerMode; label: string; desc: string }[] = [
 	{ value: "gap", label: "GAP", desc: "Gap to leader" },
@@ -95,6 +48,26 @@ const TOWER_MODES: { value: TowerMode; label: string; desc: string }[] = [
 	{ value: "hidden", label: "HIDDEN", desc: "Hides the timing tower" },
 ];
 
+const LAYOUTS: { value: TowerLayout; label: string; title: string }[] = [
+	{ value: "mixed", label: "MIXED", title: "One combined order" },
+	{
+		value: "per_class",
+		label: "PER CLASS",
+		title: "Grouped under class headers, class positions and gaps",
+	},
+	{
+		value: "per_level",
+		label: "PER LEVEL",
+		title: "Grouped under driver rating tiers (Bronze, Silver, …)",
+	},
+];
+
+const IDENTS: { value: DriverIdent; label: string; title: string }[] = [
+	{ value: "code", label: "CODE", title: "Three-letter code, e.g. VER" },
+	{ value: "number", label: "NUMBER", title: "Car number only" },
+	{ value: "both", label: "BOTH", title: "Number chip beside the code" },
+];
+
 type LTType = LowerThirdConfig["type"];
 
 export function GraphicsPanel({
@@ -107,8 +80,13 @@ export function GraphicsPanel({
 	sorted: Driver[];
 }) {
 	const { graphics } = state;
+	const tower = graphics.tower;
 	const lt = graphics.lowerThird;
 	const escDrivers: string[] = graphics.onboard.drivers ?? [];
+
+	function sendTower(patch: DeepPartial<AppState["graphics"]["tower"]>) {
+		send({ graphics: { tower: patch } });
+	}
 
 	// The staging selection is genuinely local — it's what the operator is
 	// building before hitting SHOW — but it seeds from whatever is currently
@@ -195,132 +173,311 @@ export function GraphicsPanel({
 		<div
 			style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
 		>
-			{/* Tower mode */}
-			<Panel title="Timing Tower Mode">
-				<div
-					style={{ display: "flex", flexDirection: "column", gap: 5 }}
-				>
-					{TOWER_MODES.map((m) => (
-						<button
-							type="button"
-							key={m.value}
-							style={
-								{
-									display: "flex",
-									alignItems: "center",
-									gap: 10,
-									padding: "8px 12px",
-									background:
-										graphics.tower.mode === m.value
-											? "rgba(255,255,255,0.1)"
-											: "#1a1a1a",
-									border: `1px solid ${graphics.tower.mode === m.value ? "rgba(255,255,255,0.3)" : "#2a2a2a"}`,
-									borderRadius: 5,
-									cursor: "pointer",
-									textAlign: "left",
-								} as React.CSSProperties
-							}
-							onClick={() =>
-								send({ graphics: { tower: { mode: m.value } } })
-							}
-						>
-							<span
-								style={{
-									fontFamily:
-										"Titillium Web, Arial, sans-serif",
-									fontSize: 11,
-									fontWeight: 800,
-									letterSpacing: "0.1em",
-									color:
-										graphics.tower.mode === m.value
-											? "#fff"
-											: "#888",
-									width: 44,
-									flexShrink: 0,
-								}}
-							>
-								{m.label}
-							</span>
-							<span
-								style={{
-									fontFamily:
-										"Titillium Web, Arial, sans-serif",
-									fontSize: 10,
-									color:
-										graphics.tower.mode === m.value
-											? "#bbb"
-											: "#444",
-								}}
-							>
-								{m.desc}
-							</span>
-						</button>
-					))}
-				</div>
-
-				{/* Header session-type label */}
-				<div
-					style={{
-						marginTop: 12,
-						display: "flex",
-						flexDirection: "column",
-						gap: 6,
-					}}
-				>
+			<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+				{/* Tower mode */}
+				<Panel title="Timing Tower Mode">
 					<div
 						style={{
-							fontSize: 10,
-							fontWeight: 700,
-							letterSpacing: "0.12em",
-							color: "#555",
-							textTransform: "uppercase",
+							display: "flex",
+							flexDirection: "column",
+							gap: 5,
 						}}
 					>
-						Header Label
-					</div>
-					<div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-						<button
-							type="button"
-							style={btn(!graphics.sessionLabel)}
-							onClick={() =>
-								send({ graphics: { sessionLabel: null } })
-							}
-						>
-							AUTO
-						</button>
-						{[
-							"RACE",
-							"QUALIFYING",
-							"HYPERPOLE",
-							"SPRINT",
-							"PRACTICE",
-						].map((l) => (
+						{TOWER_MODES.map((m) => (
 							<button
 								type="button"
-								key={l}
-								style={btn(graphics.sessionLabel === l)}
+								key={m.value}
+								style={
+									{
+										display: "flex",
+										alignItems: "center",
+										gap: 10,
+										padding: "8px 12px",
+										background:
+											graphics.tower.mode === m.value
+												? "rgba(255,255,255,0.1)"
+												: "#1a1a1a",
+										border: `1px solid ${graphics.tower.mode === m.value ? "rgba(255,255,255,0.3)" : "#2a2a2a"}`,
+										borderRadius: 5,
+										cursor: "pointer",
+										textAlign: "left",
+									} as React.CSSProperties
+								}
 								onClick={() =>
-									send({ graphics: { sessionLabel: l } })
+									send({
+										graphics: { tower: { mode: m.value } },
+									})
 								}
 							>
-								{l}
+								<span
+									style={{
+										fontFamily:
+											"Titillium Web, Arial, sans-serif",
+										fontSize: 11,
+										fontWeight: 800,
+										letterSpacing: "0.1em",
+										color:
+											graphics.tower.mode === m.value
+												? "#fff"
+												: "#888",
+										width: 44,
+										flexShrink: 0,
+									}}
+								>
+									{m.label}
+								</span>
+								<span
+									style={{
+										fontFamily:
+											"Titillium Web, Arial, sans-serif",
+										fontSize: 10,
+										color:
+											graphics.tower.mode === m.value
+												? "#bbb"
+												: "#444",
+									}}
+								>
+									{m.desc}
+								</span>
 							</button>
 						))}
 					</div>
-					<input
-						style={_inp}
-						placeholder="Custom label…"
-						value={graphics.sessionLabel ?? ""}
-						onChange={(e) =>
-							send({
-								graphics: {
-									sessionLabel: e.target.value || null,
-								},
-							})
-						}
-					/>
-				</div>
-			</Panel>
+
+					{/* Header session-type label */}
+					<div
+						style={{
+							marginTop: 12,
+							display: "flex",
+							flexDirection: "column",
+							gap: 6,
+						}}
+					>
+						<div
+							style={{
+								fontSize: 10,
+								fontWeight: 700,
+								letterSpacing: "0.12em",
+								color: "#555",
+								textTransform: "uppercase",
+							}}
+						>
+							Header Label
+						</div>
+						<div
+							style={{
+								display: "flex",
+								flexWrap: "wrap",
+								gap: 6,
+							}}
+						>
+							<button
+								type="button"
+								style={btn(!graphics.sessionLabel)}
+								onClick={() =>
+									send({ graphics: { sessionLabel: null } })
+								}
+							>
+								AUTO
+							</button>
+							{[
+								"RACE",
+								"QUALIFYING",
+								"HYPERPOLE",
+								"SPRINT",
+								"PRACTICE",
+							].map((l) => (
+								<button
+									type="button"
+									key={l}
+									style={btn(graphics.sessionLabel === l)}
+									onClick={() =>
+										send({ graphics: { sessionLabel: l } })
+									}
+								>
+									{l}
+								</button>
+							))}
+						</div>
+						<input
+							style={_inp}
+							placeholder="Custom label…"
+							value={graphics.sessionLabel ?? ""}
+							onChange={(e) =>
+								send({
+									graphics: {
+										sessionLabel: e.target.value || null,
+									},
+								})
+							}
+						/>
+					</div>
+				</Panel>
+
+				{/* Row content */}
+				<Panel title="Tower Rows">
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							gap: 8,
+						}}
+					>
+						<Row>
+							<Label>Driver ident</Label>
+							<Segmented
+								small
+								value={tower.driverIdent ?? "code"}
+								options={IDENTS}
+								onChange={(v) => sendTower({ driverIdent: v })}
+							/>
+						</Row>
+						<Toggle
+							label="Level badges"
+							value={!!tower.showLevels}
+							onChange={(v) => sendTower({ showLevels: v })}
+							hint="Bronze / Silver / Gold … chip on each row"
+						/>
+						<Toggle
+							label="Local yellow"
+							value={tower.showLocalYellow ?? true}
+							onChange={(v) => sendTower({ showLocalYellow: v })}
+							activeBg="#FFD700"
+							hint="Show single yellows on the header"
+						/>
+					</div>
+				</Panel>
+
+				{/* Layout + scrolling — moved off the CLASSES tab, which now only
+			    defines the classes and levels themselves. */}
+				<Panel title="Tower Layout">
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							gap: 8,
+						}}
+					>
+						<Row>
+							<Label>Layout</Label>
+							<Segmented
+								small
+								value={tower.layout}
+								options={LAYOUTS}
+								onChange={(v) => sendTower({ layout: v })}
+							/>
+						</Row>
+						<Toggle
+							label="Auto-scroll"
+							value={tower.scroll}
+							onChange={(v) => sendTower({ scroll: v })}
+							hint={
+								tower.layout === "mixed"
+									? undefined
+									: "grouped layouts do not scroll"
+							}
+						/>
+						<Row>
+							<Label>Pinned rows</Label>
+							<NumberField
+								value={tower.pinnedRows}
+								min={0}
+								max={20}
+								onChange={(v) => sendTower({ pinnedRows: v })}
+							/>
+							<Hint>always visible</Hint>
+						</Row>
+						<Row>
+							<Label>Window size</Label>
+							<NumberField
+								value={tower.scrollWindowSize}
+								min={1}
+								max={30}
+								onChange={(v) =>
+									sendTower({ scrollWindowSize: v })
+								}
+							/>
+							<Hint>rows per page</Hint>
+						</Row>
+						<Row>
+							<Label>Interval</Label>
+							<NumberField
+								value={tower.scrollInterval}
+								min={1000}
+								max={60000}
+								step={500}
+								width={80}
+								onChange={(v) =>
+									sendTower({ scrollInterval: v })
+								}
+							/>
+							<Hint>ms</Hint>
+						</Row>
+						{!tower.scroll && (
+							<Row>
+								<Label>Manual page</Label>
+								<button
+									type="button"
+									style={{
+										...btn(false),
+										padding: "5px 10px",
+										fontSize: 14,
+									}}
+									onClick={() =>
+										sendTower({
+											scrollPage: Math.max(
+												0,
+												tower.scrollPage - 1,
+											),
+										})
+									}
+								>
+									‹
+								</button>
+								<span
+									style={{
+										fontSize: 13,
+										color: "#ccc",
+										minWidth: 24,
+										textAlign: "center",
+									}}
+								>
+									{tower.scrollPage}
+								</span>
+								<button
+									type="button"
+									style={{
+										...btn(false),
+										padding: "5px 10px",
+										fontSize: 14,
+									}}
+									onClick={() =>
+										sendTower({
+											scrollPage: tower.scrollPage + 1,
+										})
+									}
+								>
+									›
+								</button>
+							</Row>
+						)}
+						<Row>
+							<Label>Timed sort</Label>
+							<Segmented
+								small
+								value={tower.timedSortMode}
+								options={[
+									{ value: "position", label: "POS" },
+									{ value: "laptime", label: "LAPTIME" },
+									{ value: "gap", label: "GAP" },
+								]}
+								onChange={(v) =>
+									sendTower({ timedSortMode: v })
+								}
+							/>
+						</Row>
+					</div>
+				</Panel>
+			</div>
 
 			<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
 				{/* Lower Third builder */}
@@ -369,33 +526,13 @@ export function GraphicsPanel({
 						}}
 					>
 						{sorted.map((d) => (
-							<button
-								type="button"
+							<DriverChip
 								key={d.code}
-								style={
-									{
-										padding: "4px 9px",
-										border: ltDrivers.value.includes(d.code)
-											? `1px solid ${d.teamColour}`
-											: "1px solid #2a2a2a",
-										borderRadius: 4,
-										background: ltDrivers.value.includes(d.code)
-											? `${d.teamColour}22`
-											: "#1a1a1a",
-										color: ltDrivers.value.includes(d.code)
-											? "#fff"
-											: "#888",
-										fontFamily:
-											"Titillium Web, Arial, sans-serif",
-										fontSize: 11,
-										fontWeight: 700,
-										cursor: "pointer",
-									} as React.CSSProperties
-								}
+								label={d.code}
+								colour={d.teamColour}
+								selected={ltDrivers.value.includes(d.code)}
 								onClick={() => toggleDriver(d.code)}
-							>
-								{d.code}
-							</button>
+							/>
 						))}
 					</div>
 					<div style={{ display: "flex", gap: 6 }}>
@@ -463,46 +600,16 @@ export function GraphicsPanel({
 							marginBottom: 8,
 						}}
 					>
-						{sorted.map((d) => {
-							const staged = stagedDrivers.includes(d.code);
-							const committed = activeFightDrivers.includes(
-								d.code,
-							);
-							return (
-								<button
-									type="button"
-									key={d.code}
-									style={
-										{
-											padding: "4px 9px",
-											border: staged
-												? `1px dashed ${d.teamColour}`
-												: committed
-													? `1px solid ${d.teamColour}`
-													: "1px solid #2a2a2a",
-											borderRadius: 4,
-											background: staged
-												? `${d.teamColour}11`
-												: committed
-													? `${d.teamColour}22`
-													: "#1a1a1a",
-											color:
-												staged || committed
-													? "#fff"
-													: "#888",
-											fontFamily:
-												"Titillium Web, Arial, sans-serif",
-											fontSize: 11,
-											fontWeight: 700,
-											cursor: "pointer",
-										} as React.CSSProperties
-									}
-									onClick={() => toggleFightDriver(d.code)}
-								>
-									{d.code}
-								</button>
-							);
-						})}
+						{sorted.map((d) => (
+							<DriverChip
+								key={d.code}
+								label={d.code}
+								colour={d.teamColour}
+								staged={stagedDrivers.includes(d.code)}
+								selected={activeFightDrivers.includes(d.code)}
+								onClick={() => toggleFightDriver(d.code)}
+							/>
+						))}
 					</div>
 					<div style={{ display: "flex", gap: 6 }}>
 						<button
@@ -553,36 +660,15 @@ export function GraphicsPanel({
 							marginBottom: 8,
 						}}
 					>
-						{sorted.map((d) => {
-							const active = escDrivers.includes(d.code);
-							return (
-								<button
-									type="button"
-									key={d.code}
-									style={
-										{
-											padding: "4px 9px",
-											border: active
-												? `1px solid ${d.teamColour}`
-												: "1px solid #2a2a2a",
-											borderRadius: 4,
-											background: active
-												? `${d.teamColour}22`
-												: "#1a1a1a",
-											color: active ? "#fff" : "#888",
-											fontFamily:
-												"Titillium Web, Arial, sans-serif",
-											fontSize: 11,
-											fontWeight: 700,
-											cursor: "pointer",
-										} as React.CSSProperties
-									}
-									onClick={() => toggleEscDriver(d.code)}
-								>
-									{d.code}
-								</button>
-							);
-						})}
+						{sorted.map((d) => (
+							<DriverChip
+								key={d.code}
+								label={d.code}
+								colour={d.teamColour}
+								selected={escDrivers.includes(d.code)}
+								onClick={() => toggleEscDriver(d.code)}
+							/>
+						))}
 					</div>
 					<div
 						style={{
@@ -601,7 +687,9 @@ export function GraphicsPanel({
 									"#FFD700",
 								),
 								opacity: escDrivers.length > 0 ? 1 : 0.4,
-								color: graphics.onboard.active ? "#111" : "#FFD700",
+								color: graphics.onboard.active
+									? "#111"
+									: "#FFD700",
 							}}
 							disabled={escDrivers.length === 0}
 							onClick={() =>
@@ -662,7 +750,8 @@ export function GraphicsPanel({
 										type="button"
 										style={{
 											...btn(
-												graphics.onboard.pipDriver === null,
+												graphics.onboard.pipDriver ===
+													null,
 												"#1a1a1a",
 												"#333",
 											),
@@ -672,7 +761,9 @@ export function GraphicsPanel({
 										onClick={() =>
 											send({
 												graphics: {
-													onboard: { pipDriver: null },
+													onboard: {
+														pipDriver: null,
+													},
 												},
 											})
 										}
@@ -684,34 +775,13 @@ export function GraphicsPanel({
 											escDrivers.includes(d.code),
 										)
 										.map((d) => (
-											<button
-												type="button"
+											<DriverChip
 												key={d.code}
-												style={
-													{
-														padding: "3px 9px",
-														border:
-															graphics.onboard.pipDriver ===
-															d.code
-																? `1px solid ${d.teamColour}`
-																: "1px solid #2a2a2a",
-														borderRadius: 4,
-														background:
-															graphics.onboard.pipDriver ===
-															d.code
-																? `${d.teamColour}22`
-																: "#1a1a1a",
-														color:
-															graphics.onboard.pipDriver ===
-															d.code
-																? "#fff"
-																: "#888",
-														fontFamily:
-															"Titillium Web, Arial, sans-serif",
-														fontSize: 11,
-														fontWeight: 700,
-														cursor: "pointer",
-													} as React.CSSProperties
+												label={d.code}
+												colour={d.teamColour}
+												selected={
+													graphics.onboard
+														.pipDriver === d.code
 												}
 												onClick={() =>
 													send({
@@ -728,9 +798,7 @@ export function GraphicsPanel({
 														},
 													})
 												}
-											>
-												{d.code}
-											</button>
+											/>
 										))}
 								</div>
 							</div>
@@ -766,47 +834,60 @@ export function GraphicsPanel({
 					</div>
 				</Panel>
 
-				{/* Other toggles */}
+				{/* Other toggles. "Track Map" used to write a boolean straight
+				    over graphics.trackMap, destroying the whole config object
+				    (svg, size, dots) on every click — it patches .visible now.
+				    The dead tyreOverlay flag, which no renderer ever read, is
+				    gone. */}
 				<Panel title="Overlays">
-					{[
-						{ label: "Popouts", key: "popoutsEnabled" as const },
-						{ label: "Track Map", key: "trackMap" as const },
-						{ label: "Tyre Overlay", key: "tyreOverlay" as const },
-						{ label: "Live PiP", key: "livePiP" as const },
-					].map(({ label, key }) => (
-						<div
-							key={key}
-							style={{
-								display: "flex",
-								justifyContent: "space-between",
-								alignItems: "center",
-								marginBottom: 8,
-							}}
-						>
-							<span style={{ fontSize: 12, color: "#bbb" }}>
-								{label}
-							</span>
-							<button
-								type="button"
-								style={{
-									...btn(
-										!!graphics[key],
-										"#252525",
-										"#4488ff",
-									),
-									padding: "4px 12px",
-									fontSize: 10,
-								}}
-								onClick={() =>
-									send({
-										graphics: { [key]: !graphics[key] },
-									})
-								}
-							>
-								{graphics[key] ? "ON" : "OFF"}
-							</button>
-						</div>
-					))}
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							gap: 8,
+						}}
+					>
+						<Toggle
+							label="Popouts"
+							value={graphics.popoutsEnabled}
+							onChange={(v) =>
+								send({ graphics: { popoutsEnabled: v } })
+							}
+							activeBg="#4488ff"
+							hint="fastest lap, overtakes, pit stops, radio"
+						/>
+						<Toggle
+							label="Track map"
+							value={graphics.trackMap.visible}
+							onChange={(v) =>
+								send({ graphics: { trackMap: { visible: v } } })
+							}
+							activeBg="#4488ff"
+							hint={
+								graphics.trackMap.svg
+									? undefined
+									: "no SVG loaded — see TRACK MAP tab"
+							}
+						/>
+						<Toggle
+							label="Live PiP"
+							value={graphics.livePiP}
+							onChange={(v) => send({ graphics: { livePiP: v } })}
+							activeBg="#4488ff"
+							hint="live inset while the REPLAY bug is up"
+						/>
+						<Toggle
+							label="REPLAY bug"
+							value={graphics.replayBug.visible}
+							onChange={(v) =>
+								send({
+									graphics: { replayBug: { visible: v } },
+								})
+							}
+							activeBg="#FFD700"
+							hint="hides the live graphics while up"
+						/>
+					</div>
 				</Panel>
 			</div>
 		</div>

@@ -13,6 +13,8 @@ import type {
 	ClassState,
 	DeepPartial,
 	Driver,
+	DriverIdent,
+	DriverLevel,
 	DriverStatus,
 	GraphicsFlags,
 	LowerThirdConfig,
@@ -28,6 +30,7 @@ import type {
 	Series,
 	SessionInfo,
 	TowerConfig,
+	TowerLayout,
 	TowerMode,
 	TrackMapConfig,
 	TrackMapData,
@@ -156,6 +159,16 @@ export const DriverSchema = z.object({
 		.meta({ description: "Rank within class" }),
 	classGap: z.string().optional(),
 	classInterval: z.string().optional(),
+	// Driver rating tier — only populated when level data is available.
+	level: z
+		.string()
+		.optional()
+		.meta({ examples: ["Bronze", "Silver", "Gold", "Platinum"] }),
+	levelColor: z.string().optional(),
+	levelPosition: z
+		.number()
+		.optional()
+		.meta({ description: "Rank within class + level" }),
 });
 
 export const RaceClassSchema = z.object({
@@ -164,10 +177,25 @@ export const RaceClassSchema = z.object({
 	driverLimit: z.number().meta({ description: "0 = unlimited" }),
 });
 
+export const DriverLevelSchema = z.object({
+	name: z
+		.string()
+		.meta({ examples: ["Bronze", "Silver", "Gold", "Platinum"] }),
+	short: z.string().meta({ description: "1–3 character badge, e.g. 'BRZ'" }),
+	color: z.string(),
+});
+
 export const ClassStateSchema = z.object({
 	list: z.array(RaceClassSchema),
 	filter: z.string().nullable().meta({
 		description: "null = show all classes; string = only this class",
+	}),
+	levels: z.array(DriverLevelSchema).meta({
+		description:
+			"Driver rating tiers, orthogonal to the class list — the same class is routinely split across several",
+	}),
+	levelFilter: z.string().nullable().meta({
+		description: "null = show all levels; string = only this level",
 	}),
 });
 
@@ -218,9 +246,13 @@ export const TrackMapDataSchema = z.object({
 
 // ── Graphics ─────────────────────────────────────────────────────────────────
 
+export const TowerLayoutSchema = z.enum(["mixed", "per_class", "per_level"]);
+
+export const DriverIdentSchema = z.enum(["code", "number", "both"]);
+
 export const TowerConfigSchema = z.object({
 	mode: TowerModeSchema,
-	layout: z.enum(["mixed", "per_class"]),
+	layout: TowerLayoutSchema,
 	scroll: z.boolean(),
 	scrollInterval: z
 		.number()
@@ -235,6 +267,17 @@ export const TowerConfigSchema = z.object({
 	timedSortMode: z.enum(["position", "laptime", "gap"]).meta({
 		description:
 			"How a timed session's tower is ordered: the feed's position, best lap time, or the displayed gap",
+	}),
+	driverIdent: DriverIdentSchema.meta({
+		description:
+			"How a row identifies its driver: three-letter code, car number, or both",
+	}),
+	showLevels: z
+		.boolean()
+		.meta({ description: "Show the driver rating-tier badge on each row" }),
+	showLocalYellow: z.boolean().meta({
+		description:
+			"Show a single (local/sector) yellow on the tower header; course-wide statuses always show",
 	}),
 });
 
@@ -276,7 +319,6 @@ export const GraphicsFlagsSchema = z.object({
 	}),
 	lowerThird: LowerThirdConfigSchema.nullable(),
 	popoutsEnabled: z.boolean(),
-	tyreOverlay: z.boolean(),
 	livePiP: z.boolean(),
 	tower: TowerConfigSchema,
 	trackMap: TrackMapConfigSchema,
@@ -366,6 +408,9 @@ export type _TrackStatusInSync = Assert<
 export type _RaceClassInSync = Assert<
 	Exact<z.infer<typeof RaceClassSchema>, RaceClass>
 >;
+export type _DriverLevelInSync = Assert<
+	Exact<z.infer<typeof DriverLevelSchema>, DriverLevel>
+>;
 export type _ClassStateInSync = Assert<
 	Exact<z.infer<typeof ClassStateSchema>, ClassState>
 >;
@@ -389,6 +434,12 @@ export type _TrackMapDataInSync = Assert<
 >;
 export type _TowerModeInSync = Assert<
 	Exact<z.infer<typeof TowerModeSchema>, TowerMode>
+>;
+export type _TowerLayoutInSync = Assert<
+	Exact<z.infer<typeof TowerLayoutSchema>, TowerLayout>
+>;
+export type _DriverIdentInSync = Assert<
+	Exact<z.infer<typeof DriverIdentSchema>, DriverIdent>
 >;
 export type _TowerConfigInSync = Assert<
 	Exact<z.infer<typeof TowerConfigSchema>, TowerConfig>

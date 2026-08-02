@@ -79,8 +79,7 @@ function App() {
 		return null;
 	}
 
-	const towerVisible =
-		!suppress && state.graphics.tower.mode !== "hidden";
+	const towerVisible = !suppress && state.graphics.tower.mode !== "hidden";
 	const showLower = !suppress && !!state.graphics.lowerThird;
 	const showRC = !suppress && state.raceControl.length > 0;
 	const showPiP = replayPhase === "active" && state.graphics.livePiP;

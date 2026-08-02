@@ -105,3 +105,14 @@ export const FADED_BG = "rgba(7, 7, 11, 0.55)";
 
 /** Accent strip thickness used on all panel headers */
 export const ACCENT_STRIP = 4;
+
+// ── Lower-third slab ───────────────────────────────────────────────────────────
+// The driver-information lower thirds are the one graphic that is fully opaque:
+// they sit over whatever the world feed cuts to, at any brightness, and the
+// identity has to stay legible. Hence a solid teal slab under a black tab
+// rather than the tower's translucent gradients.
+
+/** Black sponsor/label tab riding above the slab. */
+export const SLAB_HEADER = "#07070B";
+/** Solid teal body of the slab. */
+export const SLAB_BODY = "#0C5057";

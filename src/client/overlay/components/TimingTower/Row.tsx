@@ -18,11 +18,95 @@ import {
 	TYRE_COLOUR,
 	TYRE_LABEL,
 } from "../../../shared/colours";
-import type { Driver, TowerMode } from "../../../shared/types";
+import type { Driver, DriverIdent, TowerMode } from "../../../shared/types";
 import { ColourPill, PositionChip } from "../primitives";
 import { PenaltyBadge } from "./PenaltyBadge";
 
 export const ROW_HEIGHT = 36;
+
+/** Resolved rating tier for a row — see ClassState.levels. */
+export interface LevelBadge {
+	short: string;
+	color: string;
+}
+
+/**
+ * Values are right-aligned in a fixed column, so a long one ("+1:02:03.4", or
+ * a lap time in a timed session) used to overflow and clip. Step the size down
+ * instead of truncating: every character of a gap matters on air.
+ */
+export function valueFontSize(value: ReactNode, base: number): number {
+	if (typeof value !== "string") return base;
+	const len = value.length;
+	if (len <= 9) return base;
+	if (len <= 11) return base - 1;
+	return base - 2;
+}
+
+/**
+ * Car number chip — team-coloured, echoing the number panel on the car itself.
+ * Its width is fixed so codes stay aligned down the column whatever the number.
+ */
+function NumberChip({
+	driver,
+	faded,
+	compact = false,
+}: {
+	driver: Driver;
+	faded: boolean;
+	compact?: boolean;
+}) {
+	const colour = faded ? "#3B3B41" : driver.teamColour;
+	return (
+		<span
+			style={{
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "center",
+				flexShrink: 0,
+				width: compact ? 20 : 24,
+				height: compact ? 15 : 17,
+				borderRadius: 3,
+				background: `${colour}2E`,
+				borderLeft: `2px solid ${colour}`,
+				color: faded ? TEXT_DIM : "#fff",
+				fontSize: compact ? 9 : 10,
+				fontWeight: 800,
+				lineHeight: 1,
+				fontVariantNumeric: "tabular-nums",
+				letterSpacing: "-0.02em",
+			}}
+		>
+			{driver.number}
+		</span>
+	);
+}
+
+/** Rating-tier badge (Bronze/Silver/Gold/Platinum and friends). */
+function LevelChip({ level, faded }: { level: LevelBadge; faded: boolean }) {
+	const colour = faded ? "#3B3B41" : level.color;
+	return (
+		<span
+			style={{
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "center",
+				flexShrink: 0,
+				height: 13,
+				padding: "0 4px",
+				borderRadius: 2,
+				border: `1px solid ${colour}`,
+				color: colour,
+				fontSize: 8,
+				fontWeight: 800,
+				lineHeight: 1,
+				letterSpacing: "0.08em",
+			}}
+		>
+			{level.short}
+		</span>
+	);
+}
 
 function getInfoValue(
 	driver: Driver,
@@ -144,12 +228,16 @@ export function TowerRow({
 	isTimed = false,
 	rowHeight = ROW_HEIGHT,
 	onboard = false,
+	ident = "code",
+	level,
 }: {
 	driver: Driver;
 	mode: TowerMode;
 	isTimed?: boolean;
 	rowHeight?: number;
 	onboard?: boolean;
+	ident?: DriverIdent;
+	level?: LevelBadge;
 }) {
 	const prevPosRef = useRef(driver.position);
 	const [flashDir, setFlashDir] = useState<"up" | "down" | null>(null);
@@ -172,6 +260,10 @@ export function TowerRow({
 	const isFullName = mode === "names";
 	const showTyreBadge = !isFullName && mode !== "tyres" && !!driver.tyre;
 	const faded = isDnf || isOut;
+	const showNumber = ident === "number" || ident === "both";
+	// A number-only row has nothing else to identify the driver by, so the
+	// number takes the ident column outright rather than sitting in a chip.
+	const numberIsIdent = ident === "number" && !isFullName;
 
 	const baseBg = isFastest
 		? FASTEST_GRAD
@@ -229,10 +321,16 @@ export function TowerRow({
 					size={Math.min(22, rowHeight - 8)}
 				/>
 
-				{/* Driver code or full name */}
+				{/* Car number — leads the ident block when shown alongside a
+				    code or surname */}
+				{showNumber && !numberIsIdent && (
+					<NumberChip driver={driver} faded={faded} />
+				)}
+
+				{/* Driver code, car number or full name */}
 				<div
 					style={{
-						width: isFullName ? 106 : 48,
+						width: isFullName ? (showNumber ? 84 : 106) : 48,
 						transition: "width 0.25s ease",
 						color: faded ? TEXT_DIM : isFastest ? PURPLE : "#fff",
 						fontSize: isFullName ? 11 : 13,
@@ -242,10 +340,20 @@ export function TowerRow({
 						overflow: "hidden",
 						whiteSpace: "nowrap",
 						textOverflow: "ellipsis",
+						fontVariantNumeric: numberIsIdent
+							? "tabular-nums"
+							: undefined,
 					}}
 				>
-					{isFullName ? driver.lastName.toUpperCase() : driver.code}
+					{isFullName
+						? driver.lastName.toUpperCase()
+						: numberIsIdent
+							? driver.number
+							: driver.code}
 				</div>
+
+				{/* Rating tier */}
+				{level && <LevelChip level={level} faded={faded} />}
 
 				{/* Spacer so fastest lap strip stays right-aligned in names mode */}
 				{isFullName && <div style={{ flex: 1 }} />}
@@ -262,7 +370,7 @@ export function TowerRow({
 							style={{
 								flex: 1,
 								color: valueColour,
-								fontSize: 11,
+								fontSize: valueFontSize(infoValue, 11),
 								fontWeight:
 									driver.gap === "LEADER" || isTimed
 										? 700
@@ -283,6 +391,10 @@ export function TowerRow({
 						</motion.div>
 					</AnimatePresence>
 				)}
+
+				{/* Penalties — inside the row, so the tower's overflow clip
+				    can't swallow them */}
+				<PenaltyBadge penalties={driver.penalties} />
 
 				{/* Permanent tyre badge — compound letter in a thin ring */}
 				{showTyreBadge && (
@@ -331,32 +443,35 @@ export function TowerRow({
 					/>
 				)}
 			</motion.div>
-
-			{/* Penalty badges */}
-			{driver.penalties
-				.filter((p) => p.active)
-				.map((p) => (
-					<PenaltyBadge key={p.type} penalty={p} />
-				))}
 		</div>
 	);
 }
 
-export function MiniTowerRow({ driver }: { driver: Driver }) {
+export function MiniTowerRow({
+	driver,
+	ident = "code",
+	level,
+}: {
+	driver: Driver;
+	ident?: DriverIdent;
+	level?: LevelBadge;
+}) {
 	const isDnf =
 		driver.status === "dnf" ||
 		driver.status === "dsq" ||
 		driver.status === "dns";
 	const isOut = driver.status === "out";
 	const faded = isDnf || isOut;
+	const numberIsIdent = ident === "number";
 
 	return (
 		<div
 			style={{
 				display: "flex",
 				alignItems: "center",
-				gap: 7,
+				gap: 6,
 				height: ROW_HEIGHT,
+				paddingRight: 6,
 				background: faded
 					? FADED_BG
 					: driver.position % 2 === 0
@@ -368,16 +483,29 @@ export function MiniTowerRow({ driver }: { driver: Driver }) {
 		>
 			<ColourPill colour={rowStripeColour(driver, faded)} />
 			<PositionChip position={driver.position} faded={faded} />
+			{ident === "both" && (
+				<NumberChip driver={driver} faded={faded} compact />
+			)}
 			<div
 				style={{
 					color: faded ? TEXT_DIM : "#fff",
 					fontSize: 13,
 					fontWeight: 700,
 					letterSpacing: "0.06em",
+					fontVariantNumeric: numberIsIdent
+						? "tabular-nums"
+						: undefined,
 				}}
 			>
-				{driver.code}
+				{numberIsIdent ? driver.number : driver.code}
 			</div>
+			{/* Tiers only fit alongside a plain code — with a number chip the
+			    135px row is already full. */}
+			{level && ident !== "both" && (
+				<div style={{ marginLeft: "auto", display: "flex" }}>
+					<LevelChip level={level} faded={faded} />
+				</div>
+			)}
 		</div>
 	);
 }

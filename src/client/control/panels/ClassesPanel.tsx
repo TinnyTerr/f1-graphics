@@ -2,103 +2,33 @@ import { useState } from "react";
 import type {
 	AppState,
 	DeepPartial,
+	DriverLevel,
 	RaceClass,
-	TowerMode,
 } from "../../shared/types";
+import { DEFAULT_DRIVER_LEVELS } from "../../shared/types";
+import { btn, Hint, inp, Label, Panel, Row } from "../ui";
 
-const inp: React.CSSProperties = {
-	background: "#1e1e1e",
+/**
+ * Classes and driver rating levels — what the field is divided into. How the
+ * tower *renders* those divisions (layout, scroll, badges) lives on the
+ * GRAPHICS tab, so one tab owns the data and the other owns the look.
+ */
+
+const colourInput: React.CSSProperties = {
+	width: 28,
+	height: 22,
+	padding: 1,
 	border: "1px solid #333",
-	borderRadius: 4,
-	color: "#ddd",
-	fontSize: 12,
-	padding: "5px 8px",
-	fontFamily: "Titillium Web, Arial, sans-serif",
-	outline: "none",
-	boxSizing: "border-box",
+	borderRadius: 3,
+	background: "none",
+	cursor: "pointer",
 };
 
-const btn = (
-	active: boolean,
-	bg = "#252525",
-	activeBg = "#fff",
-): React.CSSProperties => ({
-	padding: "7px 13px",
-	border: "none",
-	borderRadius: 5,
-	background: active ? activeBg : bg,
-	color: active ? "#111" : "#bbb",
-	fontFamily: "Titillium Web, Arial, sans-serif",
-	fontSize: 12,
-	fontWeight: 700,
-	letterSpacing: "0.06em",
-	cursor: "pointer",
-});
-
-function Section({
-	title,
-	children,
-}: {
-	title: string;
-	children: React.ReactNode;
-}) {
-	return (
-		<div
-			style={{
-				background: "#181818",
-				borderRadius: 8,
-				padding: "12px 14px",
-				border: "1px solid #272727",
-			}}
-		>
-			<div
-				style={{
-					fontSize: 10,
-					fontWeight: 700,
-					letterSpacing: "0.12em",
-					color: "#555",
-					marginBottom: 10,
-					textTransform: "uppercase",
-				}}
-			>
-				{title}
-			</div>
-			{children}
-		</div>
-	);
-}
-
-function Row({ children }: { children: React.ReactNode }) {
-	return (
-		<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-			{children}
-		</div>
-	);
-}
-
-function Label({ children }: { children: React.ReactNode }) {
-	return (
-		<span
-			style={{
-				fontSize: 11,
-				color: "#777",
-				minWidth: 130,
-				flexShrink: 0,
-			}}
-		>
-			{children}
-		</span>
-	);
-}
-
-const TOWER_MODES: { value: TowerMode; label: string }[] = [
-	{ value: "gap", label: "GAP" },
-	{ value: "interval", label: "INTERVAL" },
-	{ value: "tyres", label: "TYRE" },
-	{ value: "positions", label: "POSITIONS" },
-	{ value: "pitStops", label: "PIT STOPS" },
-	{ value: "names", label: "FULL NAMES" },
-];
+const iconBtn: React.CSSProperties = {
+	...btn(false),
+	padding: "3px 7px",
+	fontSize: 11,
+};
 
 export function ClassesPanel({
 	state,
@@ -107,26 +37,26 @@ export function ClassesPanel({
 	state: AppState;
 	send: (p: DeepPartial<AppState>) => void;
 }) {
-	const { graphics } = state;
-	const { list: classes, filter: classFilter } = state.classes;
+	const {
+		list: classes,
+		filter: classFilter,
+		levels,
+		levelFilter,
+	} = state.classes;
 
-	// New class form state
 	const [newName, setNewName] = useState("");
 	const [newColor, setNewColor] = useState("#ffffff");
 	const [newLimit, setNewLimit] = useState(0);
 
-	function sendGraphics(patch: Partial<AppState["graphics"]>) {
-		send({ graphics: patch });
-	}
+	const [newLevelName, setNewLevelName] = useState("");
+	const [newLevelShort, setNewLevelShort] = useState("");
+	const [newLevelColor, setNewLevelColor] = useState("#C87533");
 
-	function sendTower(patch: Partial<AppState["graphics"]["tower"]>) {
-		send({ graphics: { tower: patch } });
-	}
+	// ── Classes ────────────────────────────────────────────────────────────────
 
 	function addClass() {
 		const name = newName.trim();
-		if (!name) return;
-		if (classes.some((c) => c.name === name)) return;
+		if (!name || classes.some((c) => c.name === name)) return;
 		send({
 			classes: {
 				list: [
@@ -141,81 +71,124 @@ export function ClassesPanel({
 	}
 
 	function updateClass(idx: number, patch: Partial<RaceClass>) {
-		const updated = classes.map((c, i) =>
-			i === idx ? { ...c, ...patch } : c,
-		);
-		send({ classes: { list: updated } });
+		send({
+			classes: {
+				list: classes.map((c, i) =>
+					i === idx ? { ...c, ...patch } : c,
+				),
+			},
+		});
 	}
 
 	function removeClass(idx: number) {
-		send({ classes: { list: classes.filter((_, i) => i !== idx) } });
+		const gone = classes[idx]?.name;
+		send({
+			classes: {
+				list: classes.filter((_, i) => i !== idx),
+				// A filter pinned to a class that no longer exists would empty
+				// the tower with no obvious cause.
+				...(classFilter === gone ? { filter: null } : {}),
+			},
+		});
 	}
 
 	function moveClass(idx: number, dir: -1 | 1) {
-		const arr = [...classes];
 		const target = idx + dir;
-		if (target < 0 || target >= arr.length) return;
+		if (target < 0 || target >= classes.length) return;
+		const arr = [...classes];
 		const tmp = arr[idx] as RaceClass;
 		arr[idx] = arr[target] as RaceClass;
 		arr[target] = tmp;
 		send({ classes: { list: arr } });
 	}
 
+	// ── Levels ─────────────────────────────────────────────────────────────────
+
+	function addLevel() {
+		const name = newLevelName.trim();
+		if (!name || levels.some((l) => l.name === name)) return;
+		send({
+			classes: {
+				levels: [
+					...levels,
+					{
+						name,
+						short: (newLevelShort.trim() || name.slice(0, 3))
+							.toUpperCase()
+							.slice(0, 3),
+						color: newLevelColor,
+					},
+				],
+			},
+		});
+		setNewLevelName("");
+		setNewLevelShort("");
+	}
+
+	function updateLevel(idx: number, patch: Partial<DriverLevel>) {
+		send({
+			classes: {
+				levels: levels.map((l, i) =>
+					i === idx ? { ...l, ...patch } : l,
+				),
+			},
+		});
+	}
+
+	function removeLevel(idx: number) {
+		const gone = levels[idx]?.name;
+		send({
+			classes: {
+				levels: levels.filter((_, i) => i !== idx),
+				...(levelFilter === gone ? { levelFilter: null } : {}),
+			},
+		});
+	}
+
+	function moveLevel(idx: number, dir: -1 | 1) {
+		const target = idx + dir;
+		if (target < 0 || target >= levels.length) return;
+		const arr = [...levels];
+		const tmp = arr[idx] as DriverLevel;
+		arr[idx] = arr[target] as DriverLevel;
+		arr[target] = tmp;
+		send({ classes: { levels: arr } });
+	}
+
+	function seedLevels() {
+		const existing = new Set(levels.map((l) => l.name.toLowerCase()));
+		const additions = DEFAULT_DRIVER_LEVELS.filter(
+			(l) => !existing.has(l.name.toLowerCase()),
+		);
+		if (additions.length === 0) return;
+		send({ classes: { levels: [...levels, ...additions] } });
+	}
+
+	// Level counts come from the drivers themselves, so the operator can see at
+	// a glance whether the feed is actually reporting tiers.
+	const levelCounts = new Map<string, number>();
+	for (const d of state.drivers) {
+		if (!d.level) continue;
+		const key = d.level.toLowerCase();
+		levelCounts.set(key, (levelCounts.get(key) ?? 0) + 1);
+	}
+	const unassigned = state.drivers.filter((d) => !d.level).length;
+
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-			{/* Timing tower layout */}
-			<Section title="Tower Layout">
+			<Panel title="Filters">
 				<div
 					style={{ display: "flex", flexDirection: "column", gap: 8 }}
 				>
 					<Row>
-						<Label>Layout</Label>
-						<div style={{ display: "flex", gap: 6 }}>
-							{(["mixed", "per_class"] as const).map((v) => (
-								<button
-									key={v}
-									type="button"
-									style={btn(
-										graphics.tower.layout === v,
-										"#1a1a1a",
-										"#4477ff",
-									)}
-									onClick={() =>
-										sendTower({ layout: v })
-									}
-								>
-									{v === "mixed" ? "MIXED" : "PER CLASS"}
-								</button>
-							))}
-						</div>
-					</Row>
-
-					<Row>
-						<Label>Mode</Label>
-						<select
-							style={{ ...inp, width: 140 }}
-							value={graphics.tower.mode}
-							onChange={(e) =>
-								sendTower({
-									mode: e.target.value as TowerMode,
-								})
-							}
-						>
-							{TOWER_MODES.map((m) => (
-								<option key={m.value} value={m.value}>
-									{m.label}
-								</option>
-							))}
-						</select>
-					</Row>
-
-					<Row>
 						<Label>Class filter</Label>
 						<select
-							style={{ ...inp, width: 160 }}
+							style={{ ...inp, width: 180 }}
 							value={classFilter ?? ""}
 							onChange={(e) =>
-								send({ classes: { filter: e.target.value || null } })
+								send({
+									classes: { filter: e.target.value || null },
+								})
 							}
 						>
 							<option value="">All classes</option>
@@ -226,143 +199,36 @@ export function ClassesPanel({
 							))}
 						</select>
 					</Row>
-				</div>
-			</Section>
-
-			{/* Scroll settings */}
-			<Section title="Scroll">
-				<div
-					style={{ display: "flex", flexDirection: "column", gap: 8 }}
-				>
 					<Row>
-						<Label>Auto-scroll</Label>
-						<button
-							type="button"
-							style={btn(
-								graphics.tower.scroll,
-								"#1a1a1a",
-								"#00C853",
-							)}
-							onClick={() =>
-								sendTower({
-									scroll: !graphics.tower.scroll,
+						<Label>Level filter</Label>
+						<select
+							style={{ ...inp, width: 180 }}
+							value={levelFilter ?? ""}
+							onChange={(e) =>
+								send({
+									classes: {
+										levelFilter: e.target.value || null,
+									},
 								})
 							}
 						>
-							{graphics.tower.scroll ? "ON" : "OFF"}
-						</button>
+							<option value="">All levels</option>
+							{levels.map((l) => (
+								<option key={l.name} value={l.name}>
+									{l.name}
+								</option>
+							))}
+						</select>
 					</Row>
-
-					<Row>
-						<Label>Pinned rows</Label>
-						<input
-							type="number"
-							style={{ ...inp, width: 70 }}
-							min={0}
-							max={20}
-							value={graphics.tower.pinnedRows}
-							onChange={(e) =>
-								sendTower({
-									pinnedRows: Number(e.target.value),
-								})
-							}
-						/>
-						<span style={{ fontSize: 11, color: "#555" }}>
-							always visible
-						</span>
-					</Row>
-
-					<Row>
-						<Label>Window size</Label>
-						<input
-							type="number"
-							style={{ ...inp, width: 70 }}
-							min={1}
-							max={30}
-							value={graphics.tower.scrollWindowSize}
-							onChange={(e) =>
-								sendTower({
-									scrollWindowSize: Number(e.target.value),
-								})
-							}
-						/>
-						<span style={{ fontSize: 11, color: "#555" }}>
-							rows per page
-						</span>
-					</Row>
-
-					<Row>
-						<Label>Interval</Label>
-						<input
-							type="number"
-							style={{ ...inp, width: 80 }}
-							min={1000}
-							max={60000}
-							step={500}
-							value={graphics.tower.scrollInterval}
-							onChange={(e) =>
-								sendTower({
-									scrollInterval: Number(e.target.value),
-								})
-							}
-						/>
-						<span style={{ fontSize: 11, color: "#555" }}>ms</span>
-					</Row>
-
-					{!graphics.tower.scroll && (
-						<Row>
-							<Label>Manual page</Label>
-							<button
-								type="button"
-								style={{
-									...btn(false),
-									padding: "5px 10px",
-									fontSize: 14,
-								}}
-								onClick={() =>
-									sendTower({
-										scrollPage: Math.max(
-											0,
-											graphics.tower.scrollPage - 1,
-										),
-									})
-								}
-							>
-								‹
-							</button>
-							<span
-								style={{
-									fontSize: 13,
-									color: "#ccc",
-									minWidth: 24,
-									textAlign: "center",
-								}}
-							>
-								{graphics.tower.scrollPage}
-							</span>
-							<button
-								type="button"
-								style={{
-									...btn(false),
-									padding: "5px 10px",
-									fontSize: 14,
-								}}
-								onClick={() =>
-									sendTower({
-										scrollPage:
-											graphics.tower.scrollPage + 1,
-									})
-								}
-							>
-								›
-							</button>
-						</Row>
-					)}
+					<Hint>
+						Filters apply in every tower layout, and the tower
+						header names what is being shown.
+					</Hint>
 				</div>
-			</Section>
+			</Panel>
 
-			{/* Class list */}
-			<Section title={`Classes (${classes.length})`}>
+			{/* ── Classes ───────────────────────────────────────────────────── */}
+			<Panel title={`Classes (${classes.length})`}>
 				<div
 					style={{ display: "flex", flexDirection: "column", gap: 6 }}
 				>
@@ -394,30 +260,25 @@ export function ClassesPanel({
 							<input
 								type="color"
 								value={cls.color}
-								style={{
-									width: 28,
-									height: 22,
-									padding: 1,
-									border: "1px solid #333",
-									borderRadius: 3,
-									background: "none",
-									cursor: "pointer",
-								}}
+								style={colourInput}
 								onChange={(e) =>
 									updateClass(idx, { color: e.target.value })
 								}
 							/>
-							<span
+							<input
 								style={{
+									...inp,
 									flex: 1,
-									fontSize: 12,
-									fontWeight: 700,
+									minWidth: 80,
 									color: cls.color,
+									fontWeight: 700,
 									letterSpacing: "0.06em",
 								}}
-							>
-								{cls.name}
-							</span>
+								value={cls.name}
+								onChange={(e) =>
+									updateClass(idx, { name: e.target.value })
+								}
+							/>
 							<span style={{ fontSize: 10, color: "#555" }}>
 								limit
 							</span>
@@ -436,15 +297,11 @@ export function ClassesPanel({
 										driverLimit: Number(e.target.value),
 									})
 								}
-								title="0 = unlimited"
+								title="Rows shown for this class in per-class layout (0 = unlimited)"
 							/>
 							<button
 								type="button"
-								style={{
-									...btn(false),
-									padding: "3px 7px",
-									fontSize: 11,
-								}}
+								style={iconBtn}
 								onClick={() => moveClass(idx, -1)}
 								disabled={idx === 0}
 							>
@@ -452,11 +309,7 @@ export function ClassesPanel({
 							</button>
 							<button
 								type="button"
-								style={{
-									...btn(false),
-									padding: "3px 7px",
-									fontSize: 11,
-								}}
+								style={iconBtn}
 								onClick={() => moveClass(idx, 1)}
 								disabled={idx === classes.length - 1}
 							>
@@ -465,9 +318,8 @@ export function ClassesPanel({
 							<button
 								type="button"
 								style={{
-									...btn(false, "#2a1a1a"),
-									padding: "3px 8px",
-									fontSize: 11,
+									...iconBtn,
+									background: "#2a1a1a",
 									color: "#ff5555",
 								}}
 								onClick={() => removeClass(idx)}
@@ -477,13 +329,12 @@ export function ClassesPanel({
 						</div>
 					))}
 
-					{/* Add class form */}
 					<div
 						style={{
 							display: "flex",
 							alignItems: "center",
 							gap: 8,
-							padding: "8px",
+							padding: 8,
 							background: "#0f0f0f",
 							borderRadius: 6,
 							marginTop: 4,
@@ -493,15 +344,7 @@ export function ClassesPanel({
 						<input
 							type="color"
 							value={newColor}
-							style={{
-								width: 28,
-								height: 28,
-								padding: 1,
-								border: "1px solid #333",
-								borderRadius: 3,
-								background: "none",
-								cursor: "pointer",
-							}}
+							style={{ ...colourInput, height: 28 }}
 							onChange={(e) => setNewColor(e.target.value)}
 						/>
 						<input
@@ -535,7 +378,187 @@ export function ClassesPanel({
 						</button>
 					</div>
 				</div>
-			</Section>
+			</Panel>
+
+			{/* ── Driver levels ─────────────────────────────────────────────── */}
+			<Panel
+				title={`Driver levels (${levels.length})`}
+				right={
+					<button
+						type="button"
+						style={{
+							...btn(false, "#1e2a4a", "#4477ff"),
+							padding: "4px 10px",
+							fontSize: 10,
+						}}
+						onClick={seedLevels}
+					>
+						+ BRONZE / SILVER / GOLD / PLATINUM
+					</button>
+				}
+			>
+				<div
+					style={{ display: "flex", flexDirection: "column", gap: 6 }}
+				>
+					<Hint>
+						Rating tiers cut across classes — the same class is
+						usually split between them. Assign a driver's tier on
+						the DRIVERS tab.
+					</Hint>
+					{levels.map((lvl, idx) => {
+						const count =
+							levelCounts.get(lvl.name.toLowerCase()) ?? 0;
+						return (
+							<div
+								key={lvl.name}
+								style={{
+									display: "flex",
+									alignItems: "center",
+									gap: 8,
+									padding: "6px 8px",
+									background: "#111",
+									borderRadius: 6,
+									borderLeft: `3px solid ${lvl.color}`,
+								}}
+							>
+								<input
+									type="color"
+									value={lvl.color}
+									style={colourInput}
+									onChange={(e) =>
+										updateLevel(idx, {
+											color: e.target.value,
+										})
+									}
+								/>
+								<input
+									style={{
+										...inp,
+										flex: 1,
+										minWidth: 80,
+										color: lvl.color,
+										fontWeight: 700,
+									}}
+									value={lvl.name}
+									onChange={(e) =>
+										updateLevel(idx, {
+											name: e.target.value,
+										})
+									}
+								/>
+								<input
+									style={{
+										...inp,
+										width: 54,
+										textAlign: "center",
+										letterSpacing: "0.08em",
+									}}
+									value={lvl.short}
+									maxLength={3}
+									title="Badge text shown on tower rows"
+									onChange={(e) =>
+										updateLevel(idx, {
+											short: e.target.value.toUpperCase(),
+										})
+									}
+								/>
+								<span
+									style={{
+										fontSize: 10,
+										color: count > 0 ? "#888" : "#444",
+										minWidth: 42,
+										textAlign: "right",
+									}}
+								>
+									{count} car{count === 1 ? "" : "s"}
+								</span>
+								<button
+									type="button"
+									style={iconBtn}
+									onClick={() => moveLevel(idx, -1)}
+									disabled={idx === 0}
+								>
+									↑
+								</button>
+								<button
+									type="button"
+									style={iconBtn}
+									onClick={() => moveLevel(idx, 1)}
+									disabled={idx === levels.length - 1}
+								>
+									↓
+								</button>
+								<button
+									type="button"
+									style={{
+										...iconBtn,
+										background: "#2a1a1a",
+										color: "#ff5555",
+									}}
+									onClick={() => removeLevel(idx)}
+								>
+									✕
+								</button>
+							</div>
+						);
+					})}
+
+					{levels.length > 0 && unassigned > 0 && (
+						<Hint>
+							{unassigned} driver{unassigned === 1 ? "" : "s"}{" "}
+							with no level assigned.
+						</Hint>
+					)}
+
+					<div
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							padding: 8,
+							background: "#0f0f0f",
+							borderRadius: 6,
+							marginTop: 4,
+							flexWrap: "wrap",
+						}}
+					>
+						<input
+							type="color"
+							value={newLevelColor}
+							style={{ ...colourInput, height: 28 }}
+							onChange={(e) => setNewLevelColor(e.target.value)}
+						/>
+						<input
+							type="text"
+							placeholder="Level name"
+							style={{ ...inp, flex: 1, minWidth: 100 }}
+							value={newLevelName}
+							onChange={(e) => setNewLevelName(e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key === "Enter") addLevel();
+							}}
+						/>
+						<input
+							type="text"
+							placeholder="BRZ"
+							style={{ ...inp, width: 64, textAlign: "center" }}
+							maxLength={3}
+							value={newLevelShort}
+							onChange={(e) =>
+								setNewLevelShort(e.target.value.toUpperCase())
+							}
+						/>
+						<button
+							type="button"
+							style={btn(false, "#1e2a4a", "#4477ff")}
+							onClick={addLevel}
+							disabled={!newLevelName.trim()}
+						>
+							ADD
+						</button>
+					</div>
+				</div>
+			</Panel>
 		</div>
 	);
 }

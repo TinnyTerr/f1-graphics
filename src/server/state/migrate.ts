@@ -157,10 +157,29 @@ export function migrateStateV1toV2(input: unknown): Obj {
 	return out;
 }
 
+/**
+ * v2 → v3 added driver rating levels (ClassState.levels/levelFilter, the
+ * per-driver level fields and the tower's level options) and retired
+ * `graphics.tyreOverlay`, a flag no renderer ever read. Only the dead flag
+ * needs removing here — the new fields are additive, and a full state picks up
+ * their defaults from fillDefaults below.
+ */
+export function migrateStateV2toV3(input: unknown): Obj {
+	if (!isObj(input)) return {};
+	const out = structuredClone(input) as Obj;
+	if (isObj(out.graphics)) {
+		const g: Obj = { ...out.graphics };
+		delete g.tyreOverlay;
+		out.graphics = g;
+	}
+	return out;
+}
+
 /** Migrate a fragment through every version up to the current one. */
 export function migrateFragment(input: unknown, fromVersion: number): Obj {
 	let out = isObj(input) ? (structuredClone(input) as Obj) : {};
 	if (fromVersion < 2) out = migrateStateV1toV2(out);
+	if (fromVersion < 3) out = migrateStateV2toV3(out);
 	return out;
 }
 

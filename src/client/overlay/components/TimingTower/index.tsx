@@ -14,6 +14,8 @@ import {
 import type {
 	AppState,
 	Driver,
+	DriverIdent,
+	DriverLevel,
 	RaceClass,
 	TowerMode,
 	TrackStatus,
@@ -21,7 +23,7 @@ import type {
 import { TRACK_STATUS_ACCENT } from "../../../shared/types";
 import { FightGroup } from "./FightGroup";
 import { OnboardPiP } from "./OnboardPiP";
-import { MiniTowerRow, ROW_HEIGHT, TowerRow } from "./Row";
+import { type LevelBadge, MiniTowerRow, ROW_HEIGHT, TowerRow } from "./Row";
 import { SessionHeader } from "./SessionHeader";
 
 const TOWER_WIDTH = 280;
@@ -39,18 +41,23 @@ function isMiniMode(m: TowerMode): boolean {
 }
 
 const TRANSIENT_STATUSES = new Set(["green", "chequered"]);
-// A single (local/sector) yellow is surfaced on the track map, not the tower
-// header. FCY, SC, VSC and red are course-wide and do show on the header.
-const HEADER_HIDDEN_STATUSES = new Set<TrackStatus>(["yellow"]);
 
 // Tracks flag-strip visibility here (rather than inside SessionHeader) so it
 // survives the mini/full header remount below — otherwise every mode change
 // remounted SessionHeader and replayed the green-flag reveal.
-function useFlagVisible(trackStatus: TrackStatus): boolean {
+//
+// A local yellow used to be suppressed outright, which meant the single status
+// operators reach for most never appeared on the tower at all. It now shows
+// like every other flag, with graphics.tower.showLocalYellow to opt out on
+// feeds where sector yellows flicker.
+function useFlagVisible(
+	trackStatus: TrackStatus,
+	showLocalYellow: boolean,
+): boolean {
 	const [flagVisible, setFlagVisible] = useState(false);
 
 	useEffect(() => {
-		if (HEADER_HIDDEN_STATUSES.has(trackStatus)) {
+		if (trackStatus === "yellow" && !showLocalYellow) {
 			setFlagVisible(false);
 			return;
 		}
@@ -60,7 +67,7 @@ function useFlagVisible(trackStatus: TrackStatus): boolean {
 			return () => clearTimeout(t);
 		}
 		setFlagVisible(!TRANSIENT_STATUSES.has(trackStatus));
-	}, [trackStatus]);
+	}, [trackStatus, showLocalYellow]);
 
 	return flagVisible;
 }
@@ -80,6 +87,13 @@ function classDisplayDriver(d: Driver, classPos: number): Driver {
 		gap: d.classGap ?? d.gap,
 		interval: d.classInterval ?? d.interval,
 	};
+}
+
+// Level groups renumber positions but keep the overall gaps: a rating tier is
+// not a competitive group of its own, so "gap to the tier leader" would be a
+// number nobody is racing for.
+function rankedDriver(d: Driver, pos: number): Driver {
+	return { ...d, position: pos };
 }
 
 // "1:23.456" / "23.456" / "1:02:03.4" → seconds. NaN if unparsable.
@@ -125,14 +139,16 @@ function byKeyThenPosition(key: (d: Driver) => number) {
 	};
 }
 
-// ── Class header strip ────────────────────────────────────────────────────────
+// ── Group header strip (classes and rating tiers) ─────────────────────────────
 
-function ClassHeader({
-	cls,
-	overallLeadPos,
+function GroupHeader({
+	label,
+	colour,
+	note,
 }: {
-	cls: RaceClass;
-	overallLeadPos: number;
+	label: string;
+	colour: string;
+	note: string;
 }) {
 	return (
 		<div
@@ -143,7 +159,7 @@ function ClassHeader({
 				padding: "5px 10px",
 				background: SURFACE_RAISED,
 				borderTop: `1px solid ${BORDER_DIM}`,
-				borderBottom: `2px solid ${cls.color}`,
+				borderBottom: `2px solid ${colour}`,
 			}}
 		>
 			<div
@@ -151,7 +167,7 @@ function ClassHeader({
 					width: 3,
 					height: 14,
 					borderRadius: 1,
-					background: cls.color,
+					background: colour,
 					flexShrink: 0,
 				}}
 			/>
@@ -159,22 +175,26 @@ function ClassHeader({
 				style={{
 					fontSize: 9,
 					fontWeight: 800,
-					color: cls.color,
+					color: colour,
 					letterSpacing: "0.18em",
 					textTransform: "uppercase",
 					flex: 1,
+					overflow: "hidden",
+					whiteSpace: "nowrap",
+					textOverflow: "ellipsis",
 				}}
 			>
-				{cls.name}
+				{label}
 			</span>
 			<span
 				style={{
 					fontSize: 9,
 					color: TEXT_DIM,
 					letterSpacing: "0.06em",
+					flexShrink: 0,
 				}}
 			>
-				P{overallLeadPos}
+				{note}
 			</span>
 		</div>
 	);
@@ -227,6 +247,8 @@ function DriverSlot({
 	mode,
 	isTimed,
 	onboard,
+	ident,
+	level,
 }: {
 	driver: Driver;
 	visible: boolean;
@@ -234,6 +256,8 @@ function DriverSlot({
 	mode: TowerMode;
 	isTimed: boolean;
 	onboard: boolean;
+	ident: DriverIdent;
+	level?: LevelBadge;
 }) {
 	return (
 		<motion.div
@@ -263,13 +287,19 @@ function DriverSlot({
 					transition={CONTENT_FADE}
 				>
 					{mini ? (
-						<MiniTowerRow driver={driver} />
+						<MiniTowerRow
+							driver={driver}
+							ident={ident}
+							level={level}
+						/>
 					) : (
 						<TowerRow
 							driver={driver}
 							mode={mode}
 							isTimed={isTimed}
 							onboard={onboard}
+							ident={ident}
+							level={level}
 						/>
 					)}
 				</motion.div>
@@ -308,7 +338,12 @@ type TowerEntry =
 
 export function TimingTower({ state }: { state: AppState }) {
 	const { graphics, drivers, session, trackStatus } = state;
-	const { list: classes, filter: classFilter } = state.classes;
+	const {
+		list: classes,
+		filter: classFilter,
+		levels,
+		levelFilter,
+	} = state.classes;
 	const {
 		mode: rawMode,
 		layout,
@@ -318,6 +353,9 @@ export function TimingTower({ state }: { state: AppState }) {
 		pinnedRows,
 		scrollPage: forcePage,
 		timedSortMode,
+		driverIdent,
+		showLevels,
+		showLocalYellow,
 	} = graphics.tower;
 	const { drivers: escDriversRaw, pipDriver: escPiPDriver } =
 		graphics.onboard;
@@ -335,9 +373,31 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	const isTimed = session.type === "timed";
 	const isPerClass = layout === "per_class";
+	const isPerLevel = layout === "per_level";
+	const isGrouped = isPerClass || isPerLevel;
 	const isMini = isMiniMode(mode);
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
-	const flagVisible = useFlagVisible(trackStatus);
+	const flagVisible = useFlagVisible(trackStatus, showLocalYellow ?? true);
+
+	// Rating tiers, resolved once per render. A driver's own levelColor (set by
+	// a connector) wins over the definition so feeds that carry their own tier
+	// colours don't need the operator to re-enter them.
+	const levelDefs = useMemo(() => {
+		const map = new Map<string, DriverLevel>();
+		for (const l of levels ?? []) map.set(l.name.toLowerCase(), l);
+		return map;
+	}, [levels]);
+
+	const levelBadge = useMemo(() => {
+		return (d: Driver): LevelBadge | undefined => {
+			if (!showLevels || !d.level) return undefined;
+			const def = levelDefs.get(d.level.toLowerCase());
+			return {
+				short: (def?.short || d.level.slice(0, 3)).toUpperCase(),
+				color: d.levelColor ?? def?.color ?? "#8A8A93",
+			};
+		};
+	}, [showLevels, levelDefs]);
 
 	const sorted = useMemo(() => {
 		const arr = [...drivers];
@@ -355,15 +415,29 @@ export function TimingTower({ state }: { state: AppState }) {
 		return arr;
 	}, [drivers, isTimed, timedSortMode]);
 
+	// Both filters apply in every layout — an operator who isolates GT3 or the
+	// Bronze tier means it whether or not the tower is grouped.
+	const inScope = useMemo(() => {
+		let arr = sorted;
+		if (classFilter) arr = arr.filter((d) => d.class === classFilter);
+		if (levelFilter) arr = arr.filter((d) => d.level === levelFilter);
+		return arr;
+	}, [sorted, classFilter, levelFilter]);
+
 	const filtered = useMemo(() => {
-		if (!classFilter || isPerClass) return sorted;
-		return sorted
-			.filter((d) => d.class === classFilter)
-			.map((d, i) => classDisplayDriver(d, d.classPosition ?? i + 1));
-	}, [sorted, classFilter, isPerClass]);
+		if (isGrouped) return inScope;
+		// Isolating a single class makes its own positions and gaps the honest
+		// ones to show; any other narrowing only renumbers.
+		if (classFilter)
+			return inScope.map((d, i) =>
+				classDisplayDriver(d, d.classPosition ?? i + 1),
+			);
+		if (levelFilter) return inScope.map((d, i) => rankedDriver(d, i + 1));
+		return inScope;
+	}, [inScope, classFilter, levelFilter, isGrouped]);
 
 	const fightGroups = useMemo(() => {
-		if (isPerClass || isMini) return new Map<string, Driver[]>();
+		if (isGrouped || isMini) return new Map<string, Driver[]>();
 		const groups = new Map<string, Driver[]>();
 		for (const d of filtered) {
 			if (d.inFight) {
@@ -377,7 +451,7 @@ export function TimingTower({ state }: { state: AppState }) {
 			if (grp.length < 2) groups.delete(id);
 		}
 		return groups;
-	}, [filtered, isPerClass, isMini]);
+	}, [filtered, isGrouped, isMini]);
 
 	// ── Scroll state ───────────────────────────────────────────────────────────
 
@@ -386,9 +460,9 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	const activePage = scrollEnabled ? localPage : forcePage;
 
-	const totalDriversForScroll = isPerClass ? 0 : filtered.length;
+	const totalDriversForScroll = isGrouped ? 0 : filtered.length;
 	useEffect(() => {
-		if (!scrollEnabled || isPerClass) {
+		if (!scrollEnabled || isGrouped) {
 			if (timerRef.current) clearInterval(timerRef.current);
 			return;
 		}
@@ -405,7 +479,7 @@ export function TimingTower({ state }: { state: AppState }) {
 		};
 	}, [
 		scrollEnabled,
-		isPerClass,
+		isGrouped,
 		totalDriversForScroll,
 		pinnedRows,
 		windowSize,
@@ -423,7 +497,7 @@ export function TimingTower({ state }: { state: AppState }) {
 
 		const knownOrder = classes.map((c) => c.name);
 		const extraClasses = [
-			...new Set(sorted.map((d) => d.class).filter(Boolean)),
+			...new Set(inScope.map((d) => d.class).filter(Boolean)),
 		] as string[];
 		const order = [
 			...knownOrder,
@@ -431,7 +505,7 @@ export function TimingTower({ state }: { state: AppState }) {
 		];
 
 		const byClass = new Map<string, Driver[]>();
-		for (const d of sorted) {
+		for (const d of inScope) {
 			const cls = d.class ?? "Unknown";
 			const arr = byClass.get(cls) ?? [];
 			arr.push(d);
@@ -457,7 +531,61 @@ export function TimingTower({ state }: { state: AppState }) {
 			});
 		}
 		return result;
-	}, [isPerClass, sorted, classes]);
+	}, [isPerClass, inScope, classes]);
+
+	// ── Per-level grouping ─────────────────────────────────────────────────────
+	//
+	// Tiers are ordered by the operator's list (Platinum → Bronze, typically),
+	// with anything the feed reports but the list doesn't know appended after.
+
+	const levelGroups = useMemo(() => {
+		if (!isPerLevel) return [];
+
+		const defs = levels ?? [];
+		const knownOrder = defs.map((l) => l.name);
+		const extra = [
+			...new Set(inScope.map((d) => d.level).filter(Boolean)),
+		] as string[];
+		const order = [
+			...knownOrder,
+			...extra.filter(
+				(n) =>
+					!knownOrder.some(
+						(k) => k.toLowerCase() === n.toLowerCase(),
+					),
+			),
+		];
+
+		const byLevel = new Map<string, Driver[]>();
+		for (const d of inScope) {
+			const key = (d.level ?? "Unclassified").toLowerCase();
+			const arr = byLevel.get(key) ?? [];
+			arr.push(d);
+			byLevel.set(key, arr);
+		}
+
+		const result: { level: DriverLevel; drivers: Driver[] }[] = [];
+		for (const name of order) {
+			const grp = byLevel.get(name.toLowerCase());
+			if (!grp || grp.length === 0) continue;
+			const def = defs.find(
+				(l) => l.name.toLowerCase() === name.toLowerCase(),
+			) ?? {
+				name,
+				short: name.slice(0, 3).toUpperCase(),
+				color: "#8A8A93",
+			};
+			result.push({ level: def, drivers: grp });
+		}
+		const rest = byLevel.get("unclassified");
+		if (rest && rest.length > 0) {
+			result.push({
+				level: { name: "Unclassified", short: "—", color: "#666" },
+				drivers: rest,
+			});
+		}
+		return result;
+	}, [isPerLevel, inScope, levels]);
 
 	// ── On Board highlight — tower layout stays untouched ────────────────────
 
@@ -501,9 +629,10 @@ export function TimingTower({ state }: { state: AppState }) {
 				kind: "furniture",
 				key: `cls-${cls.name}`,
 				node: (
-					<ClassHeader
-						cls={cls}
-						overallLeadPos={clsDrivers[0]?.position ?? 0}
+					<GroupHeader
+						label={cls.name}
+						colour={cls.color}
+						note={`P${clsDrivers[0]?.position ?? 0}`}
 					/>
 				),
 			});
@@ -516,6 +645,29 @@ export function TimingTower({ state }: { state: AppState }) {
 					key: d.code,
 					driver: classDisplayDriver(d, idx + 1),
 					visible: idx < limit,
+				});
+			});
+		}
+	} else if (isPerLevel) {
+		for (const { level, drivers: lvlDrivers } of levelGroups) {
+			entries.push({
+				kind: "furniture",
+				key: `lvl-${level.name}`,
+				node: (
+					<GroupHeader
+						label={level.name}
+						colour={level.color}
+						note={`${lvlDrivers.length} CAR${lvlDrivers.length === 1 ? "" : "S"}`}
+					/>
+				),
+			});
+			lvlDrivers.forEach((d, idx) => {
+				placedCodes.add(d.code);
+				entries.push({
+					kind: "driver",
+					key: d.code,
+					driver: rankedDriver(d, d.levelPosition ?? idx + 1),
+					visible: true,
 				});
 			});
 		}
@@ -570,7 +722,10 @@ export function TimingTower({ state }: { state: AppState }) {
 		}
 	}
 
-	const towerWidth = isMini ? MINI_TOWER_WIDTH : TOWER_WIDTH;
+	// The mini tower is sized to "chip + code" and nothing else, so anything
+	// extra on the row has to buy its own width rather than squeeze the code.
+	const miniExtra = (driverIdent === "both" ? 26 : 0) + (showLevels ? 34 : 0);
+	const towerWidth = isMini ? MINI_TOWER_WIDTH + miniExtra : TOWER_WIDTH;
 
 	// ── Render ────────────────────────────────────────────────────────────────
 
@@ -622,7 +777,7 @@ export function TimingTower({ state }: { state: AppState }) {
 				>
 					{/* Mode banner (mixed full tower only) */}
 					<AnimatePresence>
-						{!isPerClass && !isMini && MODE_BANNER[mode] && (
+						{!isGrouped && !isMini && MODE_BANNER[mode] && (
 							<motion.div
 								key="banner"
 								initial={{ opacity: 0, height: 0 }}
@@ -666,7 +821,7 @@ export function TimingTower({ state }: { state: AppState }) {
 					    reorders the keyed slots, it never remounts them. */}
 					<div
 						style={
-							isPerClass
+							isGrouped
 								? {
 										maxHeight: 760,
 										overflowY: "auto",
@@ -689,6 +844,8 @@ export function TimingTower({ state }: { state: AppState }) {
 											onboardSet?.has(e.driver.code) ??
 											false
 										}
+										ident={driverIdent ?? "code"}
+										level={levelBadge(e.driver)}
 									/>
 								) : (
 									<Furniture key={e.key}>{e.node}</Furniture>
@@ -697,7 +854,7 @@ export function TimingTower({ state }: { state: AppState }) {
 						</AnimatePresence>
 					</div>
 
-					{!isPerClass &&
+					{!isGrouped &&
 						!isMini &&
 						(scrollEnabled || forcePage > 0) && (
 							<ScrollDots

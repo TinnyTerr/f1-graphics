@@ -14,6 +14,7 @@ import {
 	SERIES_ACCENT,
 	TRACK_STATUS_ACCENT,
 	TRACK_STATUS_LABEL,
+	TRACK_STATUS_LABEL_SHORT,
 } from "../../../shared/types";
 
 // Statuses whose banner uses a light (yellow/white) accent and so needs dark text.
@@ -37,6 +38,24 @@ function formatMs(ms: number): string {
 	if (h > 0)
 		return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
 	return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/**
+ * The clock is the widest thing in either header, and an endurance session's
+ * "5:59:12" is nearly twice the width of a sprint's "12:34" — at a fixed 26px
+ * it filled the whole 135px mini header and left no room for the session
+ * label. Step the size down with the digit count instead.
+ */
+export function clockFontSize(value: string, mini: boolean): number {
+	const len = value.length;
+	if (mini) {
+		if (len <= 5) return 26;
+		if (len <= 7) return 20;
+		return 17;
+	}
+	if (len <= 5) return 26;
+	if (len <= 7) return 23;
+	return 20;
 }
 
 function useCountdown(session: AppState["session"]): string | null {
@@ -79,6 +98,16 @@ export function SessionHeader({
 	const { session, trackStatus, graphics } = state;
 	const seriesAccent = SERIES_ACCENT[graphics.series ?? "F1"];
 
+	// An active class/level filter is invisible on air otherwise — the tower
+	// just looks like a short field. Name what is being shown.
+	const classFilter = state.classes.filter;
+	const levelFilter = state.classes.levelFilter;
+	const filterColour =
+		state.classes.list.find((c) => c.name === classFilter)?.color ??
+		state.classes.levels?.find((l) => l.name === levelFilter)?.color ??
+		null;
+	const filterLabel = [classFilter, levelFilter].filter(Boolean).join(" · ");
+
 	const isTimed = session.type === "timed";
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
 	const flagDarkText = DARK_FLAG_TEXT.has(trackStatus);
@@ -101,6 +130,7 @@ export function SessionHeader({
 			: showLap
 				? `${session.lap}/${session.totalLaps}`
 				: null;
+		const miniFont = miniValue ? clockFontSize(miniValue, true) : 26;
 		return (
 			<div
 				style={{
@@ -124,30 +154,54 @@ export function SessionHeader({
 						borderBottom: `1px solid ${BORDER_DIM}`,
 					}}
 				>
-					<span
-						style={{
-							flex: 1,
-							minWidth: 0,
-							fontSize: 11,
-							fontWeight: 800,
-							color: seriesAccent,
-							letterSpacing: "0.06em",
-							textTransform: "uppercase",
-							whiteSpace: "nowrap",
-							overflow: "hidden",
-							textOverflow: "ellipsis",
-						}}
-					>
-						{sessionType}
-					</span>
+					<div style={{ flex: 1, minWidth: 0 }}>
+						<span
+							style={{
+								display: "block",
+								fontSize: 11,
+								fontWeight: 800,
+								color: seriesAccent,
+								letterSpacing: "0.06em",
+								textTransform: "uppercase",
+								whiteSpace: "nowrap",
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								lineHeight: 1,
+							}}
+						>
+							{sessionType}
+						</span>
+						{/* Segment and final lap were full-header-only detail;
+						    the mini header is the one most often on air. */}
+						{(session.sessionSegment || session.isFinalLap) && (
+							<span
+								style={{
+									display: "block",
+									marginTop: 3,
+									fontSize: 8,
+									fontWeight: 800,
+									letterSpacing: "0.16em",
+									lineHeight: 1,
+									color: session.isFinalLap ? GOLD : TEXT_DIM,
+									whiteSpace: "nowrap",
+									overflow: "hidden",
+									textOverflow: "ellipsis",
+								}}
+							>
+								{session.isFinalLap
+									? "FINAL LAP"
+									: session.sessionSegment}
+							</span>
+						)}
+					</div>
 					{miniValue && (
 						<span
 							style={{
-								fontSize: 26,
+								fontSize: miniFont,
 								fontWeight: 800,
 								color: showTime && clockRunning ? GOLD : "#fff",
 								fontVariantNumeric: "tabular-nums",
-								letterSpacing: "0.02em",
+								letterSpacing: "0.01em",
 								flexShrink: 0,
 								lineHeight: 1,
 							}}
@@ -180,9 +234,7 @@ export function SessionHeader({
 								background: accent,
 							}}
 						>
-							{trackStatus === "fcy"
-								? "FCY"
-								: TRACK_STATUS_LABEL[trackStatus]}
+							{TRACK_STATUS_LABEL_SHORT[trackStatus]}
 						</motion.div>
 					)}
 				</AnimatePresence>
@@ -229,8 +281,8 @@ export function SessionHeader({
 					>
 						{session.name || "SESSION"}
 					</span>
-					{/* Q segment sub-label */}
-					{session.sessionSegment && (
+					{/* Q segment + active filter sub-label */}
+					{(session.sessionSegment || filterLabel) && (
 						<span
 							style={{
 								display: "flex",
@@ -243,6 +295,8 @@ export function SessionHeader({
 								letterSpacing: "0.22em",
 								textTransform: "uppercase",
 								lineHeight: 1,
+								whiteSpace: "nowrap",
+								overflow: "hidden",
 							}}
 						>
 							<motion.span
@@ -256,6 +310,18 @@ export function SessionHeader({
 								}}
 							/>
 							{session.sessionSegment}
+							{session.sessionSegment && filterLabel && " · "}
+							{filterLabel && (
+								<span
+									style={{
+										color: filterColour ?? TEXT_MID,
+										overflow: "hidden",
+										textOverflow: "ellipsis",
+									}}
+								>
+									{filterLabel}
+								</span>
+							)}
 						</span>
 					)}
 				</div>
@@ -266,7 +332,10 @@ export function SessionHeader({
 						<span
 							style={{
 								color: clockRunning ? GOLD : "#fff",
-								fontSize: 26,
+								fontSize: clockFontSize(
+									displayTime ?? "",
+									false,
+								),
 								fontWeight: 800,
 								letterSpacing: "0.02em",
 								lineHeight: 1,

@@ -4,6 +4,7 @@ import {
 	detectVersion,
 	migrateAppState,
 	migrateStateV1toV2,
+	migrateStateV2toV3,
 } from "../server/state/migrate";
 
 // A representative v1 state, matching the shape that shipped in .cache/state.json
@@ -164,7 +165,54 @@ describe("migrateStateV1toV2", () => {
 	});
 });
 
+describe("migrateStateV2toV3", () => {
+	test("drops the dead tyreOverlay flag and leaves everything else alone", () => {
+		const m = migrateStateV2toV3({
+			schemaVersion: 2,
+			graphics: {
+				series: "F2",
+				tyreOverlay: true,
+				popoutsEnabled: false,
+			},
+			trackStatus: "red",
+		});
+		expect(m.graphics).toEqual({ series: "F2", popoutsEnabled: false });
+		expect(m.trackStatus).toBe("red");
+	});
+
+	test("tolerates fragments with no graphics at all", () => {
+		expect(migrateStateV2toV3({ trackStatus: "vsc" })).toEqual({
+			trackStatus: "vsc",
+		});
+		expect(migrateStateV2toV3({})).toEqual({});
+	});
+
+	test("does not mutate its input", () => {
+		const input = { graphics: { tyreOverlay: true } };
+		migrateStateV2toV3(input);
+		expect(input.graphics.tyreOverlay).toBe(true);
+	});
+});
+
 describe("migrateAppState", () => {
+	// A stored v2 state predates ClassState.levels/levelFilter; without the
+	// version bump forcing a defaults pass it would come back with
+	// classes.levels undefined and take the tower down on first render.
+	test("fills in the class levels a v2 state never had", () => {
+		const s = migrateAppState({
+			schemaVersion: 2,
+			classes: { list: [{ name: "GT3", color: "#0f0", driverLimit: 0 }] },
+			graphics: { tyreOverlay: true },
+		});
+		expect(s.schemaVersion).toBe(APP_STATE_VERSION);
+		expect(s.classes.levels).toEqual([]);
+		expect(s.classes.levelFilter).toBeNull();
+		expect(s.classes.list).toHaveLength(1);
+		expect(s.graphics.tower.driverIdent).toBe("code");
+		expect(s.graphics.tower.showLocalYellow).toBe(true);
+		expect("tyreOverlay" in s.graphics).toBe(false);
+	});
+
 	test("produces a complete, current-version state", () => {
 		const s = migrateAppState(V1_STATE);
 		expect(s.schemaVersion).toBe(APP_STATE_VERSION);

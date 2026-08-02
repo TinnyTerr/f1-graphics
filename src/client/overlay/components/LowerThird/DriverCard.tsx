@@ -26,11 +26,28 @@ export function DriverCard({ driver }: { driver: Driver }) {
 			<div
 				style={{
 					display: "flex",
+					flexDirection: "column",
 					alignItems: "center",
+					justifyContent: "center",
+					gap: 4,
 					flexShrink: 0,
 				}}
 			>
 				<PositionChip position={driver.position} size={36} />
+				{/* Car number — the identity the world feed leads with, and the
+				    only one that survives a driver change mid-race. */}
+				<span
+					style={{
+						fontSize: 11,
+						fontWeight: 800,
+						lineHeight: 1,
+						color: showFastest ? PURPLE : teamCol,
+						fontVariantNumeric: "tabular-nums",
+						letterSpacing: "-0.02em",
+					}}
+				>
+					#{driver.number}
+				</span>
 			</div>
 
 			{/* Name + team */}

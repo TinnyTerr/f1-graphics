@@ -11,7 +11,7 @@ import type { UdpStatus } from "../../server/external/udp-types";
  * and recorded replay files both carry it, and are migrated forward on load —
  * see src/server/state/migrate.ts.
  */
-export const APP_STATE_VERSION = 2;
+export const APP_STATE_VERSION = 3;
 
 export interface AppState {
 	schemaVersion: number;
@@ -39,7 +39,30 @@ export interface ClassState {
 	list: RaceClass[];
 	/** null = show all classes; string = only this class. */
 	filter: string | null;
+	/**
+	 * Driver rating tiers (Bronze/Silver/Gold/Platinum in most GT categories).
+	 * Orthogonal to `list`: a class is what the car is, a level is who may
+	 * drive it, so the same class is routinely split across several levels.
+	 */
+	levels: DriverLevel[];
+	/** null = show all levels; string = only drivers of this level. */
+	levelFilter: string | null;
 }
+
+export interface DriverLevel {
+	name: string;
+	/** 1–3 character badge shown on tower rows, e.g. "BRZ". */
+	short: string;
+	color: string;
+}
+
+/** Seed tiers offered by the control panel — the FIA/SRO driver categories. */
+export const DEFAULT_DRIVER_LEVELS: DriverLevel[] = [
+	{ name: "Platinum", short: "PLT", color: "#D6E4F0" },
+	{ name: "Gold", short: "GLD", color: "#E8B923" },
+	{ name: "Silver", short: "SLV", color: "#A8A9AD" },
+	{ name: "Bronze", short: "BRZ", color: "#C87533" },
+];
 
 export interface TrackMapData {
 	/** Mini-sector flags, 0-based; values match TrackStatus keys. */
@@ -97,6 +120,10 @@ export interface Driver {
 	classPosition?: number; // rank within class
 	classGap?: string; // gap to class leader
 	classInterval?: string; // gap to car ahead in same class
+	// Driver rating tier (see ClassState.levels) — optional for the same reason.
+	level?: string; // level name, matched against ClassState.levels
+	levelColor?: string; // resolved colour; falls back to the level definition
+	levelPosition?: number; // rank within class + level
 }
 
 export type DriverStatus =
@@ -169,7 +196,6 @@ export interface GraphicsFlags {
 	sessionLabel?: string | null;
 	lowerThird: LowerThirdConfig | null;
 	popoutsEnabled: boolean;
-	tyreOverlay: boolean;
 	livePiP: boolean;
 	tower: TowerConfig;
 	trackMap: TrackMapConfig;
@@ -186,14 +212,27 @@ export interface GraphicsFlags {
 
 export interface TowerConfig {
 	mode: TowerMode;
-	layout: "mixed" | "per_class";
+	layout: TowerLayout;
 	scroll: boolean;
 	scrollInterval: number; // ms between auto-advances
 	scrollWindowSize: number; // rows per page (0 = fill visible area)
 	pinnedRows: number; // always-visible top rows
 	scrollPage: number; // current manual page (used when scroll=false)
 	timedSortMode: "position" | "laptime" | "gap";
+	/** How a row identifies its driver: three-letter code, car number, or both. */
+	driverIdent: DriverIdent;
+	/** Show the driver's rating-tier badge on each row. */
+	showLevels: boolean;
+	/**
+	 * Show a single (local/sector) yellow on the tower header. Course-wide
+	 * statuses — FCY, SC, VSC, red — always show; only the local yellow is
+	 * optional, because on some feeds it flickers.
+	 */
+	showLocalYellow: boolean;
 }
+
+export type TowerLayout = "mixed" | "per_class" | "per_level";
+export type DriverIdent = "code" | "number" | "both";
 
 export interface TrackMapConfig {
 	visible: boolean;
@@ -350,6 +389,23 @@ export const TRACK_STATUS_LABEL: Record<TrackStatus, string> = {
 	safety_car_ending: "SAFETY CAR IN THIS LAP",
 	red: "RED FLAG",
 	chequered: "CHEQUERED FLAG",
+};
+
+/**
+ * Short forms for the 135px-wide mini tower, where the full labels either wrap
+ * or run past the panel edge ("SAFETY CAR IN THIS LAP" is nearly three times
+ * the available width).
+ */
+export const TRACK_STATUS_LABEL_SHORT: Record<TrackStatus, string> = {
+	green: "GREEN",
+	yellow: "YELLOW",
+	fcy: "FCY",
+	vsc: "VSC",
+	vsc_ending: "VSC ENDING",
+	safety_car: "SAFETY CAR",
+	safety_car_ending: "SC ENDING",
+	red: "RED FLAG",
+	chequered: "CHEQUERED",
 };
 
 // Source styles for race control messages

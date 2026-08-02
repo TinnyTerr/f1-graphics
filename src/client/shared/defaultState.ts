@@ -30,14 +30,13 @@ export function createDefaultState(): AppState {
 		pitLane: {},
 		championship: { visible: false, wdc: [], wcc: [] },
 		raceControl: [],
-		classes: { list: [], filter: null },
+		classes: { list: [], filter: null, levels: [], levelFilter: null },
 		trackMap: { miniSectorFlags: [], driverPositions: {} },
 		graphics: {
 			series: "F1",
 			sessionLabel: null,
 			lowerThird: null,
 			popoutsEnabled: true,
-			tyreOverlay: false,
 			livePiP: false,
 			tower: {
 				mode: "gap",
@@ -48,6 +47,9 @@ export function createDefaultState(): AppState {
 				pinnedRows: 3,
 				scrollPage: 0,
 				timedSortMode: "position",
+				driverIdent: "code",
+				showLevels: false,
+				showLocalYellow: true,
 			},
 			trackMap: {
 				visible: false,

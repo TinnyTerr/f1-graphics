@@ -69,6 +69,8 @@ Two completely separate React apps sharing `src/client/shared/` types and utilit
 - `primitives.tsx` — shared visual building blocks (panel shells, borders, position chips) implementing the timing-tower design language; reused across most overlay components instead of duplicating inline styles.
 
 **Control panel** (`src/client/control/`) — operator UI at `/control`, tabbed: SESSION, DRIVERS, CLASSES, GRAPHICS, TRACK MAP, REPLAY, EXTERNAL, LOG.
+- `ui.tsx` — the shared control widgets (`Panel`, `Row`, `Label`, `Toggle`, `Segmented`, `NumberField`, `DriverChip`, `inp`, `btn`). Panels compose these rather than redefining their own `inp`/`btn` literals.
+- CLASSES owns the *data* — the class list, the driver rating levels, and the two filters. GRAPHICS owns how the tower *renders* them (layout, scroll, driver ident, level badges). Don't put tower presentation controls back on the CLASSES tab.
 
 Both apps connect via `useWebSocket` (auto-reconnecting, message-queuing hook) and apply incoming patches with a local `deepMerge`. The overlay additionally uses `useGraphicEvents` to manage a short-lived event queue for popouts (max 4 concurrent, auto-dismissed after per-kind lifetimes).
 
@@ -79,6 +81,10 @@ All styling uses **inline React styles** — no CSS modules, no Tailwind utility
 ### Types
 
 `src/client/shared/types.ts` is the canonical schema. It is imported by both the server and both React apps. The `AppState` interface is the entire application state; `GraphicEvent` types are fire-and-forget and never mutate state; `GraphicsFlags` inside `AppState` controls all broadcast-visible overlay state.
+
+Two orthogonal ways of dividing the field: **classes** (`ClassState.list`, what the car is — LMP2, GT3) and **driver levels** (`ClassState.levels`, who may drive it — Bronze/Silver/Gold/Platinum). The same class is routinely split across several levels, so `graphics.tower.layout` offers `per_class` and `per_level` separately, and `classes.filter` / `classes.levelFilter` both apply in every layout.
+
+Adding or removing an `AppState` field means bumping `APP_STATE_VERSION` and adding a step to `migrateFragment` — `migrateAppState` short-circuits on a version match, so without the bump a persisted state never gets the defaults pass and comes back missing the new field.
 
 ## Code style
 
