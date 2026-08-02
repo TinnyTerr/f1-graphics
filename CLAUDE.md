@@ -19,7 +19,7 @@ bunx biome check src/
 bunx biome lint src/
 bunx biome format --write src/
 
-# Run all tests (157 tests across 13 files)
+# Run all tests (161 tests across 13 files)
 bun test
 
 # Run a single test file
@@ -152,7 +152,7 @@ Two orthogonal ways of dividing the field: **classes** (`ClassState.list`, what 
 
 `graphics.replayBug` (the on-air REPLAY graphic) and `state.replay` (the playback engine) are deliberately separate. They were one flag until v2, which meant playing back a recording blanked the tower, lower third, race control, popouts and track map for its entire duration. Overlay suppression follows `replayBug`, never the engine.
 
-Adding or removing an `AppState` field means bumping `APP_STATE_VERSION` (currently 3) and adding a step to `migrateFragment` in `src/server/state/migrate.ts` — `migrateAppState` short-circuits on a version match, so without the bump a persisted state never gets the defaults pass and comes back missing the new field. Migrations must tolerate deep-partial fragments: replay files embed `AppState` slices where most keys are absent, and the same code runs over both.
+Adding or removing an `AppState` field means bumping `APP_STATE_VERSION` (currently 4) and adding a step to `migrateFragment` in `src/server/state/migrate.ts` — `migrateAppState` short-circuits on a version match, so without the bump a persisted state never gets the defaults pass and comes back missing the new field. Migrations must tolerate deep-partial fragments: replay files embed `AppState` slices where most keys are absent, and the same code runs over both.
 
 ### Tests (`src/__tests__/`)
 

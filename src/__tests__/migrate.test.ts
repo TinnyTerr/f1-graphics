@@ -5,6 +5,7 @@ import {
 	migrateAppState,
 	migrateStateV1toV2,
 	migrateStateV2toV3,
+	migrateStateV3toV4,
 } from "../server/state/migrate";
 
 // A representative v1 state, matching the shape that shipped in .cache/state.json
@@ -194,6 +195,49 @@ describe("migrateStateV2toV3", () => {
 	});
 });
 
+describe("migrateStateV3toV4", () => {
+	const towerOf = (o: Record<string, unknown>) =>
+		(o.graphics as Record<string, Record<string, unknown>>).tower;
+
+	test("only the gap sort meant distance-based ranking", () => {
+		for (const [sort, ranking] of [
+			["gap", "distance"],
+			["laptime", "laptime"],
+			["position", "laptime"],
+		]) {
+			const m = migrateStateV3toV4({
+				schemaVersion: 3,
+				graphics: { tower: { mode: "gap", timedSortMode: sort } },
+			});
+			expect(towerOf(m)).toEqual({ mode: "gap", timedRanking: ranking });
+		}
+	});
+
+	test("leaves a tower that never carried the field alone", () => {
+		const m = migrateStateV3toV4({
+			schemaVersion: 3,
+			graphics: { tower: { scrollPage: 2 } },
+		});
+		expect(towerOf(m)).toEqual({ scrollPage: 2 });
+	});
+
+	test("tolerates fragments with no graphics or no tower", () => {
+		expect(migrateStateV3toV4({ trackStatus: "sc" })).toEqual({
+			trackStatus: "sc",
+		});
+		expect(migrateStateV3toV4({ graphics: { series: "F3" } })).toEqual({
+			graphics: { series: "F3" },
+		});
+		expect(migrateStateV3toV4({})).toEqual({});
+	});
+
+	test("does not mutate its input", () => {
+		const input = { graphics: { tower: { timedSortMode: "gap" } } };
+		migrateStateV3toV4(input);
+		expect(input.graphics.tower.timedSortMode).toBe("gap");
+	});
+});
+
 describe("migrateAppState", () => {
 	// A stored v2 state predates ClassState.levels/levelFilter; without the
 	// version bump forcing a defaults pass it would come back with
@@ -218,6 +262,7 @@ describe("migrateAppState", () => {
 		expect(s.schemaVersion).toBe(APP_STATE_VERSION);
 		// Migrated values survive…
 		expect(s.graphics.tower.mode).toBe("interval");
+		expect(s.graphics.tower.timedRanking).toBe("laptime");
 		expect(s.graphics.replayBug.visible).toBe(true);
 		// …and fields v1 never had are filled from defaults.
 		expect(s.graphics.popoutsEnabled).toBe(true);

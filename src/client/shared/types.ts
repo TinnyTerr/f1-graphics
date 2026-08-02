@@ -11,7 +11,7 @@ import type { UdpStatus } from "../../server/external/udp-types";
  * and recorded replay files both carry it, and are migrated forward on load —
  * see src/server/state/migrate.ts.
  */
-export const APP_STATE_VERSION = 3;
+export const APP_STATE_VERSION = 4;
 
 export interface AppState {
 	schemaVersion: number;
@@ -218,7 +218,16 @@ export interface TowerConfig {
 	scrollWindowSize: number; // rows per page (0 = fill visible area)
 	pinnedRows: number; // always-visible top rows
 	scrollPage: number; // current manual page (used when scroll=false)
-	timedSortMode: "position" | "laptime" | "gap";
+	/**
+	 * What a *timed* session (`SessionState.type === "timed"`) is actually
+	 * ranking on. `session.type` only says how the session ends, so practice /
+	 * qualifying and a timed endurance race look identical to the tower:
+	 * - `laptime` — best lap decides the order, so the value column shows lap
+	 *   times and rows sort by them.
+	 * - `distance` — track position decides the order (endurance), so the value
+	 *   column follows `mode` (gap/interval/…) and rows sort by position.
+	 */
+	timedRanking: TimedRanking;
 	/** How a row identifies its driver: three-letter code, car number, or both. */
 	driverIdent: DriverIdent;
 	/** Show the driver's rating-tier badge on each row. */
@@ -232,6 +241,7 @@ export interface TowerConfig {
 }
 
 export type TowerLayout = "mixed" | "per_class" | "per_level";
+export type TimedRanking = "laptime" | "distance";
 export type DriverIdent = "code" | "number" | "both";
 
 export interface TrackMapConfig {

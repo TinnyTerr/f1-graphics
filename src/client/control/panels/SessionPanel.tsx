@@ -380,7 +380,9 @@ export function SessionPanel({
 									))}
 								</div>
 
-								{/* Timed sort mode */}
+								{/* What the timed session ranks on: best lap
+								    (practice/qualifying) or distance covered
+								    (endurance race). */}
 								<div
 									style={{
 										display: "flex",
@@ -395,16 +397,18 @@ export function SessionPanel({
 											flexShrink: 0,
 										}}
 									>
-										Sort
+										Ranked on
 									</span>
 									{(
 										[
-											{ value: "position", label: "POS" },
 											{
 												value: "laptime",
-												label: "LAPTIME",
+												label: "LAP TIME",
 											},
-											{ value: "gap", label: "GAP" },
+											{
+												value: "distance",
+												label: "DISTANCE",
+											},
 										] as const
 									).map(({ value, label }) => (
 										<button
@@ -413,8 +417,7 @@ export function SessionPanel({
 											style={{
 												...btnBase(
 													state.graphics.tower
-														.timedSortMode ===
-														value,
+														.timedRanking === value,
 												),
 												fontSize: 10,
 												padding: "4px 9px",
@@ -423,8 +426,7 @@ export function SessionPanel({
 												send({
 													graphics: {
 														tower: {
-															timedSortMode:
-																value,
+															timedRanking: value,
 														},
 													},
 												})

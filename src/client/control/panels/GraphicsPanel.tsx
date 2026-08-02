@@ -461,20 +461,22 @@ export function GraphicsPanel({
 							</Row>
 						)}
 						<Row>
-							<Label>Timed sort</Label>
+							<Label>Timed session</Label>
 							<Segmented
 								small
-								value={tower.timedSortMode}
+								value={tower.timedRanking}
 								options={[
-									{ value: "position", label: "POS" },
-									{ value: "laptime", label: "LAPTIME" },
-									{ value: "gap", label: "GAP" },
+									{ value: "laptime", label: "LAP TIME" },
+									{ value: "distance", label: "DISTANCE" },
 								]}
-								onChange={(v) =>
-									sendTower({ timedSortMode: v })
-								}
+								onChange={(v) => sendTower({ timedRanking: v })}
 							/>
 						</Row>
+						<Hint>
+							Lap time ranks practice/qualifying on best lap.
+							Distance is a timed race — rows keep their track
+							order and show the normal gap/interval column.
+						</Hint>
 					</div>
 				</Panel>
 			</div>

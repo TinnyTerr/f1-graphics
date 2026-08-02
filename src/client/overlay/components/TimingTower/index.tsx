@@ -17,6 +17,7 @@ import type {
 	DriverIdent,
 	DriverLevel,
 	RaceClass,
+	TowerLayout,
 	TowerMode,
 	TrackStatus,
 } from "../../../shared/types";
@@ -28,6 +29,22 @@ import { SessionHeader } from "./SessionHeader";
 
 const TOWER_WIDTH = 280;
 const MINI_TOWER_WIDTH = 135;
+
+// Fixed so the grouped-list clip height below can be worked out arithmetically
+// rather than measured; GroupHeader pins itself to it.
+const GROUP_HEADER_HEIGHT = 27;
+
+// Grouped layouts don't page-scroll, so a long field is simply clipped. The
+// overlay canvas is a fixed 1920×1080 and App.tsx pins the tower at top: 80,
+// so the budget for the list is what is left once the tallest the session
+// header ever reaches (accent bar + main row + flag strip ≈ 87) and a bottom
+// safe margin are taken out.
+const CANVAS_HEIGHT = 1080;
+const TOWER_TOP = 80;
+const TOWER_BOTTOM_MARGIN = 24;
+const SESSION_HEADER_MAX_HEIGHT = 100;
+const GROUPED_HEIGHT_BUDGET =
+	CANVAS_HEIGHT - TOWER_TOP - SESSION_HEADER_MAX_HEIGHT - TOWER_BOTTOM_MARGIN;
 
 const WIDTH_TWEEN = {
 	duration: 0.32,
@@ -114,20 +131,6 @@ function parseLapTime(t: string | null | undefined): number {
 	return Number.isFinite(v) ? v : Number.POSITIVE_INFINITY;
 }
 
-// One lap down always sorts behind any time gap, however large.
-const LAP_WEIGHT = 1e6;
-
-// "LEADER" → 0, "+1.234" → 1.234, "+2 LAPS" → 2e6, unknown → Infinity.
-function parseGap(g: string | null | undefined): number {
-	const s = g?.trim().toUpperCase() ?? "";
-	if (!s || s === "---") return Number.POSITIVE_INFINITY;
-	if (s === "LEADER") return 0;
-	const laps = s.match(/^\+?\s*(\d+(?:\.\d+)?)\s*LAPS?$/);
-	if (laps) return Number(laps[1]) * LAP_WEIGHT;
-	const v = parseClock(s.replace(/^\+/, ""));
-	return Number.isFinite(v) ? v : Number.POSITIVE_INFINITY;
-}
-
 // Subtracting the keys breaks down when both are Infinity (NaN comparator →
 // the engine keeps the original order), so compare and fall back to position.
 function byKeyThenPosition(key: (d: Driver) => number) {
@@ -157,6 +160,8 @@ function GroupHeader({
 				alignItems: "center",
 				gap: 7,
 				padding: "5px 10px",
+				height: GROUP_HEADER_HEIGHT,
+				boxSizing: "border-box",
 				background: SURFACE_RAISED,
 				borderTop: `1px solid ${BORDER_DIM}`,
 				borderBottom: `2px solid ${colour}`,
@@ -245,7 +250,7 @@ function DriverSlot({
 	visible,
 	mini,
 	mode,
-	isTimed,
+	showLapTimes,
 	onboard,
 	ident,
 	level,
@@ -254,7 +259,7 @@ function DriverSlot({
 	visible: boolean;
 	mini: boolean;
 	mode: TowerMode;
-	isTimed: boolean;
+	showLapTimes: boolean;
 	onboard: boolean;
 	ident: DriverIdent;
 	level?: LevelBadge;
@@ -296,7 +301,7 @@ function DriverSlot({
 						<TowerRow
 							driver={driver}
 							mode={mode}
-							isTimed={isTimed}
+							showLapTimes={showLapTimes}
 							onboard={onboard}
 							ident={ident}
 							level={level}
@@ -352,7 +357,7 @@ export function TimingTower({ state }: { state: AppState }) {
 		scrollWindowSize: windowSize,
 		pinnedRows,
 		scrollPage: forcePage,
-		timedSortMode,
+		timedRanking,
 		driverIdent,
 		showLevels,
 		showLocalYellow,
@@ -371,9 +376,26 @@ export function TimingTower({ state }: { state: AppState }) {
 	if (rawMode !== "hidden") lastVisibleModeRef.current = rawMode;
 	const mode = rawMode === "hidden" ? lastVisibleModeRef.current : rawMode;
 
-	const isTimed = session.type === "timed";
-	const isPerClass = layout === "per_class";
-	const isPerLevel = layout === "per_level";
+	// A timed session that ranks on lap time (practice/qualifying) shows lap
+	// times in the value column and sorts by them. A timed *distance* race
+	// (endurance) is an ordinary race as far as the tower is concerned.
+	const byLapTime = session.type === "timed" && timedRanking === "laptime";
+
+	// A filter is itself a grouping decision. Isolating GT3 should look exactly
+	// like the per-class tower with every other class dropped — header strip,
+	// class positions, class gaps — not a bare renumbered list that gives no
+	// clue on air what is being shown. Same for a rating tier. An explicitly
+	// chosen layout still wins, so per_level + a class filter stays per_level.
+	const groupBy: TowerLayout =
+		layout !== "mixed"
+			? layout
+			: classFilter
+				? "per_class"
+				: levelFilter
+					? "per_level"
+					: "mixed";
+	const isPerClass = groupBy === "per_class";
+	const isPerLevel = groupBy === "per_level";
 	const isGrouped = isPerClass || isPerLevel;
 	const isMini = isMiniMode(mode);
 	const accent = TRACK_STATUS_ACCENT[trackStatus];
@@ -401,19 +423,17 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	const sorted = useMemo(() => {
 		const arr = [...drivers];
-		if (isTimed && timedSortMode === "laptime") {
+		if (byLapTime) {
 			arr.sort(
 				byKeyThenPosition((d) =>
 					parseLapTime(d.fastestLap ?? d.lastLap),
 				),
 			);
-		} else if (isTimed && timedSortMode === "gap") {
-			arr.sort(byKeyThenPosition((d) => parseGap(d.gap)));
 		} else {
 			arr.sort((a, b) => a.position - b.position);
 		}
 		return arr;
-	}, [drivers, isTimed, timedSortMode]);
+	}, [drivers, byLapTime]);
 
 	// Both filters apply in every layout — an operator who isolates GT3 or the
 	// Bronze tier means it whether or not the tower is grouped.
@@ -424,22 +444,10 @@ export function TimingTower({ state }: { state: AppState }) {
 		return arr;
 	}, [sorted, classFilter, levelFilter]);
 
-	const filtered = useMemo(() => {
-		if (isGrouped) return inScope;
-		// Isolating a single class makes its own positions and gaps the honest
-		// ones to show; any other narrowing only renumbers.
-		if (classFilter)
-			return inScope.map((d, i) =>
-				classDisplayDriver(d, d.classPosition ?? i + 1),
-			);
-		if (levelFilter) return inScope.map((d, i) => rankedDriver(d, i + 1));
-		return inScope;
-	}, [inScope, classFilter, levelFilter, isGrouped]);
-
 	const fightGroups = useMemo(() => {
 		if (isGrouped || isMini) return new Map<string, Driver[]>();
 		const groups = new Map<string, Driver[]>();
-		for (const d of filtered) {
+		for (const d of inScope) {
 			if (d.inFight) {
 				const g = groups.get(d.inFight) ?? [];
 				g.push(d);
@@ -451,7 +459,7 @@ export function TimingTower({ state }: { state: AppState }) {
 			if (grp.length < 2) groups.delete(id);
 		}
 		return groups;
-	}, [filtered, isGrouped, isMini]);
+	}, [inScope, isGrouped, isMini]);
 
 	// ── Scroll state ───────────────────────────────────────────────────────────
 
@@ -460,7 +468,7 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	const activePage = scrollEnabled ? localPage : forcePage;
 
-	const totalDriversForScroll = isGrouped ? 0 : filtered.length;
+	const totalDriversForScroll = isGrouped ? 0 : inScope.length;
 	useEffect(() => {
 		if (!scrollEnabled || isGrouped) {
 			if (timerRef.current) clearInterval(timerRef.current);
@@ -597,7 +605,7 @@ export function TimingTower({ state }: { state: AppState }) {
 	// ── Scroll window ─────────────────────────────────────────────────────────
 
 	const ws = windowSize > 0 ? windowSize : 10;
-	const restDrivers = filtered.slice(pinnedRows);
+	const restDrivers = inScope.slice(pinnedRows);
 	const windowStart = activePage * ws;
 	const windowedRest =
 		mode === "mini_tower"
@@ -673,14 +681,14 @@ export function TimingTower({ state }: { state: AppState }) {
 		}
 	} else {
 		const visibleCodes = new Set(
-			[...filtered.slice(0, pinnedRows), ...windowedRest].map(
+			[...inScope.slice(0, pinnedRows), ...windowedRest].map(
 				(d) => d.code,
 			),
 		);
 		const renderedFights = new Set<string>();
 		const hiddenByFight = new Set<string>();
 
-		for (const d of filtered) {
+		for (const d of inScope) {
 			const fightId = d.inFight;
 			if (
 				fightId &&
@@ -720,6 +728,30 @@ export function TimingTower({ state }: { state: AppState }) {
 				visible: false,
 			});
 		}
+	}
+
+	// Clip the grouped list on an entry boundary rather than at a round number
+	// that slices the last row in half. Walk the entries adding up the heights
+	// they actually render at (hidden slots collapse to zero), stop before the
+	// first one that would overflow the budget, and cut back to the end of the
+	// last driver row so a group header is never left dangling with nothing
+	// under it. undefined — no cap at all — in the paged mixed layout.
+	let groupedMaxHeight: number | undefined;
+	if (isGrouped) {
+		let used = 0;
+		let lastRowEnd = 0;
+		for (const e of entries) {
+			const h =
+				e.kind === "furniture"
+					? GROUP_HEADER_HEIGHT
+					: e.visible
+						? ROW_HEIGHT
+						: 0;
+			if (used + h > GROUPED_HEIGHT_BUDGET) break;
+			used += h;
+			if (e.kind === "driver" && e.visible) lastRowEnd = used;
+		}
+		groupedMaxHeight = lastRowEnd;
 	}
 
 	// The mini tower is sized to "chip + code" and nothing else, so anything
@@ -821,13 +853,12 @@ export function TimingTower({ state }: { state: AppState }) {
 					    reorders the keyed slots, it never remounts them. */}
 					<div
 						style={
-							isGrouped
-								? {
-										maxHeight: 760,
-										overflowY: "auto",
-										scrollbarWidth: "none",
+							groupedMaxHeight === undefined
+								? undefined
+								: {
+										maxHeight: groupedMaxHeight,
+										overflowY: "hidden",
 									}
-								: undefined
 						}
 					>
 						<AnimatePresence initial={false}>
@@ -839,7 +870,7 @@ export function TimingTower({ state }: { state: AppState }) {
 										visible={e.visible}
 										mini={isMini}
 										mode={mode}
-										isTimed={isTimed}
+										showLapTimes={byLapTime}
 										onboard={
 											onboardSet?.has(e.driver.code) ??
 											false

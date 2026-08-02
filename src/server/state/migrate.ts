@@ -175,11 +175,40 @@ export function migrateStateV2toV3(input: unknown): Obj {
 	return out;
 }
 
+/**
+ * v3 → v4 replaced the tower's `timedSortMode` ("position" | "laptime" | "gap")
+ * with `timedRanking` ("laptime" | "distance"). The old field only chose a sort
+ * order — the value column always showed lap times in a timed session, so a
+ * timed *endurance* race read "NO TIME" on every row however it was sorted.
+ *
+ * Only "gap" expressed an interest in distance-based ordering, so it maps to
+ * `distance`; everything else keeps the lap-time presentation it already had.
+ */
+export function migrateStateV3toV4(input: unknown): Obj {
+	if (!isObj(input)) return {};
+	const out = structuredClone(input) as Obj;
+	if (!isObj(out.graphics)) return out;
+
+	const g: Obj = { ...out.graphics };
+	if (isObj(g.tower)) {
+		const tower: Obj = { ...g.tower };
+		if ("timedSortMode" in tower) {
+			tower.timedRanking =
+				tower.timedSortMode === "gap" ? "distance" : "laptime";
+			delete tower.timedSortMode;
+		}
+		g.tower = tower;
+	}
+	out.graphics = g;
+	return out;
+}
+
 /** Migrate a fragment through every version up to the current one. */
 export function migrateFragment(input: unknown, fromVersion: number): Obj {
 	let out = isObj(input) ? (structuredClone(input) as Obj) : {};
 	if (fromVersion < 2) out = migrateStateV1toV2(out);
 	if (fromVersion < 3) out = migrateStateV2toV3(out);
+	if (fromVersion < 4) out = migrateStateV3toV4(out);
 	return out;
 }
 

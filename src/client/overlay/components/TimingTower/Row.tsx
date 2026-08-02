@@ -111,7 +111,7 @@ function LevelChip({ level, faded }: { level: LevelBadge; faded: boolean }) {
 function getInfoValue(
 	driver: Driver,
 	mode: TowerMode,
-	isTimed: boolean,
+	showLapTimes: boolean,
 ): ReactNode {
 	if (
 		driver.status === "dnf" ||
@@ -146,7 +146,10 @@ function getInfoValue(
 		}
 	}
 
-	if (isTimed) return driver.fastestLap ?? driver.lastLap ?? "NO TIME";
+	// Lap-time sessions replace the value column outright: the order is decided
+	// by best lap, so a gap or interval there would mean nothing. Distance-based
+	// timed sessions (endurance) fall through to the normal mode.
+	if (showLapTimes) return driver.fastestLap ?? driver.lastLap ?? "NO TIME";
 
 	switch (mode) {
 		case "gap":
@@ -225,7 +228,7 @@ function rowStripeColour(driver: Driver, faded: boolean): string {
 export function TowerRow({
 	driver,
 	mode,
-	isTimed = false,
+	showLapTimes = false,
 	rowHeight = ROW_HEIGHT,
 	onboard = false,
 	ident = "code",
@@ -233,7 +236,7 @@ export function TowerRow({
 }: {
 	driver: Driver;
 	mode: TowerMode;
-	isTimed?: boolean;
+	showLapTimes?: boolean;
 	rowHeight?: number;
 	onboard?: boolean;
 	ident?: DriverIdent;
@@ -283,10 +286,10 @@ export function TowerRow({
 				? FLASH_DOWN
 				: baseBg;
 
-	const infoValue = getInfoValue(driver, mode, isTimed);
+	const infoValue = getInfoValue(driver, mode, showLapTimes);
 
 	const valueColour =
-		isFastest && isTimed
+		isFastest && showLapTimes
 			? PURPLE
 			: faded
 				? "#52525A"
@@ -372,7 +375,7 @@ export function TowerRow({
 								color: valueColour,
 								fontSize: valueFontSize(infoValue, 11),
 								fontWeight:
-									driver.gap === "LEADER" || isTimed
+									driver.gap === "LEADER" || showLapTimes
 										? 700
 										: 400,
 								textAlign: "right",
