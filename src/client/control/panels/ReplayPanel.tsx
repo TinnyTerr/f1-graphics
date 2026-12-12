@@ -248,6 +248,7 @@ export function ReplayPanel({
 							onChange={(e) => {
 								if (e.target.files?.[0])
 									uploadFile(e.target.files[0]);
+								e.target.value = "";
 							}}
 						/>
 					</div>
@@ -315,14 +316,16 @@ export function ReplayPanel({
 							min={0.1}
 							step={0.1}
 							value={speed}
-							onChange={(e) =>
-								applySpeed(parseFloat(e.target.value) || 1)
-							}
+							onChange={(e) => {
+								const next = parseFloat(e.target.value);
+								if (Number.isFinite(next) && next > 0)
+									applySpeed(next);
+							}}
 						/>
 						<button
 							type="button"
 							style={btn(false, "#1e2a4a", "#4477ff")}
-							onClick={() => apiCall("/replay/start", "POST")}
+							onClick={() => applySpeed(speed)}
 						>
 							APPLY
 						</button>

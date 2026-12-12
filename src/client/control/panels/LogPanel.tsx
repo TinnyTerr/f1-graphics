@@ -52,8 +52,9 @@ export function LogPanel({
 	useEffect(() => subscribe(handleMessage), [subscribe, handleMessage]);
 
 	useEffect(() => {
-		if (!paused) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-	}, [paused]);
+		if (!paused && entries.length > 0)
+			bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+	}, [paused, entries.length]);
 
 	const filtered = filter
 		? entries.filter(

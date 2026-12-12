@@ -92,7 +92,10 @@ export function GraphicsPanel({
 	// building before hitting SHOW — but it seeds from whatever is currently
 	// on air, so the panel opens reflecting reality instead of "simple/none".
 	const ltType = useServerField<LTType>(lt?.type ?? "simple");
-	const ltDrivers = useServerField<string[]>(lt?.drivers ?? []);
+	const ltDrivers = useServerField<string[]>(
+		lt?.drivers ?? [],
+		(a, b) => a.length === b.length && a.every((v, i) => v === b[i]),
+	);
 
 	// Fight groups live on the drivers themselves (driver.inFight). Deriving the
 	// active group from state rather than remembering a client-generated id means

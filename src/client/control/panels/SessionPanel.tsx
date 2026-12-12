@@ -9,6 +9,13 @@ import type {
 
 function parseDurationToMs(s: string): number | null {
 	const parts = s.trim().split(":");
+	if (parts.length === 3) {
+		const h = parseInt(parts[0] ?? "", 10);
+		const m = parseInt(parts[1] ?? "", 10);
+		const sec = parseInt(parts[2] ?? "", 10);
+		if (!Number.isNaN(h) && !Number.isNaN(m) && !Number.isNaN(sec))
+			return (h * 3600 + m * 60 + sec) * 1000;
+	}
 	if (parts.length === 2) {
 		const m = parseInt(parts[0] ?? "", 10);
 		const sec = parseInt(parts[1] ?? "", 10);
@@ -141,6 +148,7 @@ export function SessionPanel({
 		send({
 			session: { clockStartedAt: Date.now(), clockTotalMs: ms },
 		});
+		setClockInput("");
 	}
 
 	function stopClock() {
@@ -156,6 +164,7 @@ export function SessionPanel({
 		} else {
 			send({ session: { clockStartedAt: null } });
 		}
+		setClockInput("");
 	}
 
 	function adjustClock(deltaMs: number) {
@@ -178,13 +187,16 @@ export function SessionPanel({
 				},
 			});
 		}
+		setClockInput("");
 	}
 
 	function sendRC(text: string) {
+		const cleaned = text.trim();
+		if (!cleaned) return;
 		const msg: RaceControlMessage = {
 			id: `rc-${Date.now()}`,
 			source: rcSource,
-			message: text.trim().toUpperCase(),
+			message: cleaned.toUpperCase(),
 			priority: "info",
 			timestamp: Date.now(),
 		};

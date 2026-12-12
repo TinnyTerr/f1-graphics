@@ -1,7 +1,11 @@
 import mqtt from "mqtt";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useServerField } from "../useServerField";
-import type { AppState, DeepPartial } from "../../shared/types";
+import {
+	buildDrivers,
+	flagToTrackStatus,
+	openf1SessionToInfo,
+	rcMessageFromOpenF1,
+} from "../../../server/external/openf1-transform";
 // openf1 types and transforms are pure TS — safe to import in browser bundle
 import type {
 	OpenF1Driver,
@@ -13,16 +17,8 @@ import type {
 	OpenF1Status,
 	OpenF1Stint,
 } from "../../../server/external/openf1-types";
-import {
-	bestLapPerDriver,
-	buildDrivers,
-	flagToTrackStatus,
-	lastLapPerDriver,
-	latestPerDriver,
-	latestStintPerDriver,
-	openf1SessionToInfo,
-	rcMessageFromOpenF1,
-} from "../../../server/external/openf1-transform";
+import type { AppState, DeepPartial } from "../../shared/types";
+import { useServerField } from "../useServerField";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -92,7 +88,13 @@ const btnStyle = (
 	cursor: "pointer",
 });
 
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+function Panel({
+	title,
+	children,
+}: {
+	title: string;
+	children: React.ReactNode;
+}) {
 	return (
 		<div
 			style={{
@@ -129,11 +131,11 @@ function Row({
 	children: React.ReactNode;
 }) {
 	return (
-		<label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+		<div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
 			<span style={{ fontSize: 10, color: "#555" }}>{label}</span>
 			{hint && <span style={{ fontSize: 9, color: "#333" }}>{hint}</span>}
 			{children}
-		</label>
+		</div>
 	);
 }
 
@@ -202,22 +204,15 @@ export function OpenF1Panel({
 	const mqttRef = useRef<ReturnType<typeof mqtt.connect> | null>(null);
 	const liveRef = useRef<LiveState>(emptyLive());
 	const rebuildTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-	const initialised = useRef(false);
-
-	// Sync form fields with server config (once, when status first arrives
-	// over the WebSocket)
-	useEffect(() => {
-		if (!serverStatus || initialised.current) return;
-		initialised.current = true;
-		sessionKeyInput.set(String(serverStatus.config.sessionKey));
-		if (serverStatus.config.email) email.set(serverStatus.config.email);
-	}, [serverStatus]);
+	const mountedRef = useRef(true);
 
 	// Disconnect MQTT on unmount
 	useEffect(() => {
+		mountedRef.current = true;
 		return () => {
+			mountedRef.current = false;
 			mqttRef.current?.end(true);
+			mqttRef.current = null;
 			if (rebuildTimerRef.current) clearTimeout(rebuildTimerRef.current);
 		};
 	}, []);
@@ -243,12 +238,19 @@ export function OpenF1Panel({
 
 			const maxLap =
 				s.lastLaps.size > 0
-					? Math.max(...Array.from(s.lastLaps.values()).map((l) => l.lap_number))
+					? Math.max(
+							...Array.from(s.lastLaps.values()).map(
+								(l) => l.lap_number,
+							),
+						)
 					: null;
 
 			const patch: DeepPartial<AppState> = { drivers };
 			if (s.sessionInfo) {
-				patch.session = { ...openf1SessionToInfo(s.sessionInfo), lap: maxLap };
+				patch.session = {
+					...openf1SessionToInfo(s.sessionInfo),
+					lap: maxLap,
+				};
 			}
 			send(patch);
 
@@ -298,13 +300,15 @@ export function OpenF1Panel({
 				case "v1/position": {
 					const p = msg as unknown as OpenF1Position;
 					const ex = s.positions.get(p.driver_number);
-					if (!ex || p.date > ex.date) s.positions.set(p.driver_number, p);
+					if (!ex || p.date > ex.date)
+						s.positions.set(p.driver_number, p);
 					break;
 				}
 				case "v1/intervals": {
 					const i = msg as unknown as OpenF1Interval;
 					const ex = s.intervals.get(i.driver_number);
-					if (!ex || i.date > ex.date) s.intervals.set(i.driver_number, i);
+					if (!ex || i.date > ex.date)
+						s.intervals.set(i.driver_number, i);
 					break;
 				}
 				case "v1/laps": {
@@ -314,7 +318,10 @@ export function OpenF1Panel({
 						if (!exLast || l.lap_number > exLast.lap_number)
 							s.lastLaps.set(l.driver_number, l);
 						const exBest = s.bestLaps.get(l.driver_number);
-						if (!exBest?.lap_duration || l.lap_duration < exBest.lap_duration)
+						if (
+							!exBest?.lap_duration ||
+							l.lap_duration < exBest.lap_duration
+						)
 							s.bestLaps.set(l.driver_number, l);
 					}
 					break;
@@ -348,45 +355,76 @@ export function OpenF1Panel({
 	async function handleMqttConnect() {
 		setMqttUi((prev) => ({ ...prev, connecting: true, error: null }));
 
-		// Fetch token via server proxy (avoids CORS on direct browser → openf1.org request)
-		const res = await apiPost("/external/openf1/token", { email, password });
-		if (!res.ok) {
-			const err = await res.json().catch(() => ({ error: "Token fetch failed" }));
+		let accessToken: string;
+		try {
+			// Fetch token via server proxy (avoids CORS on direct browser → openf1.org request)
+			const res = await apiPost("/external/openf1/token", {
+				email: email.value,
+				password: password.value,
+			});
+			if (!mountedRef.current) return;
+			if (!res.ok) {
+				const err = await res
+					.json()
+					.catch(() => ({ error: "Token fetch failed" }));
+				setMqttUi((prev) => ({
+					...prev,
+					connecting: false,
+					error: (err as { error: string }).error,
+				}));
+				return;
+			}
+			const data = (await res.json()) as { access_token: string };
+			if (!mountedRef.current) return;
+			accessToken = data.access_token;
+			email.commit();
+			password.commit();
+		} catch (err) {
+			if (!mountedRef.current) return;
 			setMqttUi((prev) => ({
 				...prev,
 				connecting: false,
-				error: (err as { error: string }).error,
+				error: String(err),
 			}));
 			return;
 		}
-		const { access_token } = (await res.json()) as { access_token: string };
 
+		mqttRef.current?.end(true);
 		liveRef.current = emptyLive();
 
 		const client = mqtt.connect("wss://mqtt.openf1.org:8084/mqtt", {
 			username: email.value,
-			password: access_token,
+			password: accessToken,
 			reconnectPeriod: 5000,
 			connectTimeout: 15000,
 		});
 		mqttRef.current = client;
 
 		client.on("connect", () => {
-			setMqttUi((prev) => ({ ...prev, connected: true, connecting: false, error: null }));
+			if (!mountedRef.current || mqttRef.current !== client) return;
+			setMqttUi((prev) => ({
+				...prev,
+				connected: true,
+				connecting: false,
+				error: null,
+			}));
 			for (const topic of MQTT_TOPICS) client.subscribe(topic);
 		});
 
 		client.on("message", handleMessage);
 
 		client.on("error", (err: Error) => {
+			if (!mountedRef.current || mqttRef.current !== client) return;
 			setMqttUi((prev) => ({ ...prev, error: String(err) }));
 		});
 
 		client.on("close", () => {
+			if (!mountedRef.current || mqttRef.current !== client) return;
 			setMqttUi((prev) => ({ ...prev, connected: false }));
 		});
 
 		client.on("reconnect", () => {
+			if (!mountedRef.current || mqttRef.current !== client) return;
 			setMqttUi((prev) => ({ ...prev, connecting: true }));
 		});
 	}
@@ -394,6 +432,10 @@ export function OpenF1Panel({
 	function handleMqttDisconnect() {
 		mqttRef.current?.end(true);
 		mqttRef.current = null;
+		if (rebuildTimerRef.current) {
+			clearTimeout(rebuildTimerRef.current);
+			rebuildTimerRef.current = null;
+		}
 		liveRef.current = emptyLive();
 		setMqttUi({
 			connected: false,
@@ -407,19 +449,33 @@ export function OpenF1Panel({
 
 	async function handlePollStart() {
 		const raw = sessionKeyInput.value.trim();
-		const sessionKey = raw === "latest" ? "latest" : Number(raw);
-		await apiPost("/external/openf1/start", {
-			email: email.value,
-			password: password.value,
-			sessionKey,
-		});
-		email.commit();
-		password.commit();
-		sessionKeyInput.commit();
+		const parsedKey = Number(raw);
+		const sessionKey =
+			!raw || raw === "latest" || !Number.isFinite(parsedKey)
+				? "latest"
+				: parsedKey;
+		try {
+			const res = await apiPost("/external/openf1/start", {
+				email: email.value,
+				password: password.value,
+				sessionKey,
+			});
+			if (res.ok) {
+				email.commit();
+				password.commit();
+				sessionKeyInput.commit();
+			}
+		} catch (err) {
+			setMqttUi((prev) => ({ ...prev, error: String(err) }));
+		}
 	}
 
 	async function handlePollStop() {
-		await apiPost("/external/openf1/stop");
+		try {
+			await apiPost("/external/openf1/stop");
+		} catch (err) {
+			setMqttUi((prev) => ({ ...prev, error: String(err) }));
+		}
 	}
 
 	// ── Derived state ──────────────────────────────────────────────────────
@@ -427,7 +483,8 @@ export function OpenF1Panel({
 	const mqttActive = mqttUi.connected || mqttUi.connecting;
 	const pollActive = serverStatus?.polling ?? false;
 	const isActive = mode === "mqtt" ? mqttActive : pollActive;
-	const hasCredentials = email.value.trim().length > 0 && password.value.trim().length > 0;
+	const hasCredentials =
+		email.value.trim().length > 0 && password.value.trim().length > 0;
 
 	const mqttStatusLabel = mqttUi.connected
 		? "CONNECTED"
@@ -474,13 +531,30 @@ export function OpenF1Panel({
 				</div>
 			)}
 
-			<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+			<div
+				style={{
+					display: "grid",
+					gridTemplateColumns: "1fr 1fr",
+					gap: 12,
+				}}
+			>
 				{/* ── Left: form ─────────────────────────────────── */}
-				<div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-
+				<div
+					style={{
+						display: "flex",
+						flexDirection: "column",
+						gap: 10,
+					}}
+				>
 					{/* Credentials */}
 					<Panel title="Credentials  ·  openf1.org account">
-						<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+						<div
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								gap: 8,
+							}}
+						>
 							<Row label="EMAIL">
 								<input
 									style={inp}
@@ -497,7 +571,9 @@ export function OpenF1Panel({
 									style={inp}
 									type="password"
 									value={password.value}
-									onChange={(e) => password.set(e.target.value)}
+									onChange={(e) =>
+										password.set(e.target.value)
+									}
 									disabled={isActive}
 									autoComplete="current-password"
 								/>
@@ -507,8 +583,20 @@ export function OpenF1Panel({
 
 					{/* Mode */}
 					<Panel title="Mode">
-						<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-							<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+						<div
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								gap: 8,
+							}}
+						>
+							<div
+								style={{
+									display: "grid",
+									gridTemplateColumns: "1fr 1fr",
+									gap: 4,
+								}}
+							>
 								{(["mqtt", "poll"] as const).map((m) => {
 									const sel = mode === m;
 									return (
@@ -521,22 +609,37 @@ export function OpenF1Panel({
 												padding: "8px 6px",
 												border: `1px solid ${sel ? "#4488ff" : "#1e1e1e"}`,
 												borderRadius: 6,
-												background: sel ? "#0d1e3a" : "#141414",
+												background: sel
+													? "#0d1e3a"
+													: "#141414",
 												color: sel ? "#4488ff" : "#444",
-												fontFamily: "Titillium Web, Arial, sans-serif",
+												fontFamily:
+													"Titillium Web, Arial, sans-serif",
 												fontSize: 10,
 												fontWeight: 700,
 												letterSpacing: "0.08em",
-												cursor: isActive ? "default" : "pointer",
+												cursor: isActive
+													? "default"
+													: "pointer",
 												display: "flex",
 												flexDirection: "column",
 												alignItems: "center",
 												gap: 2,
 											}}
 										>
-											{m === "mqtt" ? "MQTT  (live)" : "REST  (historical)"}
-											<span style={{ fontSize: 8, fontWeight: 400, opacity: 0.6 }}>
-												{m === "mqtt" ? "browser · real-time push" : "server · polling"}
+											{m === "mqtt"
+												? "MQTT  (live)"
+												: "REST  (historical)"}
+											<span
+												style={{
+													fontSize: 8,
+													fontWeight: 400,
+													opacity: 0.6,
+												}}
+											>
+												{m === "mqtt"
+													? "browser · real-time push"
+													: "server · polling"}
 											</span>
 										</button>
 									);
@@ -545,15 +648,27 @@ export function OpenF1Panel({
 
 							{/* Poll-specific options */}
 							{mode === "poll" && (
-								<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+								<div
+									style={{
+										display: "flex",
+										flexDirection: "column",
+										gap: 6,
+									}}
+								>
 									<Row
 										label="SESSION KEY"
-										hint={'"latest" or a numeric session_key for historical data'}
+										hint={
+											'"latest" or a numeric session_key for historical data'
+										}
 									>
 										<input
 											style={inp}
 											value={sessionKeyInput.value}
-											onChange={(e) => sessionKeyInput.set(e.target.value)}
+											onChange={(e) =>
+												sessionKeyInput.set(
+													e.target.value,
+												)
+											}
 											disabled={pollActive}
 											spellCheck={false}
 											placeholder="latest"
@@ -566,11 +681,24 @@ export function OpenF1Panel({
 											min={2000}
 											max={60000}
 											step={1000}
-											value={serverStatus?.config.pollIntervalMs ?? 5000}
+											value={
+												serverStatus?.config
+													.pollIntervalMs ?? 5000
+											}
 											onChange={(e) =>
-												apiPatch("/external/openf1/config", {
-													pollIntervalMs: Math.max(2000, Number(e.target.value)),
-												})
+												apiPatch(
+													"/external/openf1/config",
+													{
+														pollIntervalMs:
+															Math.max(
+																2000,
+																Number(
+																	e.target
+																		.value,
+																),
+															),
+													},
+												)
 											}
 										/>
 									</Row>
@@ -580,12 +708,22 @@ export function OpenF1Panel({
 					</Panel>
 
 					{/* Connect / stop */}
-					<div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+					<div
+						style={{
+							display: "flex",
+							gap: 8,
+							alignItems: "center",
+						}}
+					>
 						{mode === "mqtt" ? (
 							!mqttActive ? (
 								<button
 									type="button"
-									style={btnStyle(false, "#1e2a4a", "#4477ff")}
+									style={btnStyle(
+										false,
+										"#1e2a4a",
+										"#4477ff",
+									)}
 									onClick={handleMqttConnect}
 									disabled={!hasCredentials}
 								>
@@ -594,7 +732,11 @@ export function OpenF1Panel({
 							) : (
 								<button
 									type="button"
-									style={btnStyle(false, "#2a1a1a", "#CC0000")}
+									style={btnStyle(
+										false,
+										"#2a1a1a",
+										"#CC0000",
+									)}
 									onClick={handleMqttDisconnect}
 								>
 									DISCONNECT
@@ -622,24 +764,38 @@ export function OpenF1Panel({
 								width: 7,
 								height: 7,
 								borderRadius: "50%",
-								background: mode === "mqtt" ? mqttStatusColor : pollStatusColor,
+								background:
+									mode === "mqtt"
+										? mqttStatusColor
+										: pollStatusColor,
 								flexShrink: 0,
 							}}
 						/>
 						<span
 							style={{
 								fontSize: 11,
-								color: mode === "mqtt" ? mqttStatusColor : pollStatusColor,
+								color:
+									mode === "mqtt"
+										? mqttStatusColor
+										: pollStatusColor,
 							}}
 						>
-							{mode === "mqtt" ? mqttStatusLabel : pollStatusLabel}
+							{mode === "mqtt"
+								? mqttStatusLabel
+								: pollStatusLabel}
 						</span>
 					</div>
 				</div>
 
 				{/* ── Right: live state ───────────────────────────── */}
 				<Panel title="Live State">
-					<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							gap: 6,
+						}}
+					>
 						{mode === "poll" && (
 							<div
 								style={{
@@ -649,7 +805,9 @@ export function OpenF1Panel({
 									marginBottom: 4,
 								}}
 							>
-								<span style={{ fontSize: 11, color: "#555" }}>AUTO-APPLY</span>
+								<span style={{ fontSize: 11, color: "#555" }}>
+									AUTO-APPLY
+								</span>
 								<button
 									type="button"
 									style={btnStyle(
@@ -659,11 +817,16 @@ export function OpenF1Panel({
 									)}
 									onClick={() =>
 										apiPatch("/external/openf1/config", {
-											autoApply: !(serverStatus?.config.autoApply ?? true),
+											autoApply: !(
+												serverStatus?.config
+													.autoApply ?? true
+											),
 										})
 									}
 								>
-									{serverStatus?.config.autoApply ?? true ? "ON" : "OFF"}
+									{(serverStatus?.config.autoApply ?? true)
+										? "ON"
+										: "OFF"}
 								</button>
 							</div>
 						)}
@@ -681,36 +844,68 @@ export function OpenF1Panel({
 						>
 							{mode === "mqtt"
 								? (
-									[
-										["Session key", mqttUi.sessionKey],
-										["Session", mqttUi.sessionName],
-										["Drivers", mqttUi.driverCount || null],
-									] as [string, string | number | null][]
-								).map(([label, value]) => (
-									<div key={label}>
-										{label}:{" "}
-										<span style={{ color: value != null ? "#aaa" : "#333" }}>
-											{value ?? "—"}
-										</span>
-									</div>
-								))
+										[
+											["Session key", mqttUi.sessionKey],
+											["Session", mqttUi.sessionName],
+											[
+												"Drivers",
+												mqttUi.driverCount || null,
+											],
+										] as [string, string | number | null][]
+									).map(([label, value]) => (
+										<div key={label}>
+											{label}:{" "}
+											<span
+												style={{
+													color:
+														value != null
+															? "#aaa"
+															: "#333",
+												}}
+											>
+												{value ?? "—"}
+											</span>
+										</div>
+									))
 								: (
-									[
-										["Session key", serverStatus?.sessionKey],
-										["Session", serverStatus?.sessionName],
-										["Track", serverStatus?.trackName],
-										["Year", serverStatus?.year],
-										["Drivers", serverStatus?.driverCount || null],
-										...(lastPoll ? [["Last poll", lastPoll]] : []),
-									] as [string, string | number | null | undefined][]
-								).map(([label, value]) => (
-									<div key={label}>
-										{label}:{" "}
-										<span style={{ color: value != null ? "#aaa" : "#333" }}>
-											{value ?? "—"}
-										</span>
-									</div>
-								))}
+										[
+											[
+												"Session key",
+												serverStatus?.sessionKey,
+											],
+											[
+												"Session",
+												serverStatus?.sessionName,
+											],
+											["Track", serverStatus?.trackName],
+											["Year", serverStatus?.year],
+											[
+												"Drivers",
+												serverStatus?.driverCount ||
+													null,
+											],
+											...(lastPoll
+												? [["Last poll", lastPoll]]
+												: []),
+										] as [
+											string,
+											string | number | null | undefined,
+										][]
+									).map(([label, value]) => (
+										<div key={label}>
+											{label}:{" "}
+											<span
+												style={{
+													color:
+														value != null
+															? "#aaa"
+															: "#333",
+												}}
+											>
+												{value ?? "—"}
+											</span>
+										</div>
+									))}
 						</div>
 					</div>
 				</Panel>

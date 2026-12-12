@@ -172,15 +172,21 @@ function QuickBar({
 					onClick={() =>
 						send({
 							graphics: {
-								trackMap: { visible: !graphics.trackMap.visible },
+								trackMap: {
+									visible: !graphics.trackMap.visible,
+								},
 							},
 						})
 					}
 					style={{
 						...quickBtn,
-						background: graphics.trackMap.visible ? "#103318" : "#1a1a1f",
+						background: graphics.trackMap.visible
+							? "#103318"
+							: "#1a1a1f",
 						color: graphics.trackMap.visible ? "#00C853" : "#999",
-						borderColor: graphics.trackMap.visible ? "#1d5c2e" : "#2a2a30",
+						borderColor: graphics.trackMap.visible
+							? "#1d5c2e"
+							: "#2a2a30",
 					}}
 				>
 					TRACK MAP
@@ -233,8 +239,9 @@ function App() {
 	const [state, setState] = useState<AppState>(createDefaultState);
 	const [external, setExternal] = useState<ExternalStatusData | null>(null);
 	const [tab, setTab] = useState<Tab>("SESSION");
+	const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
 	const { connected, send, subscribe } = useWebSocket(
-		`ws://${location.host}/ws`,
+		`${wsProto}//${location.host}/ws`,
 	);
 
 	const handleMessage = useCallback((msg: ServerMessage) => {

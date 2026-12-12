@@ -18,7 +18,10 @@ import { useEffect, useRef, useState } from "react";
  * <button onClick={() => { save(port.value); port.commit(); }}>APPLY</button>
  * ```
  */
-export function useServerField<T>(serverValue: T): {
+export function useServerField<T>(
+	serverValue: T,
+	equals: (a: T, b: T) => boolean = Object.is,
+): {
 	/** Current value to render — the local draft if edited, else the server's. */
 	value: T;
 	/** True when the local draft differs from the server value. */
@@ -29,11 +32,13 @@ export function useServerField<T>(serverValue: T): {
 } {
 	const [draft, setDraft] = useState<{ v: T } | null>(null);
 	const lastServer = useRef(serverValue);
+	const equalsRef = useRef(equals);
+	equalsRef.current = equals;
 
 	// When the server value genuinely changes, adopt it and drop the draft —
 	// the operator's stale edit is no longer meaningful against a new baseline.
 	useEffect(() => {
-		if (!Object.is(lastServer.current, serverValue)) {
+		if (!equalsRef.current(lastServer.current, serverValue)) {
 			lastServer.current = serverValue;
 			setDraft(null);
 		}
@@ -41,7 +46,7 @@ export function useServerField<T>(serverValue: T): {
 
 	return {
 		value: draft ? draft.v : serverValue,
-		dirty: draft !== null && !Object.is(draft.v, serverValue),
+		dirty: draft !== null && !equals(draft.v, serverValue),
 		set: (v: T) => setDraft({ v }),
 		commit: () => setDraft(null),
 	};

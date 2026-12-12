@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { DELETE } from "../../shared/patch";
-import { useServerField } from "../useServerField";
 import type { AppState, DeepPartial, Driver } from "../../shared/types";
+import { useServerField } from "../useServerField";
 
 const FLAG_OPTIONS = [
 	{ value: "green", label: "Green", color: "#00cd00" },
@@ -92,6 +92,7 @@ export function TrackMapPanel({
 		const reader = new FileReader();
 		reader.onload = (ev) => setSvgText(ev.target?.result as string);
 		reader.readAsText(file);
+		e.target.value = "";
 	}
 
 	function applySvg() {

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { useServerField } from "../useServerField";
 // Pure type file — safe to import in browser bundle
 import type { LmuStatus } from "../../../server/external/lmu-types";
 import type { AppState, DeepPartial } from "../../shared/types";
+import { useServerField } from "../useServerField";
 
 // ── Styles ─────────────────────────────────────────────────────────────────
 
@@ -401,8 +401,9 @@ export function LmuPanel({
 							{(status?.sectorFlags?.length ?? 0) > 0 && (
 								<div>
 									Sectors:{" "}
-									{status!.sectorFlags.map((f, i) => (
+									{(status?.sectorFlags ?? []).map((f, i) => (
 										<span
+											// biome-ignore lint/suspicious/noArrayIndexKey: fixed sector positions
 											key={`s${i}`}
 											style={{
 												color:
@@ -584,13 +585,14 @@ export function LmuPanel({
 								<div>
 									Drivers:{" "}
 									<span style={{ color: "#aaa" }}>
-										{status!.recordingStats.drivers}
+										{status?.recordingStats.drivers ?? 0}
 									</span>
 								</div>
 								<div>
 									Events:{" "}
 									<span style={{ color: "#aaa" }}>
-										{status!.recordingStats.checkpoints}
+										{status?.recordingStats.checkpoints ??
+											0}
 									</span>
 								</div>
 							</div>

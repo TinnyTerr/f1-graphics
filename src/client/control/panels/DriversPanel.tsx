@@ -514,31 +514,40 @@ function DriverRowEditor({
 								gap: 4,
 							}}
 						>
-							{STATUSES.map((s) => (
-								<button
-									type="button"
-									key={s}
-									style={{
-										...btnSmall(
-											driver.status === s,
-											"#1a1a1a",
-											s === "dnf" || s === "dsq"
-												? "#CC0000"
-												: s === "pit_in" ||
-														s === "pit_out"
-													? "#FF8800"
-													: "#fff",
-										),
-										color:
-											driver.status === s
-												? "#fff"
-												: "#666",
-									}}
-									onClick={() => onChange({ status: s })}
-								>
-									{s.toUpperCase()}
-								</button>
-							))}
+							{STATUSES.map((s) => {
+								const coloured =
+									s === "dnf" ||
+									s === "dsq" ||
+									s === "pit_in" ||
+									s === "pit_out";
+								return (
+									<button
+										type="button"
+										key={s}
+										style={{
+											...btnSmall(
+												driver.status === s,
+												"#1a1a1a",
+												s === "dnf" || s === "dsq"
+													? "#CC0000"
+													: s === "pit_in" ||
+															s === "pit_out"
+														? "#FF8800"
+														: "#fff",
+											),
+											color:
+												driver.status === s
+													? coloured
+														? "#fff"
+														: "#111"
+													: "#666",
+										}}
+										onClick={() => onChange({ status: s })}
+									>
+										{s.toUpperCase()}
+									</button>
+								);
+							})}
 						</div>
 					</Row>
 
