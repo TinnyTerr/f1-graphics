@@ -41,9 +41,9 @@ export function createDefaultState(): AppState {
 			tower: {
 				mode: "gap",
 				layout: "mixed",
-				scroll: false,
+				scroll: true,
 				scrollInterval: 8000,
-				scrollWindowSize: 30,
+				scrollWindowSize: 17,
 				pinnedRows: 3,
 				scrollPage: 0,
 				timedRanking: "laptime",

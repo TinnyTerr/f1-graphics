@@ -394,7 +394,7 @@ export function GraphicsPanel({
 							<NumberField
 								value={tower.scrollWindowSize}
 								min={1}
-								max={30}
+								max={20}
 								onChange={(v) =>
 									sendTower({ scrollWindowSize: v })
 								}

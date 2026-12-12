@@ -36,6 +36,7 @@ import { SessionHeader } from "./SessionHeader";
 
 const TOWER_WIDTH = 280;
 const MINI_TOWER_WIDTH = 135;
+const MAX_VISIBLE_ROWS = 20;
 
 // Fixed so the grouped-list clip height below can be worked out arithmetically
 // rather than measured; GroupHeader pins itself to it.
@@ -496,14 +497,25 @@ export function TimingTower({ state }: { state: AppState }) {
 	const [localPage, setLocalPage] = useState(0);
 	const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+	const effectivePinned = Math.min(
+		Math.max(0, pinnedRows),
+		MAX_VISIBLE_ROWS - 1,
+	);
+	const ws = Math.max(
+		1,
+		Math.min(
+			windowSize > 0 ? windowSize : MAX_VISIBLE_ROWS - effectivePinned,
+			MAX_VISIBLE_ROWS - effectivePinned,
+		),
+	);
+
 	const totalDriversForScroll = isGrouped ? 0 : inScope.length;
 	useEffect(() => {
 		if (!scrollEnabled || isGrouped) {
 			if (timerRef.current) clearInterval(timerRef.current);
 			return;
 		}
-		const rest = Math.max(0, totalDriversForScroll - pinnedRows);
-		const ws = windowSize > 0 ? windowSize : 10;
+		const rest = Math.max(0, totalDriversForScroll - effectivePinned);
 		const maxPage = Math.max(0, Math.ceil(rest / ws) - 1);
 		setLocalPage((p) => (p > maxPage ? 0 : p));
 		if (maxPage === 0) {
@@ -522,8 +534,8 @@ export function TimingTower({ state }: { state: AppState }) {
 		scrollEnabled,
 		isGrouped,
 		totalDriversForScroll,
-		pinnedRows,
-		windowSize,
+		effectivePinned,
+		ws,
 		scrollInterval,
 	]);
 
@@ -636,9 +648,11 @@ export function TimingTower({ state }: { state: AppState }) {
 	);
 
 	// ── Scroll window ─────────────────────────────────────────────────────────
+	// Always paginate to at most MAX_VISIBLE_ROWS (20) so large endurance grids
+	// never spill off the 1080p canvas. ScrollDots hides itself automatically
+	// when everything fits on a single page (totalPages <= 1).
 
-	const ws = windowSize > 0 ? windowSize : 10;
-	const restDrivers = inScope.slice(pinnedRows);
+	const restDrivers = inScope.slice(effectivePinned);
 	const totalPages = Math.max(1, Math.ceil(restDrivers.length / ws));
 	const activePage = Math.min(
 		Math.max(0, scrollEnabled ? localPage : forcePage),
@@ -648,9 +662,7 @@ export function TimingTower({ state }: { state: AppState }) {
 	const windowedRest =
 		mode === "mini_tower"
 			? restDrivers.slice(0, ws)
-			: scrollEnabled || forcePage > 0
-				? restDrivers.slice(windowStart, windowStart + ws)
-				: restDrivers;
+			: restDrivers.slice(windowStart, windowStart + ws);
 
 	const rowsVisible = mode !== "header" && mode !== "mini_header";
 	const pipDriver =
@@ -735,7 +747,7 @@ export function TimingTower({ state }: { state: AppState }) {
 		}
 	} else {
 		const visibleDrivers = new Set<Driver>([
-			...inScope.slice(0, pinnedRows),
+			...inScope.slice(0, effectivePinned),
 			...windowedRest,
 		]);
 		const renderedFights = new Set<string>();
@@ -941,14 +953,9 @@ export function TimingTower({ state }: { state: AppState }) {
 						</AnimatePresence>
 					</div>
 
-					{!isGrouped &&
-						!isMini &&
-						(scrollEnabled || forcePage > 0) && (
-							<ScrollDots
-								total={totalPages}
-								current={activePage}
-							/>
-						)}
+					{!isGrouped && !isMini && (
+						<ScrollDots total={totalPages} current={activePage} />
+					)}
 				</motion.div>
 			</motion.div>
 
