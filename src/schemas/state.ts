@@ -250,7 +250,7 @@ export const TowerLayoutSchema = z.enum(["mixed", "per_class", "per_level"]);
 
 export const DriverIdentSchema = z.enum(["code", "number", "both"]);
 
-export const TimedRankingSchema = z.enum(["laptime", "distance"]);
+export const TowerRankingSchema = z.enum(["distance", "laptime"]);
 
 export const TowerConfigSchema = z.object({
 	mode: TowerModeSchema,
@@ -266,9 +266,9 @@ export const TowerConfigSchema = z.object({
 	scrollPage: z
 		.number()
 		.meta({ description: "Current manual page (used when scroll=false)" }),
-	timedRanking: TimedRankingSchema.meta({
+	ranking: TowerRankingSchema.meta({
 		description:
-			"What a timed session ranks on: best lap time (practice/qualifying) or distance covered (endurance race)",
+			"How the tower orders rows, independent of session type: track distance/position (races, including timed endurance) or best lap time (practice/qualifying)",
 	}),
 	driverIdent: DriverIdentSchema.meta({
 		description:

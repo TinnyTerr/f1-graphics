@@ -240,6 +240,61 @@ export function SessionPanel({
 							))}
 						</div>
 
+						{/* Tower ranking: independent of laps vs timed */}
+						<div
+							style={{
+								display: "flex",
+								gap: 6,
+								alignItems: "center",
+							}}
+						>
+							<span
+								style={{
+									fontSize: 11,
+									color: "#777",
+									flexShrink: 0,
+								}}
+							>
+								Ranked on
+							</span>
+							{(
+								[
+									{
+										value: "distance",
+										label: "DISTANCE",
+									},
+									{
+										value: "laptime",
+										label: "LAP TIME",
+									},
+								] as const
+							).map(({ value, label }) => (
+								<button
+									type="button"
+									key={value}
+									style={{
+										...btnBase(
+											state.graphics.tower.ranking ===
+												value,
+										),
+										fontSize: 10,
+										padding: "4px 9px",
+									}}
+									onClick={() =>
+										send({
+											graphics: {
+												tower: {
+													ranking: value,
+												},
+											},
+										})
+									}
+								>
+									{label}
+								</button>
+							))}
+						</div>
+
 						<input
 							style={{ ...inp, width: "100%" }}
 							value={session.name}
@@ -386,63 +441,6 @@ export function SessionPanel({
 												padding: "4px 2px",
 											}}
 											onClick={() => adjustClock(ms)}
-										>
-											{label}
-										</button>
-									))}
-								</div>
-
-								{/* What the timed session ranks on: best lap
-								    (practice/qualifying) or distance covered
-								    (endurance race). */}
-								<div
-									style={{
-										display: "flex",
-										gap: 6,
-										alignItems: "center",
-									}}
-								>
-									<span
-										style={{
-											fontSize: 11,
-											color: "#777",
-											flexShrink: 0,
-										}}
-									>
-										Ranked on
-									</span>
-									{(
-										[
-											{
-												value: "laptime",
-												label: "LAP TIME",
-											},
-											{
-												value: "distance",
-												label: "DISTANCE",
-											},
-										] as const
-									).map(({ value, label }) => (
-										<button
-											type="button"
-											key={value}
-											style={{
-												...btnBase(
-													state.graphics.tower
-														.timedRanking === value,
-												),
-												fontSize: 10,
-												padding: "4px 9px",
-											}}
-											onClick={() =>
-												send({
-													graphics: {
-														tower: {
-															timedRanking: value,
-														},
-													},
-												})
-											}
 										>
 											{label}
 										</button>

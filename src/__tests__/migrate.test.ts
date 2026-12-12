@@ -6,6 +6,7 @@ import {
 	migrateStateV1toV2,
 	migrateStateV2toV3,
 	migrateStateV3toV4,
+	migrateStateV4toV5,
 } from "../server/state/migrate";
 
 // A representative v1 state, matching the shape that shipped in .cache/state.json
@@ -238,6 +239,34 @@ describe("migrateStateV3toV4", () => {
 	});
 });
 
+describe("migrateStateV4toV5", () => {
+	const towerOf = (o: Record<string, unknown>) =>
+		(o.graphics as Record<string, Record<string, unknown>>).tower;
+
+	test("renames timedRanking to ranking for timed sessions and fragments", () => {
+		const timed = migrateStateV4toV5({
+			schemaVersion: 4,
+			session: { type: "timed" },
+			graphics: { tower: { mode: "gap", timedRanking: "laptime" } },
+		});
+		expect(towerOf(timed)).toEqual({ mode: "gap", ranking: "laptime" });
+
+		const fragment = migrateStateV4toV5({
+			graphics: { tower: { timedRanking: "distance" } },
+		});
+		expect(towerOf(fragment)).toEqual({ ranking: "distance" });
+	});
+
+	test("preserves distance ranking for lap-based sessions that previously ignored timedRanking", () => {
+		const laps = migrateStateV4toV5({
+			schemaVersion: 4,
+			session: { type: "laps" },
+			graphics: { tower: { mode: "gap", timedRanking: "laptime" } },
+		});
+		expect(towerOf(laps)).toEqual({ mode: "gap", ranking: "distance" });
+	});
+});
+
 describe("migrateAppState", () => {
 	// A stored v2 state predates ClassState.levels/levelFilter; without the
 	// version bump forcing a defaults pass it would come back with
@@ -262,7 +291,7 @@ describe("migrateAppState", () => {
 		expect(s.schemaVersion).toBe(APP_STATE_VERSION);
 		// Migrated values survive…
 		expect(s.graphics.tower.mode).toBe("interval");
-		expect(s.graphics.tower.timedRanking).toBe("laptime");
+		expect(s.graphics.tower.ranking).toBe("distance");
 		expect(s.graphics.replayBug.visible).toBe(true);
 		// …and fields v1 never had are filled from defaults.
 		expect(s.graphics.popoutsEnabled).toBe(true);

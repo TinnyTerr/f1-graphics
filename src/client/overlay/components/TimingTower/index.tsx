@@ -373,7 +373,7 @@ type TowerEntry =
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function TimingTower({ state }: { state: AppState }) {
-	const { graphics, drivers, session, trackStatus } = state;
+	const { graphics, drivers, trackStatus } = state;
 	const {
 		list: classes,
 		filter: classFilter,
@@ -388,7 +388,7 @@ export function TimingTower({ state }: { state: AppState }) {
 		scrollWindowSize: windowSize,
 		pinnedRows,
 		scrollPage: forcePage,
-		timedRanking,
+		ranking,
 		driverIdent,
 		showLevels,
 		showLocalYellow,
@@ -407,10 +407,11 @@ export function TimingTower({ state }: { state: AppState }) {
 	if (rawMode !== "hidden") lastVisibleModeRef.current = rawMode;
 	const mode = rawMode === "hidden" ? lastVisibleModeRef.current : rawMode;
 
-	// A timed session that ranks on lap time (practice/qualifying) shows lap
-	// times in the value column and sorts by them. A timed *distance* race
-	// (endurance) is an ordinary race as far as the tower is concerned.
-	const byLapTime = session.type === "timed" && timedRanking === "laptime";
+	// Ranking mode is independent of whether the session ends on laps or a
+	// countdown clock: lap-time ranking sorts by best lap and displays lap
+	// times (practice/qualifying); distance ranking sorts by track position
+	// and displays the chosen mode column (races, including timed endurance).
+	const byLapTime = ranking === "laptime";
 
 	// A filter is itself a grouping decision. Isolating GT3 should look exactly
 	// like the per-class tower with every other class dropped — header strip,
@@ -753,7 +754,9 @@ export function TimingTower({ state }: { state: AppState }) {
 		const renderedFights = new Set<string>();
 		const hiddenByFight = new Set<Driver>();
 
-		for (const d of inScope) {
+		for (let idx = 0; idx < inScope.length; idx++) {
+			const d = inScope[idx];
+			if (!d) continue;
 			const fightId = d.inFight;
 			if (
 				fightId &&
@@ -776,7 +779,7 @@ export function TimingTower({ state }: { state: AppState }) {
 			entries.push({
 				kind: "driver",
 				key: uniqueKey(d),
-				driver: d,
+				driver: byLapTime ? rankedDriver(d, idx + 1) : d,
 				visible: visibleDrivers.has(d) && !hiddenByFight.has(d),
 			});
 		}

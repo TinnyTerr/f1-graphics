@@ -46,7 +46,7 @@ export function createDefaultState(): AppState {
 				scrollWindowSize: 17,
 				pinnedRows: 3,
 				scrollPage: 0,
-				timedRanking: "laptime",
+				ranking: "distance",
 				driverIdent: "code",
 				showLevels: false,
 				showLocalYellow: true,

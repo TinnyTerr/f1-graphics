@@ -57,6 +57,7 @@ export class AcConnector {
 	private codeByIndex = new Map<number, string>();
 	private usedCodes = new Set<string>();
 	private sessionKey = "";
+	private pendingRankingSync = false;
 
 	private recording: RecordingState | null = null;
 	private _isRecording = false;
@@ -147,6 +148,7 @@ export class AcConnector {
 		const key = `${snapshot.session.trackId}|${snapshot.session.sessionType}`;
 		if (key !== this.sessionKey) {
 			this.sessionKey = key;
+			this.pendingRankingSync = true;
 			this.resetIdentities();
 		}
 
@@ -172,6 +174,9 @@ export class AcConnector {
 			this.codeFor(c.index, c.driverName),
 		);
 		const isLaps = acSessionType(s.sessionType, s.isTimedRace) === "laps";
+		const isRace = s.sessionType === 3;
+		const syncRanking = this.pendingRankingSync;
+		this.pendingRankingSync = false;
 
 		const patch: DeepPartial<AppState> = {
 			drivers,
@@ -188,6 +193,15 @@ export class AcConnector {
 				clockTotalMs: null,
 			},
 			trackStatus: acFlagToTrackStatus(s.flagColor),
+			...(syncRanking
+				? {
+						graphics: {
+							tower: {
+								ranking: isRace ? "distance" : "laptime",
+							},
+						},
+					}
+				: {}),
 		};
 		this.sm.patch(patch);
 	}

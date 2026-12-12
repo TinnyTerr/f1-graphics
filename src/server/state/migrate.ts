@@ -203,12 +203,42 @@ export function migrateStateV3toV4(input: unknown): Obj {
 	return out;
 }
 
+/**
+ * v4 → v5 decoupled tower ranking (`ranking`: "distance" | "laptime") from
+ * `session.type` ("laps" | "timed"). Previously `timedRanking` was only active
+ * during timed sessions, so lap-based sessions ignored it and timed endurance
+ * races defaulted to lap-time sorting.
+ *
+ * When migrating a lap-based state, preserve its distance-based behaviour; for
+ * timed sessions or partial fragments without `session.type`, carry over the
+ * existing `timedRanking` choice.
+ */
+export function migrateStateV4toV5(input: unknown): Obj {
+	if (!isObj(input)) return {};
+	const out = structuredClone(input) as Obj;
+	if (!isObj(out.graphics)) return out;
+
+	const g: Obj = { ...out.graphics };
+	if (isObj(g.tower)) {
+		const tower: Obj = { ...g.tower };
+		if ("timedRanking" in tower) {
+			const isLaps = isObj(out.session) && out.session.type === "laps";
+			tower.ranking = isLaps ? "distance" : tower.timedRanking;
+			delete tower.timedRanking;
+		}
+		g.tower = tower;
+	}
+	out.graphics = g;
+	return out;
+}
+
 /** Migrate a fragment through every version up to the current one. */
 export function migrateFragment(input: unknown, fromVersion: number): Obj {
 	let out = isObj(input) ? (structuredClone(input) as Obj) : {};
 	if (fromVersion < 2) out = migrateStateV1toV2(out);
 	if (fromVersion < 3) out = migrateStateV2toV3(out);
 	if (fromVersion < 4) out = migrateStateV3toV4(out);
+	if (fromVersion < 5) out = migrateStateV4toV5(out);
 	return out;
 }
 

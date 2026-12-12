@@ -34,7 +34,7 @@ describe("AppStateSchema", () => {
 describe("AppStatePatchSchema", () => {
 	test("accepts a deeply partial patch", () => {
 		const parsed = AppStatePatchSchema.safeParse({
-			graphics: { tower: { mode: "gap", timedRanking: "laptime" } },
+			graphics: { tower: { mode: "gap", ranking: "laptime" } },
 		});
 		expect(parsed.success).toBe(true);
 	});
@@ -108,7 +108,7 @@ describe("ReplayFileSchema", () => {
 	test("converts to JSON Schema describing the state payload", () => {
 		const json = JSON.stringify(z.toJSONSchema(ReplayFileSchema));
 		expect(json).toContain("initialState");
-		expect(json).toContain("timedRanking");
+		expect(json).toContain("ranking");
 	});
 
 	test("a migrated v1 file validates", () => {

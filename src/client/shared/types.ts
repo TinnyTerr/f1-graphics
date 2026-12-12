@@ -11,7 +11,7 @@ import type { UdpStatus } from "../../server/external/udp-types";
  * and recorded replay files both carry it, and are migrated forward on load —
  * see src/server/state/migrate.ts.
  */
-export const APP_STATE_VERSION = 4;
+export const APP_STATE_VERSION = 5;
 
 export interface AppState {
 	schemaVersion: number;
@@ -219,15 +219,16 @@ export interface TowerConfig {
 	pinnedRows: number; // always-visible top rows
 	scrollPage: number; // current manual page (used when scroll=false)
 	/**
-	 * What a *timed* session (`SessionState.type === "timed"`) is actually
-	 * ranking on. `session.type` only says how the session ends, so practice /
-	 * qualifying and a timed endurance race look identical to the tower:
-	 * - `laptime` — best lap decides the order, so the value column shows lap
-	 *   times and rows sort by them.
-	 * - `distance` — track position decides the order (endurance), so the value
-	 *   column follows `mode` (gap/interval/…) and rows sort by position.
+	 * How the timing tower orders rows and chooses the value column,
+	 * independent of whether the session ends on laps or a countdown clock
+	 * (`SessionInfo.type`):
+	 * - `distance` — track position decides the order (races, including timed
+	 *   endurance races), so rows sort by `position` and the value column
+	 *   follows `mode` (gap/interval/…).
+	 * - `laptime` — best lap decides the order (practice/qualifying), so rows
+	 *   sort by fastest lap and the value column shows lap times.
 	 */
-	timedRanking: TimedRanking;
+	ranking: TowerRanking;
 	/** How a row identifies its driver: three-letter code, car number, or both. */
 	driverIdent: DriverIdent;
 	/** Show the driver's rating-tier badge on each row. */
@@ -241,7 +242,7 @@ export interface TowerConfig {
 }
 
 export type TowerLayout = "mixed" | "per_class" | "per_level";
-export type TimedRanking = "laptime" | "distance";
+export type TowerRanking = "distance" | "laptime";
 export type DriverIdent = "code" | "number" | "both";
 
 export interface TrackMapConfig {

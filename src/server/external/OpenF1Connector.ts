@@ -313,10 +313,23 @@ export class OpenF1Connector {
 				? Math.max(...this.laps.map((l) => l.lap_number))
 				: null;
 
+		const sessionInfo = openf1SessionToInfo(session);
 		const patch: DeepPartial<AppState> = {
-			session: { ...openf1SessionToInfo(session), lap: maxLap },
+			session: { ...sessionInfo, lap: maxLap },
 			drivers,
 			trackStatus,
+			...(sessionChanged
+				? {
+						graphics: {
+							tower: {
+								ranking:
+									sessionInfo.type === "laps"
+										? "distance"
+										: "laptime",
+							},
+						},
+					}
+				: {}),
 		};
 		if (newRc.length > 0) patch.raceControl = newRc;
 

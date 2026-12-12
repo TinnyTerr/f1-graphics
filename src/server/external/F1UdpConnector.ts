@@ -110,6 +110,7 @@ export class F1UdpConnector extends UdpConnector {
 	private safetyCarEnding = false;
 
 	private lastFlushAt = 0;
+	private lastRankingSessionType: number | null = null;
 	private badFormatLogged = false;
 	private codeByIdx = new Map<number, string>();
 	private usedCodes = new Set<string>();
@@ -326,6 +327,8 @@ export class F1UdpConnector extends UdpConnector {
 
 		const s = this.session;
 		const race = isRaceSession(s.sessionType);
+		const syncRanking = this.lastRankingSessionType !== s.sessionType;
+		if (syncRanking) this.lastRankingSessionType = s.sessionType;
 		const drivers = this.buildDrivers(race);
 		const leaderLap = race
 			? Math.max(
@@ -355,6 +358,15 @@ export class F1UdpConnector extends UdpConnector {
 						: false,
 			},
 			drivers,
+			...(syncRanking
+				? {
+						graphics: {
+							tower: {
+								ranking: race ? "distance" : "laptime",
+							},
+						},
+					}
+				: {}),
 			trackStatus: this.buildTrackStatus(),
 			safetyCar: {
 				deployed: s.safetyCarStatus === 1 || s.safetyCarStatus === 2,

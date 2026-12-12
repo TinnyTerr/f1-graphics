@@ -177,13 +177,13 @@ describe("legacy replay playback", () => {
 			],
 		};
 		const migrated = migrateReplaySchema(v2ReplayWithV3State);
-		expect(migrated.initialState?.graphics?.tower?.timedRanking).toBe(
+		expect(migrated.initialState?.graphics?.tower?.ranking).toBe(
 			"distance",
 		);
 		const ev0 = migrated.events?.[0];
 		expect(
 			ev0 && "state" in ev0
-				? ev0.state.graphics?.tower?.timedRanking
+				? ev0.state.graphics?.tower?.ranking
 				: undefined,
 		).toBe("laptime");
 	});
