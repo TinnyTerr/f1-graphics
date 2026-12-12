@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { LmuConnector } from "../server/external/LmuConnector";
 import {
+	gpStringToTrackStatus,
+	overlayStateToTrackStatus,
 	sessionInfoToTrackStatus,
 	sessionTypeFromLmu,
 	standingsToDrivers,
@@ -174,6 +176,31 @@ describe("sessionInfoToTrackStatus", () => {
 				}),
 			),
 		).toBe("red");
+	});
+
+	test("maps LMU control panel fullCourseYellow and FCY gamePhase to fcy", () => {
+		expect(
+			overlayStateToTrackStatus({
+				eventType: "",
+				leagueName: "",
+				leagueLogoType: "",
+				primaryOverlays: {
+					checkeredFlag: false,
+					fullCourseYellow: true,
+					greenFlag: false,
+					redFlag: false,
+					safetyCar: false,
+					yellowFlag: false,
+				},
+				uiFlagStatus: null,
+				raceControlMessage: "",
+				selectedClassFilter: "",
+				visibleClasses: [],
+				towerDataOverlays: {},
+			}),
+		).toBe("fcy");
+		expect(gpStringToTrackStatus("FULL_COURSE_YELLOW")).toBe("fcy");
+		expect(gpStringToTrackStatus("FCY")).toBe("fcy");
 	});
 });
 

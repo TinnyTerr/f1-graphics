@@ -94,7 +94,8 @@ export function overlayStateToTrackStatus(
 	if (!p && !u) return "green";
 	if (p?.redFlag || u?.red) return "red";
 	if (p?.safetyCar) return "safety_car";
-	if (p?.fullCourseYellow || p?.yellowFlag || u?.yellow) return "yellow";
+	if (p?.fullCourseYellow) return "fcy";
+	if (p?.yellowFlag || u?.yellow) return "yellow";
 	if (p?.checkeredFlag || u?.checkered) return "chequered";
 	return "green";
 }
@@ -124,9 +125,10 @@ export function gpStringToTrackStatus(gp: string): TrackStatus {
 		case "GREEN":
 			return "green";
 		case "YELLOW":
+			return "yellow";
 		case "FULL_COURSE_YELLOW":
 		case "FCY":
-			return "yellow";
+			return "fcy";
 		case "RED":
 			return "red";
 		case "SAFETY_CAR":
