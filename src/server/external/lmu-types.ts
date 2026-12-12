@@ -1,4 +1,6 @@
 export interface LmuStandingsBody {
+	bestLapSectorTime1?: number;
+	bestLapSectorTime2?: number;
 	bestLapTime: number;
 	bestSectorTime1?: number;
 	bestSectorTime2?: number;

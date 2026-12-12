@@ -188,22 +188,26 @@ function extractLmuSectors(b: LmuStandingsBody): {
 	const cur2 = posSec(b.currentSectorTime2);
 	const last1 = posSec(b.lastSectorTime1);
 	const last2 = posSec(b.lastSectorTime2);
-	const best1 = posSec(b.bestSectorTime1);
-	const best2 = posSec(b.bestSectorTime2);
+	const best1 = posSec(b.bestSectorTime1) ?? posSec(b.bestLapSectorTime1);
+	const best2 = posSec(b.bestSectorTime2) ?? posSec(b.bestLapSectorTime2);
 	const lastLap = posSec(b.lastLapTime);
 	const bestLap = posSec(b.bestLapTime);
 
-	const s1 = cur1 ?? last1;
+	const s1 = cur1 ?? last1 ?? best1;
 	const s2 =
 		cur1 !== null && cur2 !== null && cur2 > cur1
 			? cur2 - cur1
 			: last1 !== null && last2 !== null && last2 > last1
 				? last2 - last1
-				: null;
+				: best1 !== null && best2 !== null && best2 > best1
+					? best2 - best1
+					: null;
 	const s3 =
 		lastLap !== null && last2 !== null && lastLap > last2
 			? lastLap - last2
-			: null;
+			: bestLap !== null && best2 !== null && bestLap > best2
+				? bestLap - best2
+				: null;
 
 	const b1 = best1;
 	const b2 =
