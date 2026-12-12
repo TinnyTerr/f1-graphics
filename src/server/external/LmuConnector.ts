@@ -57,6 +57,7 @@ export class LmuConnector {
 	private lastDriverApply = new Map<number, number>();
 	private cachedBodiesBySlot = new Map<number, LmuStandingsBody>();
 	private lastRcMessage: string | null = null;
+	private lastAppliedTrackStatus: TrackStatus | null = null;
 	private lastSessionSig = "";
 	private lastClassesSig = "";
 	private sessionIdentityKey = "";
@@ -120,6 +121,7 @@ export class LmuConnector {
 	private resetIdentities(): void {
 		this.codeBySlot.clear();
 		this.usedCodes.clear();
+		this.lastAppliedTrackStatus = null;
 		this.lastSessionSig = "";
 		this.lastClassesSig = "";
 	}
@@ -235,7 +237,11 @@ export class LmuConnector {
 			const trackStatus = mostSevereTrackStatus(
 				...(Object.values(this.trackStatusSources) as TrackStatus[]),
 			);
-			const patch: DeepPartial<AppState> = { trackStatus };
+			const patch: DeepPartial<AppState> = {};
+			if (trackStatus !== this.lastAppliedTrackStatus) {
+				this.lastAppliedTrackStatus = trackStatus;
+				patch.trackStatus = trackStatus;
+			}
 			if (
 				data?.raceControlMessage &&
 				data.raceControlMessage !== this.lastRcMessage
@@ -252,7 +258,7 @@ export class LmuConnector {
 			} else if (!data?.raceControlMessage) {
 				this.lastRcMessage = null;
 			}
-			this.applyPatch(patch);
+			if (Object.keys(patch).length > 0) this.applyPatch(patch);
 		} catch {
 			// LMU may not be running; silent fail
 		}
@@ -328,6 +334,10 @@ export class LmuConnector {
 				)
 					break;
 				this.lastSessionSig = sig;
+				const trackStatusChanged =
+					trackStatus !== this.lastAppliedTrackStatus;
+				if (trackStatusChanged)
+					this.lastAppliedTrackStatus = trackStatus;
 				const patch: DeepPartial<AppState> = {
 					session: {
 						name: info.trackName ?? "",
@@ -342,7 +352,7 @@ export class LmuConnector {
 						// (and any recording) ticks the clock itself.
 						...clock,
 					},
-					trackStatus,
+					...(trackStatusChanged ? { trackStatus } : {}),
 					...(sessionChanged
 						? {
 								graphics: {
@@ -401,10 +411,14 @@ export class LmuConnector {
 		if (applyBodies.length === 0) return;
 
 		this.driverCount = bodies.length;
+		const existingByCode = new Map(
+			this.sm.state.drivers.map((d) => [d.code, d]),
+		);
 		const { drivers, classNames } = standingsToDrivers(
 			applyBodies,
 			this.vehicleMap,
 			(b) => this.codeFor(b.slotID, b.driverName),
+			existingByCode,
 		);
 
 		const gp = bodies[0]?.gamePhase ?? "";
@@ -415,8 +429,11 @@ export class LmuConnector {
 
 		const patch: DeepPartial<AppState> = {
 			drivers,
-			trackStatus,
 		};
+		if (trackStatus !== this.lastAppliedTrackStatus) {
+			this.lastAppliedTrackStatus = trackStatus;
+			patch.trackStatus = trackStatus;
+		}
 
 		const classesSig = classNames.join("|");
 		if (classesSig !== this.lastClassesSig) {

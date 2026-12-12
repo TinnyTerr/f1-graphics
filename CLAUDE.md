@@ -19,7 +19,7 @@ bunx biome check src/
 bunx biome lint src/
 bunx biome format --write src/
 
-# Run all tests (180 tests across 14 files)
+# Run all tests (184 tests across 14 files)
 bun test
 
 # Run a single test file

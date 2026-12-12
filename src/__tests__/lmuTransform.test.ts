@@ -140,6 +140,92 @@ describe("standingsToDrivers", () => {
 		expect(drivers[2]?.gap).toBe("+2 LAPS");
 		expect(drivers[2]?.classGap).toBe("+2 LAPS");
 	});
+
+	test("extracts LMU sector times and colours purple/green/yellow plus fastest lap", () => {
+		const bodies = [
+			makeBody({
+				slotID: 1,
+				driverName: "Fast Leader",
+				position: 1,
+				bestLapTime: 90.0,
+				lastLapTime: 90.0,
+				lastSectorTime1: 28.0,
+				lastSectorTime2: 60.0,
+				bestSectorTime1: 28.0,
+				bestSectorTime2: 60.0,
+			}),
+			makeBody({
+				slotID: 2,
+				driverName: "Second Car",
+				position: 2,
+				bestLapTime: 91.5,
+				lastLapTime: 92.0,
+				lastSectorTime1: 28.5,
+				lastSectorTime2: 60.5,
+				bestSectorTime1: 28.5,
+				bestSectorTime2: 60.0,
+			}),
+		];
+		const { drivers } = standingsToDrivers(bodies, new Map());
+		expect(drivers[0]?.isFastestLap).toBe(true);
+		expect(drivers[1]?.isFastestLap).toBe(false);
+		expect(drivers[0]?.sectors).toEqual([
+			{ time: "28.000", status: "purple" },
+			{ time: "32.000", status: "green" },
+			{ time: "30.000", status: "purple" },
+		]);
+		// Second car's S2 is 32.000 (slower than its 31.500 PB -> yellow),
+		// S1 is 28.500 (equals its PB -> green), S3 is 31.500 (equals its PB -> green)
+		expect(drivers[1]?.sectors[0]).toEqual({
+			time: "28.500",
+			status: "green",
+		});
+		expect(drivers[1]?.sectors[1]).toEqual({
+			time: "32.000",
+			status: "yellow",
+		});
+		expect(drivers[1]?.sectors[2]).toEqual({
+			time: "31.500",
+			status: "green",
+		});
+	});
+
+	test("preserves operator-owned driver fields (inFight, level, tyre, penalties) when merging", () => {
+		const bodies = [
+			makeBody({ slotID: 1, driverName: "Alex Harrison", position: 1 }),
+		];
+		const initial = standingsToDrivers(bodies, new Map()).drivers[0];
+		expect(initial).toBeDefined();
+		if (!initial) return;
+		const existing = new Map([
+			[
+				initial.code,
+				{
+					...initial,
+					inFight: "fight-123",
+					level: "Gold",
+					levelColor: "#ffd700",
+					tyre: "soft" as const,
+					tyreAge: 7,
+					drs: "active" as const,
+					penalties: [{ type: "+5s", active: true }],
+				},
+			],
+		]);
+		const { drivers } = standingsToDrivers(
+			bodies,
+			new Map(),
+			undefined,
+			existing,
+		);
+		expect(drivers[0]?.inFight).toBe("fight-123");
+		expect(drivers[0]?.level).toBe("Gold");
+		expect(drivers[0]?.levelColor).toBe("#ffd700");
+		expect(drivers[0]?.tyre).toBe("soft");
+		expect(drivers[0]?.tyreAge).toBe(7);
+		expect(drivers[0]?.drs).toBe("active");
+		expect(drivers[0]?.penalties).toEqual([{ type: "+5s", active: true }]);
+	});
 });
 
 describe("sessionInfoToTrackStatus", () => {
@@ -275,5 +361,50 @@ describe("LmuConnector", () => {
 		});
 		expect(sm.state.trackStatus).toBe("green");
 		expect(sm.state.graphics.tower.ranking).toBe("laptime");
+	});
+
+	test("standings updates preserve operator inFight, onboard state, and manual flags when LMU trackStatus is unchanged", () => {
+		const sm = new StateManager(INITIAL_STATE);
+		const lmu = new LmuConnector(sm);
+		lmu.config.standingsMinIntervalMs = 0;
+		const handlePacket = (
+			lmu as unknown as { handlePacket: (m: unknown) => void }
+		).handlePacket.bind(lmu);
+
+		const bodies = [
+			makeBody({ slotID: 1, driverName: "Alex Harrison", position: 1 }),
+			makeBody({ slotID: 2, driverName: "Ben Hartley", position: 2 }),
+		];
+		handlePacket({ type: "standings", body: bodies });
+
+		// Operator activates a fight group, onboard PiP, and manual SC flag.
+		const withFight = sm.state.drivers.map((d) => ({
+			...d,
+			inFight: "fight-1",
+		}));
+		sm.patch({
+			drivers: withFight,
+			trackStatus: "safety_car",
+			graphics: {
+				onboard: {
+					drivers: ["HAR"],
+					active: true,
+					pipDriver: "HAR",
+				},
+			},
+		});
+
+		// Next LMU standings tick arrives (still GREEN on LMU's side).
+		handlePacket({ type: "standings", body: bodies });
+
+		expect(sm.state.drivers.every((d) => d.inFight === "fight-1")).toBe(
+			true,
+		);
+		expect(sm.state.graphics.onboard).toEqual({
+			drivers: ["HAR"],
+			active: true,
+			pipDriver: "HAR",
+		});
+		expect(sm.state.trackStatus).toBe("safety_car");
 	});
 });

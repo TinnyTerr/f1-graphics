@@ -1,7 +1,11 @@
 export interface LmuStandingsBody {
 	bestLapTime: number;
+	bestSectorTime1?: number;
+	bestSectorTime2?: number;
 	carClass: string;
 	carNumber: string;
+	currentSectorTime1?: number;
+	currentSectorTime2?: number;
 	driverName: string;
 	finishStatus: string;
 	fullTeamName: string;
@@ -10,6 +14,8 @@ export interface LmuStandingsBody {
 	lapsBehindLeader: number;
 	lapsCompleted: number;
 	lastLapTime: number;
+	lastSectorTime1?: number;
+	lastSectorTime2?: number;
 	penalties: number;
 	pitstops: number;
 	pitting: boolean;

@@ -1,6 +1,7 @@
 import type {
 	Driver,
 	DriverStatus,
+	SectorTime,
 	TrackStatus,
 } from "../../client/shared/types";
 import type {
@@ -30,6 +31,12 @@ export function formatLapTime(seconds: number): string | null {
 	const m = Math.floor(seconds / 60);
 	const s = seconds % 60;
 	return `${m}:${s.toFixed(3).padStart(6, "0")}`;
+}
+
+export function formatSectorTime(seconds: number): string | null {
+	if (!Number.isFinite(seconds) || seconds <= 0) return null;
+	if (seconds >= 60) return formatLapTime(seconds);
+	return seconds.toFixed(3);
 }
 
 export function formatGap(seconds: number, isLeader: boolean): string {
@@ -169,10 +176,53 @@ export function mostSevereTrackStatus(...statuses: TrackStatus[]): TrackStatus {
 	return TRACK_STATUS_PRIORITY[best] ?? "green";
 }
 
+function posSec(v: number | undefined): number | null {
+	return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
+}
+
+function extractLmuSectors(b: LmuStandingsBody): {
+	current: [number | null, number | null, number | null];
+	best: [number | null, number | null, number | null];
+} {
+	const cur1 = posSec(b.currentSectorTime1);
+	const cur2 = posSec(b.currentSectorTime2);
+	const last1 = posSec(b.lastSectorTime1);
+	const last2 = posSec(b.lastSectorTime2);
+	const best1 = posSec(b.bestSectorTime1);
+	const best2 = posSec(b.bestSectorTime2);
+	const lastLap = posSec(b.lastLapTime);
+	const bestLap = posSec(b.bestLapTime);
+
+	const s1 = cur1 ?? last1;
+	const s2 =
+		cur1 !== null && cur2 !== null && cur2 > cur1
+			? cur2 - cur1
+			: last1 !== null && last2 !== null && last2 > last1
+				? last2 - last1
+				: null;
+	const s3 =
+		lastLap !== null && last2 !== null && lastLap > last2
+			? lastLap - last2
+			: null;
+
+	const b1 = best1;
+	const b2 =
+		best1 !== null && best2 !== null && best2 > best1
+			? best2 - best1
+			: null;
+	const b3 =
+		bestLap !== null && best2 !== null && bestLap > best2
+			? bestLap - best2
+			: null;
+
+	return { current: [s1, s2, s3], best: [b1, b2, b3] };
+}
+
 export function standingsToDrivers(
 	bodies: LmuStandingsBody[],
 	vehicleMap: Map<string, LmuVehicle>,
 	codeFor?: (body: LmuStandingsBody) => string,
+	existingDrivers?: Map<string, Driver>,
 ): { drivers: Driver[]; classNames: string[] } {
 	const seenSlots = new Set<number>();
 	const valid = bodies.filter((b) => {
@@ -198,6 +248,29 @@ export function standingsToDrivers(
 			classNames.push(b.carClass);
 	}
 
+	// Precompute overall best lap and sector times across the field for
+	// purple highlights.
+	let overallBestLap = Number.POSITIVE_INFINITY;
+	const overallBestSectors: [number, number, number] = [
+		Number.POSITIVE_INFINITY,
+		Number.POSITIVE_INFINITY,
+		Number.POSITIVE_INFINITY,
+	];
+	const sectorData = valid.map((b) => {
+		if (b.bestLapTime > 0 && b.bestLapTime < overallBestLap)
+			overallBestLap = b.bestLapTime;
+		const sd = extractLmuSectors(b);
+		for (let i = 0; i < 3; i++) {
+			const c = sd.current[i];
+			const p = sd.best[i];
+			const best = overallBestSectors[i] ?? Number.POSITIVE_INFINITY;
+			if (c != null && c < best) overallBestSectors[i] = c;
+			if (p != null && p < (overallBestSectors[i] ?? best))
+				overallBestSectors[i] = p;
+		}
+		return sd;
+	});
+
 	const classLeaderTime: Record<string, number> = {};
 	const classLeaderLaps: Record<string, number> = {};
 	const classPrevTime: Record<string, number> = {};
@@ -217,6 +290,7 @@ export function standingsToDrivers(
 			code = `${base}${n}`;
 		}
 		usedCodes.add(code);
+		const prev = existingDrivers?.get(code);
 		const colour = classColor(b.carClass, b.fullTeamName);
 		const isLeader = overallIdx === 0;
 		const cls = b.carClass || "";
@@ -257,6 +331,46 @@ export function standingsToDrivers(
 		if (b.finishStatus === "FSTAT_DNF") status = "dnf";
 		if (b.finishStatus === "FSTAT_DQ") status = "dsq";
 
+		const sd = sectorData[overallIdx];
+		const hasLmuSectors = sd?.current.some((v) => v !== null) ?? false;
+		const sectors: SectorTime[] =
+			hasLmuSectors && sd
+				? [0, 1, 2].map((i) => {
+						const val = sd.current[i] ?? null;
+						const pb = sd.best[i] ?? null;
+						const ob =
+							overallBestSectors[i] ?? Number.POSITIVE_INFINITY;
+						let st: SectorTime["status"] = "grey";
+						if (val !== null) {
+							if (val <= ob + 0.0005) st = "purple";
+							else if (pb !== null && val <= pb + 0.0005)
+								st = "green";
+							else st = "yellow";
+						}
+						return {
+							time: val !== null ? formatSectorTime(val) : null,
+							status: st,
+						};
+					})
+				: (prev?.sectors ?? [
+						{ time: null, status: "grey" as const },
+						{ time: null, status: "grey" as const },
+						{ time: null, status: "grey" as const },
+					]);
+
+		const operatorPenalties = (prev?.penalties ?? []).filter(
+			(p) => p.type !== "S&G",
+		);
+		const penalties =
+			b.penalties > 0
+				? [...operatorPenalties, { type: "S&G", active: true }]
+				: operatorPenalties;
+
+		const isFastestLap =
+			Number.isFinite(overallBestLap) &&
+			b.bestLapTime > 0 &&
+			b.bestLapTime <= overallBestLap + 0.0005;
+
 		return {
 			position: overallIdx + 1,
 			code,
@@ -264,31 +378,34 @@ export function standingsToDrivers(
 			firstName,
 			lastName,
 			teamName: vehicle?.fullTeam ?? b.fullTeamName,
-			teamColour: colour,
-			tyre: "medium" as const,
-			tyreAge: 0,
-			tyreIsNew: true,
+			teamColour: prev?.teamColour ?? colour,
+			tyre: prev?.tyre ?? ("medium" as const),
+			tyreAge: prev?.tyreAge ?? 0,
+			tyreIsNew: prev?.tyreIsNew ?? true,
 			gap: overallGap,
 			interval: isLeader ? "---" : formatGap(b.timeBehindNext, false),
 			lastLap: formatLapTime(b.lastLapTime),
 			fastestLap: formatLapTime(b.bestLapTime),
-			isFastestLap: false,
-			sectors: [
-				{ time: null, status: "grey" as const },
-				{ time: null, status: "grey" as const },
-				{ time: null, status: "grey" as const },
-			],
-			drs: "off" as const,
+			isFastestLap,
+			sectors,
+			drs: prev?.drs ?? ("off" as const),
 			status,
 			pitStops: b.pitstops,
-			positionChange: 0,
-			penalties: b.penalties > 0 ? [{ type: "S&G", active: true }] : [],
-			inFight: null,
+			positionChange: prev?.positionChange ?? 0,
+			penalties,
+			inFight: prev?.inFight ?? null,
 			class: cls || undefined,
-			classColor: cls ? colour : undefined,
+			classColor: prev?.classColor ?? (cls ? colour : undefined),
 			classPosition: pos,
 			classGap: cGap,
 			classInterval: cInterval,
+			...(prev?.level !== undefined ? { level: prev.level } : {}),
+			...(prev?.levelColor !== undefined
+				? { levelColor: prev.levelColor }
+				: {}),
+			...(prev?.levelPosition !== undefined
+				? { levelPosition: prev.levelPosition }
+				: {}),
 		};
 	});
 
