@@ -27,14 +27,14 @@ bun test src/__tests__/animations.test.ts
 
 # Offline alpha-channel video render of a replay (needs ffmpeg + chromium)
 bunx playwright install chromium      # once
-bun scripts/render-video.ts --replay foo.replay.json --format prores
+bun scripts/render-video.ts --replay foo.f1r --format prores
 ```
 
 `bun run typecheck` and `bun run lint` wrap `tsc --noEmit` and `biome check src/ scripts/`. There is no build step; Bun serves and bundles the HTML entry points directly.
 
-Environment variables: `PORT` (default 3000), `LOG_LEVEL` (tslog numeric level or name like `warn`/`info`; defaults 0 in dev, 3 in production), `LOG_FORMAT` (`json` for structured logs, otherwise pretty), `LMU_WS_URL`, `LMU_ORIGIN`, `LMU_BASE`.
+Environment variables: `PORT` (default 3000), `TICK_HZ` (default 20 — server state clock rate in Hz; `0` disables batching), `LOG_LEVEL` (tslog numeric level or name like `warn`/`info`; defaults 0 in dev, 3 in production), `LOG_FORMAT` (`json` for structured logs, otherwise pretty), `LMU_WS_URL`, `LMU_ORIGIN`, `LMU_BASE`.
 
-State persists across restarts in `.cache/state.json`. Replay files (`*.replay.json`) are gitignored.
+State persists across restarts in `.cache/state.json`. Replay files (`*.f1r`, `*.replay.json`) are gitignored.
 
 ### Known pre-existing issues
 
@@ -62,6 +62,7 @@ WebSocket routes, distinguished by a `WsTag` burned into `ws.data`:
 
 **Core classes:**
 - `StateManager` (`src/server/state/StateManager.ts`) — holds the in-memory `AppState`, applies deep-merge patches, and fires `onChange` listeners. The sole source of truth.
+- `StateClock` (`src/server/state/StateClock.ts`) — fixed clock-cycle state processor (`TICK_HZ`, default 20 Hz). Buffers incoming patches (`consumePatch` / `consumeReplace`) using `composePatch` and commits + broadcasts once per clock tick (`flush()`), or synchronously on REST / stepped replay calls. Configurable at runtime via `GET|PATCH /api/clock`.
 - `ClientManager` (`src/server/ws/ClientManager.ts`) — tracks all connected WebSocket clients; broadcasts patches, events, and external status.
 - `PersistenceManager` (`src/server/state/PersistenceManager.ts`) — debounce-writes state to `.cache/state.json` on every change.
 - `ApiRouter` (`src/server/api/router.ts`) — REST API at `/api/*`, unauthenticated. Bodies are validated with the zod schemas in `src/schemas/`.
@@ -69,17 +70,19 @@ WebSocket routes, distinguished by a `WsTag` burned into `ws.data`:
 - `INITIAL_STATE` (`src/server/state/initialState.ts`) — `createDefaultState()` plus a demo grid, used only when nothing is restored from disk.
 
 **REST surface** (all under `/api`, all unauthenticated):
-- State: `GET /health`, `GET|PATCH /state`, `POST /state/reset`, `GET /state/schema`, `GET /export`.
+- State: `GET /health`, `GET|PATCH /state`, `POST /state/reset`, `GET /state/schema`, `GET /export`, `GET|PATCH /clock`.
 - Drivers: `GET /drivers`, `PATCH /drivers/:code`, `POST /drivers/swap`.
 - Graphics: `POST /graphics/event`.
-- Replay: `GET /replay/schema`, `POST /replay` (upload), `start`, `start-stepped`, `advance`, `stop`, `speed`, `seek`, `status`, `timing-reference`, and `recording/{start,stop,export}`.
+- Replay: `GET /replay/schema`, `POST /replay` (accepts `.f1r` binary or legacy JSON), `GET /replay/export`, `start`, `start-stepped`, `advance`, `stop`, `speed`, `seek`, `status`, `timing-reference`, and `recording/{start,stop,export}` (exports compressed `.f1r` binary by default).
 - Connectors: `/external/lmu/*`, `/external/ac/*`, `/external/openf1/*`, `/external/udp/games` and `/external/udp/:gameId/{status,start,stop,config}`. Plus LMU passthroughs at `/lmu/{overlay-state,vehicles,standings,session}`.
 
 `start-stepped` + `advance` exist for the offline renderer: they step a replay deterministically instead of on a wall clock, so frames can be captured one at a time.
 
-**Replay** (`src/server/replay/`):
-- `ReplayRecorder` — listens to every `StateManager` patch and records a replay file: an `initialState` snapshot plus a stream of timed patch events (`src/schemas/replay.ts`). Consecutive patches within a merge window are coalesced; the live session clock is special-cased into compact `clockRemainingMs` events rather than raw timestamp spam.
-- `ReplayTimeline` / `ReplayManager` — drive playback, seeking, and lifecycle (start/stop/load) for recorded sessions.
+**Replay** (`src/server/replay/` & `src/client/shared/replayCodec.ts`, `replayBuilder.ts`):
+- `replayCodec.ts` — compressed binary `.f1r` container (`"F1RP"` magic, string-table encoding, `DELETE`/`replace()` markers, `deflate-raw` compression, CRC32 verification) used by both Bun and browser. Legacy `.replay.json` files auto-decode on upload.
+- `ReplayRecorder` — listens to every `StateManager` commit and records an `initialState` snapshot plus a stream of timed patch events (`src/schemas/replay.ts`). Consecutive patches within a merge window are coalesced; the live session clock is special-cased into compact `clockRemainingMs` events.
+- `ReplayTimeline` / `ReplayManager` — drive playback, seeking, `graphicEvent` emission, and lifecycle (start/stop/load) for recorded or manually built sessions.
+- `replayBuilder.ts` + `ReplayBuilder.tsx` — manual replay authoring engine and UI inside the Control Panel's REPLAY tab (grid editor, visual timeline, keyframe composer, presets, live-state seeding, `.f1r` export/import).
 - `migrateReplay.ts` — forward-migrates older replay files on load, reusing the `AppState` migration for the embedded state fragments.
 - `PositionLapTimer.ts` — derives lap/sector timing from position samples for sources that don't supply it.
 
@@ -121,7 +124,8 @@ Two completely separate React apps sharing `src/client/shared/`.
 - `useServerField.ts` — for inputs whose authoritative value lives on the server. Local edits win until committed or reset, but any *change* to the server value adopts it. Use this instead of seeding `useState` from a prop, which silently lies whenever a second operator window, connector restart or reload changes the value.
 - CLASSES owns the *data* — the class list, the driver rating levels, and the two filters. GRAPHICS owns how the tower *renders* them (layout, scroll, driver ident, level badges). Don't put tower presentation controls back on the CLASSES tab.
 
-Both apps connect via `useWebSocket` (auto-reconnecting, message-queuing hook) and apply incoming patches with the shared `deepMerge`. The overlay additionally uses `useGraphicEvents` to manage a short-lived event queue for popouts (max 4 concurrent; per-kind lifetimes in `LIFETIMES`, 6s default).
+Both apps connect via `useWebSocket` and buffer incoming patches in `useClockedState` (`src/client/shared/useClockedState.ts`) so React commits on a fixed clock cycle (`?hz=0` switches to `requestAnimationFrame` for the offline renderer). The overlay additionally uses `useGraphicEvents` to manage a short-lived event queue for popouts (max 4 concurrent; per-kind lifetimes in `LIFETIMES`, 6s default).
+Broadcast visual style is selected via `graphics.theme` (`"f1-2021"` default under `src/client/overlay/themes/f1-2021/`, or `"apex"`).
 
 ### Shared (`src/client/shared/`)
 
@@ -152,7 +156,7 @@ Two orthogonal ways of dividing the field: **classes** (`ClassState.list`, what 
 
 `graphics.replayBug` (the on-air REPLAY graphic) and `state.replay` (the playback engine) are deliberately separate. They were one flag until v2, which meant playing back a recording blanked the tower, lower third, race control, popouts and track map for its entire duration. Overlay suppression follows `replayBug`, never the engine.
 
-Adding or removing an `AppState` field means bumping `APP_STATE_VERSION` (currently 5) and adding a step to `migrateFragment` in `src/server/state/migrate.ts` — `migrateAppState` short-circuits on a version match, so without the bump a persisted state never gets the defaults pass and comes back missing the new field. Migrations must tolerate deep-partial fragments: replay files embed `AppState` slices where most keys are absent, and the same code runs over both.
+Adding or removing an `AppState` field means bumping `APP_STATE_VERSION` (currently 6) and adding a step to `migrateFragment` in `src/server/state/migrate.ts` — `migrateAppState` short-circuits on a version match, so without the bump a persisted state never gets the defaults pass and comes back missing the new field. Migrations must tolerate deep-partial fragments: replay files embed `AppState` slices where most keys are absent, and the same code runs over both.
 
 ### Tests (`src/__tests__/`)
 

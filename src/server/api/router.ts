@@ -405,7 +405,7 @@ export class ApiRouter {
 				return jsonRes({ error: "No replay stored" }, 400);
 			}
 			log.info("API POST /replay/start");
-			this.replay.start(this.sm);
+			this.replay.start(this.sm, (ev) => this.cm.broadcastEvent(ev));
 			return jsonRes({ ok: true });
 		}
 
@@ -416,7 +416,9 @@ export class ApiRouter {
 				return jsonRes({ error: "No replay stored" }, 400);
 			}
 			log.info("API POST /replay/start-stepped");
-			this.replay.startStepped(this.sm);
+			this.replay.startStepped(this.sm, (ev) =>
+				this.cm.broadcastEvent(ev),
+			);
 			this.sm.flush();
 			return jsonRes({ ok: true, durationMs: this.replay.durationMs });
 		}

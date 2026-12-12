@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { AppState, DeepPartial } from "../client/shared/types";
 import type { ReplayEvent, ReplaySchema } from "../server/replay/ReplayManager";
 import type { Assert, Exact } from "./assert";
-import { AppStatePatchSchema } from "./state";
+import { AppStatePatchSchema, TyreCompoundSchema } from "./state";
 
 /**
  * `MM:SS.cs` from the start of the recording. Minutes are not capped at two
@@ -104,12 +104,70 @@ export const StateEventSchema = z
 			'Merge a partial AppState into the live state, e.g. { "session": { "lap": 12 } } or { "trackStatus": "yellow" }. Driver entries are merged by code, so an entry may carry only the fields that changed.',
 	});
 
+export const GraphicEventSchema = z.union([
+	z.object({
+		kind: z.literal("fastest_lap"),
+		driver: z.string(),
+		time: z.string(),
+		prev: z.string(),
+	}),
+	z.object({
+		kind: z.literal("overtake"),
+		driver: z.string(),
+		newPosition: z.number(),
+		turn: z.string().optional(),
+		overtaken: z.string().optional(),
+	}),
+	z.object({
+		kind: z.literal("pit_in"),
+		driver: z.string(),
+	}),
+	z.object({
+		kind: z.literal("pit_out"),
+		driver: z.string(),
+		stopTime: z.string(),
+		tyre: TyreCompoundSchema,
+		isNew: z.boolean(),
+	}),
+	z.object({
+		kind: z.literal("dnf"),
+		driver: z.string(),
+		reason: z.string(),
+	}),
+	z.object({
+		kind: z.literal("penalty"),
+		driver: z.string(),
+		penalty: z.string(),
+	}),
+	z.object({
+		kind: z.literal("sector_purple"),
+		driver: z.string(),
+		sector: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+	}),
+	z.object({
+		kind: z.literal("radio"),
+		driver: z.string(),
+		duration: z.number(),
+		text: z.string().optional(),
+	}),
+]);
+
+export const GraphicEventReplaySchema = z
+	.object({ time: ReplayTimeSchema, graphicEvent: GraphicEventSchema })
+	.meta({
+		id: "GraphicEventReplay",
+		title: "GraphicEventReplay",
+		description:
+			"Emit a fire-and-forget GraphicEvent popout/banner during playback",
+	});
+
 export const ReplayEventSchema = z.union([
 	FlagEventSchema,
 	RetiredEventSchema,
 	PitEventSchema,
 	ReplayOverlayEventSchema,
 	ClockEventSchema,
+	GraphicEventReplaySchema,
 	StateEventSchema,
 ]);
 

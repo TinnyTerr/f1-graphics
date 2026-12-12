@@ -1,6 +1,11 @@
 import { clockRemainingMs } from "../../client/shared/clock";
 import { deepMerge } from "../../client/shared/patch";
-import type { AppState, DeepPartial, Driver } from "../../client/shared/types";
+import type {
+	AppState,
+	DeepPartial,
+	Driver,
+	GraphicEvent,
+} from "../../client/shared/types";
 import { formatIssues } from "../../schemas/issues";
 import { ReplayFileSchema } from "../../schemas/replay";
 import { log } from "../logger";
@@ -44,6 +49,7 @@ export type ReplayEvent =
 	// point of the replay". Playback rebases it onto the live countdown logic
 	// (clockStartedAt/clockTotalMs) instead of replaying timeRemaining strings.
 	| { time: string; clockRemainingMs: number }
+	| { time: string; graphicEvent: GraphicEvent }
 	| { time: string; state: DeepPartial<AppState> };
 
 export interface ReplaySchema {
@@ -115,6 +121,7 @@ export class ReplayManager {
 	// driverTrackPositions crossings instead. Live output is untouched.
 	private _positionTimer: PositionLapTimer | null = null;
 	private _timingReferenceFrac = 0;
+	private _onGraphicEvent: ((ev: GraphicEvent) => void) | null = null;
 
 	get stored(): boolean {
 		return this._schema !== null;
@@ -180,8 +187,8 @@ export class ReplayManager {
 		return issues;
 	}
 
-	start(sm: StateManager): void {
-		const { events, speed } = this._prepare(sm, "start");
+	start(sm: StateManager, onGraphicEvent?: (ev: GraphicEvent) => void): void {
+		const { events, speed } = this._prepare(sm, "start", onGraphicEvent);
 		this._timeline.play(events, speed);
 	}
 
@@ -190,8 +197,11 @@ export class ReplayManager {
 	 * advanceTo(). Used by the offline video renderer for deterministic,
 	 * frame-accurate stepping.
 	 */
-	startStepped(sm: StateManager): void {
-		const { events } = this._prepare(sm, "startStepped");
+	startStepped(
+		sm: StateManager,
+		onGraphicEvent?: (ev: GraphicEvent) => void,
+	): void {
+		const { events } = this._prepare(sm, "startStepped", onGraphicEvent);
 		this._timeline.startPaused(events);
 	}
 
@@ -294,6 +304,7 @@ export class ReplayManager {
 	private _prepare(
 		sm: StateManager,
 		via: string,
+		onGraphicEvent?: (ev: GraphicEvent) => void,
 	): { events: import("./ReplayTimeline").TimedEvent[]; speed: number } {
 		if (!this._schema) throw new Error("No replay stored");
 		log.info(`ReplayManager.${via}`, {
@@ -304,6 +315,7 @@ export class ReplayManager {
 		this._running = true;
 		this._stepped = via === "startStepped";
 		this._sm = sm;
+		this._onGraphicEvent = onGraphicEvent ?? null;
 		this._steppedClock = null;
 
 		const schema = this._schema;
@@ -457,6 +469,19 @@ export class ReplayManager {
 								},
 							});
 						}
+					},
+				});
+			} else if ("graphicEvent" in ev) {
+				const graphicEvent = ev.graphicEvent;
+				events.push({
+					id: `ge-${idx}-${timeMs}`,
+					timeMs,
+					fire: () => {
+						log.debug("Replay event: graphicEvent", {
+							kind: graphicEvent.kind,
+							timeMs,
+						});
+						this._onGraphicEvent?.(graphicEvent);
 					},
 				});
 			} else if ("state" in ev) {
