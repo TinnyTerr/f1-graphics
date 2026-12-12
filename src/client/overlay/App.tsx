@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { TIMING } from "../shared/animations";
 import { createDefaultState } from "../shared/defaultState";
-import { deepMerge } from "../shared/patch";
-import type { AppState, ServerMessage } from "../shared/types";
+import { composePatch, deepMerge } from "../shared/patch";
+import type { AppState, DeepPartial, ServerMessage } from "../shared/types";
 import { LowerThird } from "./components/LowerThird";
 import { NotificationBanner } from "./components/Notification/NotificationBanner";
 import { PopoutStack } from "./components/Popouts/PopoutStack";
@@ -29,6 +29,15 @@ function App() {
 	);
 	const { queue: eventQueue, push: pushEvent } = useGraphicEvents();
 
+	const pendingPatchRef = useRef<DeepPartial<AppState> | null>(null);
+	const rafRef = useRef<number | null>(null);
+
+	useEffect(() => {
+		return () => {
+			if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+		};
+	}, []);
+
 	const handleMessage = useCallback(
 		(msg: ServerMessage) => {
 			if (msg.type === "state") {
@@ -37,10 +46,30 @@ function App() {
 					drivers: msg.data.drivers.length,
 					trackStatus: msg.data.trackStatus,
 				});
+				pendingPatchRef.current = null;
+				if (rafRef.current !== null) {
+					cancelAnimationFrame(rafRef.current);
+					rafRef.current = null;
+				}
 				setState(msg.data);
 			} else if (msg.type === "patch") {
 				dbg("patch received", { keys: Object.keys(msg.data) });
-				setState((prev) => deepMerge(prev, msg.data));
+				// Coalesce bursts of high-frequency telemetry patches (e.g. LMU)
+				// into at most one React state update per animation frame.
+				pendingPatchRef.current = pendingPatchRef.current
+					? (composePatch(
+							pendingPatchRef.current,
+							msg.data,
+						) as DeepPartial<AppState>)
+					: msg.data;
+				if (rafRef.current === null) {
+					rafRef.current = requestAnimationFrame(() => {
+						rafRef.current = null;
+						const batch = pendingPatchRef.current;
+						pendingPatchRef.current = null;
+						if (batch) setState((prev) => deepMerge(prev, batch));
+					});
+				}
 			} else if (msg.type === "event") {
 				dbg("graphic event received", { kind: msg.data.kind });
 				pushEvent(msg.data);

@@ -1,5 +1,12 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+	memo,
+	type ReactNode,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { SPRING, TIMING } from "../../../shared/animations";
 import {
 	BORDER_DIM,
@@ -245,16 +252,7 @@ function ScrollDots({ total, current }: { total: number; current: number }) {
 // flashes, transitions) stable and eliminates the mount/unmount churn that
 // caused rows to vanish or duplicate.
 
-function DriverSlot({
-	driver,
-	visible,
-	mini,
-	mode,
-	showLapTimes,
-	onboard,
-	ident,
-	level,
-}: {
+interface DriverSlotProps {
 	driver: Driver;
 	visible: boolean;
 	mini: boolean;
@@ -263,55 +261,87 @@ function DriverSlot({
 	onboard: boolean;
 	ident: DriverIdent;
 	level?: LevelBadge;
-}) {
+}
+
+function sameDriverRow(a: Driver, b: Driver): boolean {
+	if (a === b) return true;
 	return (
-		<motion.div
-			layout
-			initial={false}
-			animate={{
-				height: visible ? ROW_HEIGHT : 0,
-				opacity: visible ? 1 : 0,
-			}}
-			transition={{
-				layout: SPRING.row,
-				height: COLLAPSE,
-				opacity: COLLAPSE,
-			}}
-			style={{
-				overflow: "hidden",
-				position: "relative",
-				pointerEvents: visible ? "auto" : "none",
-			}}
-		>
-			<AnimatePresence mode="popLayout" initial={false}>
-				<motion.div
-					key={mini ? "mini" : "full"}
-					initial={{ opacity: 0 }}
-					animate={{ opacity: 1 }}
-					exit={{ opacity: 0 }}
-					transition={CONTENT_FADE}
-				>
-					{mini ? (
-						<MiniTowerRow
-							driver={driver}
-							ident={ident}
-							level={level}
-						/>
-					) : (
-						<TowerRow
-							driver={driver}
-							mode={mode}
-							showLapTimes={showLapTimes}
-							onboard={onboard}
-							ident={ident}
-							level={level}
-						/>
-					)}
-				</motion.div>
-			</AnimatePresence>
-		</motion.div>
+		a.position === b.position &&
+		a.code === b.code &&
+		a.number === b.number &&
+		a.teamColour === b.teamColour &&
+		a.classColor === b.classColor &&
+		a.gap === b.gap &&
+		a.interval === b.interval &&
+		a.lastLap === b.lastLap &&
+		a.fastestLap === b.fastestLap &&
+		a.isFastestLap === b.isFastestLap &&
+		a.tyre === b.tyre &&
+		a.tyreAge === b.tyreAge &&
+		a.status === b.status &&
+		a.pitStops === b.pitStops &&
+		a.positionChange === b.positionChange &&
+		a.drs === b.drs &&
+		a.penalties.length === b.penalties.length
 	);
 }
+
+const DriverSlot = memo(
+	function DriverSlot({
+		driver,
+		visible,
+		mini,
+		mode,
+		showLapTimes,
+		onboard,
+		ident,
+		level,
+	}: DriverSlotProps) {
+		return (
+			<motion.div
+				layout={visible ? "position" : false}
+				initial={false}
+				animate={{
+					height: visible ? ROW_HEIGHT : 0,
+					opacity: visible ? 1 : 0,
+				}}
+				transition={{
+					layout: SPRING.row,
+					height: COLLAPSE,
+					opacity: COLLAPSE,
+				}}
+				style={{
+					overflow: "hidden",
+					position: "relative",
+					pointerEvents: visible ? "auto" : "none",
+				}}
+			>
+				{mini ? (
+					<MiniTowerRow driver={driver} ident={ident} level={level} />
+				) : (
+					<TowerRow
+						driver={driver}
+						mode={mode}
+						showLapTimes={showLapTimes}
+						onboard={onboard}
+						ident={ident}
+						level={level}
+					/>
+				)}
+			</motion.div>
+		);
+	},
+	(prev, next) =>
+		prev.visible === next.visible &&
+		prev.mini === next.mini &&
+		prev.mode === next.mode &&
+		prev.showLapTimes === next.showLapTimes &&
+		prev.onboard === next.onboard &&
+		prev.ident === next.ident &&
+		prev.level?.short === next.level?.short &&
+		prev.level?.color === next.level?.color &&
+		sameDriverRow(prev.driver, next.driver),
+);
 
 // Decorative blocks (class headers, fight groups) between the persistent
 // driver slots. Unlike driver rows these are stateless and may mount/unmount,
@@ -636,7 +666,24 @@ export function TimingTower({ state }: { state: AppState }) {
 	// comes and goes.
 
 	const entries: TowerEntry[] = [];
-	const placedCodes = new Set<string>();
+	const placedDrivers = new Set<Driver>();
+	const usedKeys = new Set<string>();
+	const uniqueKey = (d: Driver): string => {
+		if (!usedKeys.has(d.code)) {
+			usedKeys.add(d.code);
+			return d.code;
+		}
+		const withNum = `${d.code}#${d.number}`;
+		if (!usedKeys.has(withNum)) {
+			usedKeys.add(withNum);
+			return withNum;
+		}
+		let n = 2;
+		while (usedKeys.has(`${d.code}#${n}`)) n++;
+		const k = `${d.code}#${n}`;
+		usedKeys.add(k);
+		return k;
+	};
 
 	if (isPerClass) {
 		for (const { cls, drivers: clsDrivers } of classGroups) {
@@ -654,10 +701,10 @@ export function TimingTower({ state }: { state: AppState }) {
 			const limit =
 				cls.driverLimit > 0 ? cls.driverLimit : clsDrivers.length;
 			clsDrivers.forEach((d, idx) => {
-				placedCodes.add(d.code);
+				placedDrivers.add(d);
 				entries.push({
 					kind: "driver",
-					key: d.code,
+					key: uniqueKey(d),
 					driver: classDisplayDriver(d, idx + 1),
 					visible: idx < limit,
 				});
@@ -677,23 +724,22 @@ export function TimingTower({ state }: { state: AppState }) {
 				),
 			});
 			lvlDrivers.forEach((d, idx) => {
-				placedCodes.add(d.code);
+				placedDrivers.add(d);
 				entries.push({
 					kind: "driver",
-					key: d.code,
+					key: uniqueKey(d),
 					driver: rankedDriver(d, d.levelPosition ?? idx + 1),
 					visible: true,
 				});
 			});
 		}
 	} else {
-		const visibleCodes = new Set(
-			[...inScope.slice(0, pinnedRows), ...windowedRest].map(
-				(d) => d.code,
-			),
-		);
+		const visibleDrivers = new Set<Driver>([
+			...inScope.slice(0, pinnedRows),
+			...windowedRest,
+		]);
 		const renderedFights = new Set<string>();
-		const hiddenByFight = new Set<string>();
+		const hiddenByFight = new Set<Driver>();
 
 		for (const d of inScope) {
 			const fightId = d.inFight;
@@ -703,7 +749,7 @@ export function TimingTower({ state }: { state: AppState }) {
 				!renderedFights.has(fightId)
 			) {
 				const grp = fightGroups.get(fightId) ?? [];
-				if (grp.some((m) => visibleCodes.has(m.code))) {
+				if (grp.some((m) => visibleDrivers.has(m))) {
 					renderedFights.add(fightId);
 					const label = `P${grp[0]?.position ?? "?"}`;
 					entries.push({
@@ -711,41 +757,39 @@ export function TimingTower({ state }: { state: AppState }) {
 						key: `fight-${fightId}`,
 						node: <FightGroup label={label} drivers={grp} />,
 					});
-					for (const m of grp) hiddenByFight.add(m.code);
+					for (const m of grp) hiddenByFight.add(m);
 				}
 			}
-			placedCodes.add(d.code);
+			placedDrivers.add(d);
 			entries.push({
 				kind: "driver",
-				key: d.code,
+				key: uniqueKey(d),
 				driver: d,
-				visible: visibleCodes.has(d.code) && !hiddenByFight.has(d.code),
+				visible: visibleDrivers.has(d) && !hiddenByFight.has(d),
 			});
 		}
 	}
 
 	// Drivers excluded by the class filter still keep their (hidden) slot.
 	for (const d of sorted) {
-		if (!placedCodes.has(d.code)) {
+		if (!placedDrivers.has(d)) {
 			entries.push({
 				kind: "driver",
-				key: d.code,
+				key: uniqueKey(d),
 				driver: d,
 				visible: false,
 			});
 		}
 	}
 
-	// Clip the grouped list on an entry boundary rather than at a round number
-	// that slices the last row in half. Walk the entries adding up the heights
-	// they actually render at (hidden slots collapse to zero), stop before the
-	// first one that would overflow the budget, and cut back to the end of the
-	// last driver row so a group header is never left dangling with nothing
-	// under it. undefined — no cap at all — in the paged mixed layout.
-	let groupedMaxHeight: number | undefined;
-	if (isGrouped) {
+	// Clip any overflowing list cleanly on a row boundary rather than letting
+	// the 1080p canvas slice the last row in half (e.g. a 43-car endurance grid
+	// with scroll turned off).
+	let listMaxHeight: number | undefined;
+	{
 		let used = 0;
 		let lastRowEnd = 0;
+		let overflowed = false;
 		for (const e of entries) {
 			const h =
 				e.kind === "furniture"
@@ -753,11 +797,14 @@ export function TimingTower({ state }: { state: AppState }) {
 					: e.visible
 						? ROW_HEIGHT
 						: 0;
-			if (used + h > GROUPED_HEIGHT_BUDGET) break;
+			if (used + h > GROUPED_HEIGHT_BUDGET) {
+				overflowed = true;
+				break;
+			}
 			used += h;
 			if (e.kind === "driver" && e.visible) lastRowEnd = used;
 		}
-		groupedMaxHeight = lastRowEnd;
+		if (isGrouped || overflowed) listMaxHeight = lastRowEnd;
 	}
 
 	// The mini tower is sized to "chip + code" and nothing else, so anything
@@ -862,10 +909,10 @@ export function TimingTower({ state }: { state: AppState }) {
 					    reorders the keyed slots, it never remounts them. */}
 					<div
 						style={
-							groupedMaxHeight === undefined
+							listMaxHeight === undefined
 								? undefined
 								: {
-										maxHeight: groupedMaxHeight,
+										maxHeight: listMaxHeight,
 										overflowY: "hidden",
 									}
 						}
