@@ -122,16 +122,24 @@ export class ReplayRecorder {
 		return Date.now() - this._startedAtWall;
 	}
 
-	private _lastEventMs(): number | null {
-		const last = this._events[this._events.length - 1];
-		if (!last) return null;
-		const [m, rest] = last.time.split(":");
+	private _parseTimeMs(time: string): number {
+		const [m, rest] = time.split(":");
 		const [s, cs] = (rest ?? "0.0").split(".");
 		return (
 			parseInt(m ?? "0", 10) * 60_000 +
 			parseInt(s ?? "0", 10) * 1_000 +
 			parseInt(cs ?? "0", 10) * 10
 		);
+	}
+
+	private _lastEventMs(): number | null {
+		if (this._events.length === 0) return null;
+		let maxMs = 0;
+		for (const ev of this._events) {
+			const t = this._parseTimeMs(ev.time);
+			if (t > maxMs) maxMs = t;
+		}
+		return maxMs;
 	}
 
 	/**
@@ -185,12 +193,24 @@ export class ReplayRecorder {
 
 	private _flushDrivers(atMs: number): void {
 		if (!this._pendingDrivers) return;
-		this._events.push({
-			time: formatReplayTime(this._pendingDrivers.atMs),
+		const pendingMs = this._pendingDrivers.atMs;
+		const ev: ReplayEvent = {
+			time: formatReplayTime(pendingMs),
 			state: {
 				drivers: this._pendingDrivers.drivers,
 			} as DeepPartial<AppState>,
-		});
+		};
+		// Keep _events in chronological order when non-driver events arrived
+		// after the pending driver snapshot.
+		let insertAt = this._events.length;
+		while (
+			insertAt > 0 &&
+			this._parseTimeMs(this._events[insertAt - 1]?.time ?? "00:00.00") >
+				pendingMs
+		) {
+			insertAt--;
+		}
+		this._events.splice(insertAt, 0, ev);
 		this._lastDriversFlushMs = atMs;
 		this._pendingDrivers = null;
 	}

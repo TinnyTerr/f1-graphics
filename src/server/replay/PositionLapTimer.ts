@@ -36,8 +36,9 @@ export class PositionLapTimer {
 			const crossings = detectCrossings(points, referenceFrac);
 			const laps: LapTimeEntry[] = [];
 			for (let i = 1; i < crossings.length; i++) {
-				const prev = crossings[i - 1]!;
-				const cur = crossings[i]!;
+				const prev = crossings[i - 1];
+				const cur = crossings[i];
+				if (prev === undefined || cur === undefined) continue;
 				laps.push({ atMs: cur, lapTimeMs: cur - prev });
 			}
 			this.table.set(code, laps);
@@ -139,8 +140,9 @@ function collectSamples(schema: ReplaySchema): Map<string, Sample[]> {
 function detectCrossings(points: Sample[], referenceFrac: number): number[] {
 	const crossings: number[] = [];
 	for (let i = 1; i < points.length; i++) {
-		const prev = points[i - 1]!;
-		const cur = points[i]!;
+		const prev = points[i - 1];
+		const cur = points[i];
+		if (!prev || !cur) continue;
 		let travelled: number;
 		let toReference: number;
 		if (cur.frac >= prev.frac) {
@@ -149,6 +151,10 @@ function detectCrossings(points: Sample[], referenceFrac: number): number[] {
 			toReference = referenceFrac - prev.frac;
 			if (toReference < 0 || toReference > travelled) continue;
 		} else {
+			// Only treat a large downward jump (> 0.5 lap) as a genuine 1→0
+			// start/finish wrap; small backward deltas are telemetry jitter or
+			// reversing and must not fabricate a full lap.
+			if (prev.frac - cur.frac <= 0.5) continue;
 			// Wrapped through 1→0; path is prev.frac → 1 → 0 → cur.frac.
 			travelled = 1 - prev.frac + cur.frac;
 			toReference =

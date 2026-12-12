@@ -1,4 +1,9 @@
-import type { AppState, DeepPartial, Driver } from "../../client/shared/types";
+import {
+	APP_STATE_VERSION,
+	type AppState,
+	type DeepPartial,
+	type Driver,
+} from "../../client/shared/types";
 import { log } from "../logger";
 import { detectVersion, migrateFragment } from "../state/migrate";
 import type { Flag, ReplayEvent, ReplaySchema } from "./ReplayManager";
@@ -270,9 +275,13 @@ function carsToStateEvents(
 
 	let i = 0;
 	while (i < mutations.length) {
-		const t = mutations[i]!.timeMs;
-		while (i < mutations.length && mutations[i]!.timeMs === t) {
-			mutations[i]!.apply();
+		const first = mutations[i];
+		if (!first) break;
+		const t = first.timeMs;
+		while (i < mutations.length) {
+			const m = mutations[i];
+			if (!m || m.timeMs !== t) break;
+			m.apply();
 			i++;
 		}
 		out.push({
@@ -302,7 +311,42 @@ export function detectReplayVersion(schema: unknown): number {
  */
 export function migrateReplaySchema(input: ReplaySchema): ReplaySchema {
 	const version = detectReplayVersion(input);
-	if (version >= REPLAY_SCHEMA_VERSION) return input;
+	if (version >= REPLAY_SCHEMA_VERSION) {
+		// Replay file is already v2+, but embedded AppState snapshots/patches
+		// recorded on an older AppState version (e.g. v2/v3) still need to be
+		// forward-migrated to APP_STATE_VERSION.
+		const stateVersion = input.initialState
+			? detectVersion(input.initialState)
+			: APP_STATE_VERSION;
+		if (stateVersion >= APP_STATE_VERSION) return input;
+
+		log.info("Migrating embedded AppState in replay file", {
+			from: stateVersion,
+			to: APP_STATE_VERSION,
+			session: input.sessionName,
+		});
+		const migratedInitial = migrateFragment(
+			input.initialState,
+			stateVersion,
+		) as DeepPartial<AppState>;
+		migratedInitial.schemaVersion = APP_STATE_VERSION;
+		const migratedEvents: ReplayEvent[] = (input.events ?? []).map((ev) =>
+			"state" in ev
+				? {
+						time: ev.time,
+						state: migrateFragment(
+							ev.state,
+							stateVersion,
+						) as DeepPartial<AppState>,
+					}
+				: ev,
+		);
+		return {
+			...input,
+			initialState: migratedInitial,
+			events: migratedEvents,
+		};
+	}
 
 	const cars = (input.cars ?? []) as ReplayCar[];
 	const events = input.events ?? [];

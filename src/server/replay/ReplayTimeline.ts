@@ -9,7 +9,7 @@ export interface TimedEvent {
 export class ReplayTimeline {
 	private _origin = 0;
 	private _multiplier = 1;
-	private _handles = new Map<string, ReturnType<typeof setTimeout>>();
+	private _handles = new Set<ReturnType<typeof setTimeout>>();
 	private _events: TimedEvent[] = [];
 	private _steppedCursorMs = -1;
 	private _mode: "live" | "stepped" = "live";
@@ -77,6 +77,7 @@ export class ReplayTimeline {
 	}
 
 	seek(timeMs: number): void {
+		if (!Number.isFinite(timeMs) || timeMs < 0) return;
 		log.debug("ReplayTimeline.seek", {
 			timeMs,
 			multiplier: this._multiplier,
@@ -94,11 +95,18 @@ export class ReplayTimeline {
 		}
 		log.debug("ReplayTimeline.seek catch-up fired", { caught, timeMs });
 
+		if (this._mode === "stepped") {
+			this._steppedCursorMs = timeMs;
+			return;
+		}
+		if (this._events.length === 0) return;
+
 		// Re-schedule remaining events (those at exactly timeMs just fired)
 		this._scheduleAll(timeMs, timeMs);
 	}
 
 	setSpeed(multiplier: number): void {
+		if (!Number.isFinite(multiplier) || multiplier <= 0) return;
 		const elapsed = (performance.now() - this._origin) * this._multiplier;
 		log.debug("ReplayTimeline.setSpeed", {
 			from: this._multiplier,
@@ -108,7 +116,9 @@ export class ReplayTimeline {
 		this._clearHandles();
 		this._multiplier = multiplier;
 		this._origin = performance.now() - elapsed / multiplier;
-		this._scheduleAll(elapsed, elapsed);
+		if (this._mode === "live" && this._events.length > 0) {
+			this._scheduleAll(elapsed, elapsed);
+		}
 	}
 
 	stop(): void {
@@ -133,21 +143,25 @@ export class ReplayTimeline {
 			if (ev.timeMs <= afterMs) continue;
 			const delay = Math.max(0, ev.timeMs - baseMs) / this._multiplier;
 			const handle = setTimeout(() => {
-				this._handles.delete(ev.id);
+				this._handles.delete(handle);
 				log.silly("ReplayTimeline event fired", {
 					id: ev.id,
 					timeMs: ev.timeMs,
 				});
 				ev.fire();
 			}, delay);
-			this._handles.set(ev.id, handle);
+			this._handles.add(handle);
 			scheduled++;
 		}
-		log.debug("ReplayTimeline._scheduleAll", { scheduled, afterMs, baseMs });
+		log.debug("ReplayTimeline._scheduleAll", {
+			scheduled,
+			afterMs,
+			baseMs,
+		});
 	}
 
 	private _clearHandles(): void {
-		for (const h of this._handles.values()) clearTimeout(h);
+		for (const h of this._handles) clearTimeout(h);
 		this._handles.clear();
 	}
 }

@@ -151,6 +151,7 @@ export class ReplayManager {
 	 * refusing to load one mid-broadcast is worse than rendering it imperfectly.
 	 */
 	store(raw: ReplaySchema): string[] {
+		if (this._running) this.stop();
 		// Old files are converted on the way in — including v1 checkpoint
 		// replays, whose cars[] become ordinary state events — so playback has
 		// a single code path regardless of a file's age.
@@ -275,6 +276,21 @@ export class ReplayManager {
 		sm.patch({ ...patch, drivers });
 	}
 
+	private _applyInitialSnapshot(
+		sm: StateManager,
+		schema: ReplaySchema,
+	): void {
+		if (schema.initialState) {
+			const snapshot = structuredClone(schema.initialState) as Record<
+				string,
+				unknown
+			>;
+			delete snapshot.replay;
+			sm.patch(snapshot as DeepPartial<AppState>);
+			this._applyPositionTiming(sm, 0);
+		}
+	}
+
 	private _prepare(
 		sm: StateManager,
 		via: string,
@@ -297,15 +313,7 @@ export class ReplayManager {
 		// session begins exactly as it looked when recording started. Legacy
 		// checkpoint files are converted into equivalent state events on load
 		// (see migrateReplay.ts), so this is the only path playback needs.
-		if (schema.initialState) {
-			const snapshot = structuredClone(schema.initialState) as Record<
-				string,
-				unknown
-			>;
-			delete snapshot.replay;
-			sm.patch(snapshot as DeepPartial<AppState>);
-			this._applyPositionTiming(sm, 0);
-		}
+		this._applyInitialSnapshot(sm, schema);
 
 		// A clock carried by the snapshot itself. The recorder converts the clock
 		// into a t=0 clockRemainingMs event, but files written by hand or by
@@ -370,12 +378,12 @@ export class ReplayManager {
 		// Build timeline events
 		const events: import("./ReplayTimeline").TimedEvent[] = [];
 
-		for (const ev of schema.events ?? []) {
+		for (const [idx, ev] of (schema.events ?? []).entries()) {
 			const timeMs = parseReplayTime(ev.time);
 			if ("flag" in ev) {
 				const flag = ev.flag;
 				events.push({
-					id: `flag-${timeMs}`,
+					id: `flag-${idx}-${timeMs}`,
 					timeMs,
 					fire: () => {
 						log.debug("Replay event: flag", { flag, timeMs });
@@ -390,7 +398,7 @@ export class ReplayManager {
 				const label = ev.label ?? "REPLAY";
 				const subLabel = ev.subLabel ?? null;
 				events.push({
-					id: `overlay-${timeMs}`,
+					id: `overlay-${idx}-${timeMs}`,
 					timeMs,
 					fire: () => {
 						log.debug("Replay event: replay bug", {
@@ -411,7 +419,7 @@ export class ReplayManager {
 			} else if ("clockRemainingMs" in ev) {
 				const remainingMs = ev.clockRemainingMs;
 				events.push({
-					id: `clock-${timeMs}`,
+					id: `clock-${idx}-${timeMs}`,
 					timeMs,
 					fire: () => {
 						// Rebase onto the current playback position — after a
@@ -454,7 +462,7 @@ export class ReplayManager {
 			} else if ("state" in ev) {
 				const patch = ev.state;
 				events.push({
-					id: `state-${timeMs}`,
+					id: `state-${idx}-${timeMs}`,
 					timeMs,
 					fire: () => {
 						log.debug("Replay event: state patch", {
@@ -471,10 +479,10 @@ export class ReplayManager {
 
 		// End event
 		if (events.length > 0) {
-			const maxMs = Math.max(
-				...events.map((e) => e.timeMs),
-				schema.durationMs ?? 0,
-			);
+			let maxMs = schema.durationMs ?? 0;
+			for (const e of events) {
+				if (e.timeMs > maxMs) maxMs = e.timeMs;
+			}
 			events.push({
 				id: "end",
 				timeMs: maxMs + 500,
@@ -501,6 +509,10 @@ export class ReplayManager {
 
 	seek(timeMs: number): void {
 		log.debug("ReplayManager.seek", { timeMs });
+		if (this._sm && this._schema) {
+			this._steppedClock = null;
+			this._applyInitialSnapshot(this._sm, this._schema);
+		}
 		this._timeline.seek(timeMs);
 	}
 
