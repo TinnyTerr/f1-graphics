@@ -51,9 +51,11 @@ export function acFlagToTrackStatus(flag: string): TrackStatus {
 		case "red":
 			return "red";
 		case "white":
-		case "checkered":
-		case "checkard":
 			return "green";
+		case "checkered":
+		case "chequered":
+		case "checkard":
+			return "chequered";
 		default:
 			return "green";
 	}

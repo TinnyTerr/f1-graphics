@@ -53,6 +53,8 @@ export class LmuConnector {
 
 	private lastStandingsApply = 0;
 	private lastDriverApply = new Map<number, number>();
+	private cachedBodiesBySlot = new Map<number, LmuStandingsBody>();
+	private lastRcMessage: string | null = null;
 
 	config: LmuConfig = {
 		wsUrl: DEFAULT_WS_URL,
@@ -92,17 +94,31 @@ export class LmuConnector {
 
 	connect(): void {
 		if (this.ws) {
-			this.ws.close();
+			const prev = this.ws;
 			this.ws = null;
+			prev.close();
 		}
+		this.cachedBodiesBySlot.clear();
+		this.lastRcMessage = null;
 		log.info("LmuConnector: connecting", { url: this.config.wsUrl });
 
-		const ws = new WebSocket(this.config.wsUrl, {
-			headers: { Origin: this.config.httpBase },
-		} as unknown as string[]);
+		let ws: WebSocket;
+		try {
+			ws = new WebSocket(this.config.wsUrl, {
+				headers: { Origin: this.config.httpBase },
+			} as unknown as string[]);
+		} catch (err) {
+			this._connected = false;
+			log.warn("LmuConnector: invalid WebSocket URL", {
+				url: this.config.wsUrl,
+				err: String(err),
+			});
+			return;
+		}
 		this.ws = ws;
 
 		ws.onopen = () => {
+			if (this.ws !== ws) return;
 			this._connected = true;
 			log.info("LmuConnector: connected to LMU");
 			this.fetchVehicles();
@@ -110,6 +126,7 @@ export class LmuConnector {
 		};
 
 		ws.onmessage = (e: MessageEvent) => {
+			if (this.ws !== ws) return;
 			try {
 				const msg = JSON.parse(e.data as string);
 				this.handlePacket(msg);
@@ -119,6 +136,7 @@ export class LmuConnector {
 		};
 
 		ws.onclose = (e: CloseEvent) => {
+			if (this.ws !== ws) return;
 			this._connected = false;
 			this.stopPolling();
 			log.info("LmuConnector: disconnected", {
@@ -128,6 +146,7 @@ export class LmuConnector {
 		};
 
 		ws.onerror = () => {
+			if (this.ws !== ws) return;
 			this._connected = false;
 			log.warn("LmuConnector: WebSocket error");
 		};
@@ -184,7 +203,11 @@ export class LmuConnector {
 				...(Object.values(this.trackStatusSources) as TrackStatus[]),
 			);
 			const patch: DeepPartial<AppState> = { trackStatus };
-			if (data?.raceControlMessage) {
+			if (
+				data?.raceControlMessage &&
+				data.raceControlMessage !== this.lastRcMessage
+			) {
+				this.lastRcMessage = data.raceControlMessage;
 				const rcMsg: RaceControlMessage = {
 					id: `lmu-rc-${Date.now()}`,
 					source: "race_control",
@@ -193,6 +216,8 @@ export class LmuConnector {
 					timestamp: Date.now(),
 				};
 				patch.raceControl = [rcMsg];
+			} else if (!data?.raceControlMessage) {
+				this.lastRcMessage = null;
 			}
 			this.applyPatch(patch);
 		} catch {
@@ -263,7 +288,6 @@ export class LmuConnector {
 				break;
 			}
 
-			case "standingsHistory":
 			default:
 				break;
 		}
@@ -280,13 +304,25 @@ export class LmuConnector {
 
 		let applyBodies = bodies;
 		if (this.config.perDriverMinIntervalMs > 0) {
-			applyBodies = bodies.filter((b) => {
+			const activeSlots = new Set(bodies.map((b) => b.slotID));
+			for (const slot of this.cachedBodiesBySlot.keys()) {
+				if (!activeSlots.has(slot))
+					this.cachedBodiesBySlot.delete(slot);
+			}
+			let anyUpdated = false;
+			for (const b of bodies) {
 				const last = this.lastDriverApply.get(b.slotID) ?? 0;
-				if (now - last < this.config.perDriverMinIntervalMs)
-					return false;
-				this.lastDriverApply.set(b.slotID, now);
-				return true;
-			});
+				if (
+					!this.cachedBodiesBySlot.has(b.slotID) ||
+					now - last >= this.config.perDriverMinIntervalMs
+				) {
+					this.lastDriverApply.set(b.slotID, now);
+					this.cachedBodiesBySlot.set(b.slotID, b);
+					anyUpdated = true;
+				}
+			}
+			if (!anyUpdated) return;
+			applyBodies = Array.from(this.cachedBodiesBySlot.values());
 		}
 
 		if (applyBodies.length === 0) return;

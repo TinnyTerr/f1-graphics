@@ -74,8 +74,9 @@ function clockFromSeconds(total: number): string {
 }
 
 function titleCase(word: string): string {
-	if (!word) return word;
-	return word[0]!.toUpperCase() + word.slice(1).toLowerCase();
+	const first = word[0];
+	if (!first) return word;
+	return first.toUpperCase() + word.slice(1).toLowerCase();
 }
 
 /**
@@ -186,7 +187,10 @@ export class F1UdpConnector extends UdpConnector {
 
 	private resetSessionState(): void {
 		this.session = null;
+		this.participants = [];
 		this.lapData = [];
+		this.carStatus = [];
+		this.telemetry = [];
 		this.timing = [];
 		this.overallBestLapMs = null;
 		this.overallBestLapCarIdx = -1;
@@ -356,7 +360,8 @@ export class F1UdpConnector extends UdpConnector {
 	}
 
 	private buildTrackStatus(): TrackStatus {
-		const s = this.session!;
+		const s = this.session;
+		if (!s) return "green";
 		if (this.redFlag) return "red";
 		if (this.chequered) return "chequered";
 		if (s.safetyCarStatus === 1)
@@ -371,12 +376,17 @@ export class F1UdpConnector extends UdpConnector {
 	}
 
 	private buildDrivers(race: boolean): Driver[] {
-		const rows: Array<{ idx: number; lap: F1LapData }> = [];
+		const rows: Array<{
+			idx: number;
+			lap: F1LapData;
+			p: F1Participant;
+		}> = [];
 		this.lapData.forEach((lap, idx) => {
 			if (!VISIBLE_RESULT_STATUSES.has(lap.resultStatus)) return;
-			if (!this.participants[idx]) return;
+			const p = this.participants[idx];
+			if (!p) return;
 			if (lap.carPosition === 0) return;
-			rows.push({ idx, lap });
+			rows.push({ idx, lap, p });
 		});
 		rows.sort((a, b) => a.lap.carPosition - b.lap.carPosition);
 
@@ -386,8 +396,7 @@ export class F1UdpConnector extends UdpConnector {
 		const sessionBestMs = this.overallBestLapMs;
 		let prevBestMs: number | null = null;
 
-		return rows.map(({ idx, lap }, rowIdx) => {
-			const p = this.participants[idx]!;
+		return rows.map(({ idx, lap, p }, rowIdx) => {
 			const cs = this.carStatus[idx];
 			const tel = this.telemetry[idx];
 			const t = this.carTiming(idx);
@@ -494,12 +503,10 @@ export class F1UdpConnector extends UdpConnector {
 		return values.map((v, s) => {
 			if (v === null) return { time: null, status: "grey" as const };
 			let status: SectorTime["status"] = "white";
-			if (
-				this.overallBestSectorsMs[s] !== null &&
-				v <= this.overallBestSectorsMs[s]!
-			)
-				status = "purple";
-			else if (t.bestSectorsMs[s] !== null && v <= t.bestSectorsMs[s]!)
+			const overallBest = this.overallBestSectorsMs[s] ?? null;
+			const personalBest = t.bestSectorsMs[s] ?? null;
+			if (overallBest !== null && v <= overallBest) status = "purple";
+			else if (personalBest !== null && v <= personalBest)
 				status = "green";
 			else if (lap.currentLapInvalid) status = "yellow";
 			return { time: formatSector(v), status };
@@ -507,8 +514,8 @@ export class F1UdpConnector extends UdpConnector {
 	}
 
 	private buildTrackPositions(): Record<string, number> {
-		const s = this.session!;
-		if (!s.trackLength) return {};
+		const s = this.session;
+		if (!s?.trackLength) return {};
 		const positions: Record<string, number> = {};
 		this.lapData.forEach((lap, idx) => {
 			const p = this.participants[idx];

@@ -47,8 +47,8 @@ export class AcConnector {
 	private lastSnapshotAt = 0;
 	private lastApplyAt = 0;
 	private driverCount = 0;
-	/** True while a WebSocket from the in-game app is open. */
-	private wsConnected = false;
+	/** Active WebSocket count from the in-game app. */
+	private wsConnections = 0;
 
 	// Stable driver identity. AC car `index` is the durable key for a slot; we
 	// assign each one a unique code once and reuse it, so codes never collide
@@ -72,17 +72,20 @@ export class AcConnector {
 
 	get connected(): boolean {
 		// Trust the live socket; fall back to snapshot staleness for HTTP ingest.
-		return this.wsConnected || Date.now() - this.lastSnapshotAt < STALE_MS;
+		return (
+			this.wsConnections > 0 ||
+			Date.now() - this.lastSnapshotAt < STALE_MS
+		);
 	}
 
 	/** Called when the in-game app opens / closes its WebSocket. */
 	handleWsOpen(): void {
-		this.wsConnected = true;
+		this.wsConnections++;
 		log.info("AcConnector: in-game socket connected");
 	}
 
 	handleWsClose(): void {
-		this.wsConnected = false;
+		this.wsConnections = Math.max(0, this.wsConnections - 1);
 		log.info("AcConnector: in-game socket disconnected");
 	}
 
@@ -130,7 +133,12 @@ export class AcConnector {
 
 	/** Entry point for both the WebSocket feed and `POST /api/external/ac/ingest`. */
 	ingest(snapshot: AcSnapshot): void {
-		if (!snapshot || typeof snapshot !== "object" || !snapshot.session) {
+		if (
+			!snapshot ||
+			typeof snapshot !== "object" ||
+			!snapshot.session ||
+			!Array.isArray(snapshot.cars)
+		) {
 			log.warn("AcConnector: malformed snapshot ignored");
 			return;
 		}
@@ -242,8 +250,8 @@ export class AcConnector {
 				code: info.code,
 				firstName: info.firstName,
 				lastName: info.lastName,
-				team: info.teamName,
-				teamColor: info.teamColour,
+				teamName: info.teamName,
+				teamColour: info.teamColour,
 				checkpoints: rec.driverCheckpoints.get(index) ?? [],
 			}));
 

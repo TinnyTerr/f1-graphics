@@ -199,6 +199,7 @@ export function parseParticipantsPacket(
 			? PARTICIPANT_FIXED_PREFIX_2026
 			: PARTICIPANT_FIXED_PREFIX;
 	const maxCars = maxCarsForFormat(packetFormat);
+	if (view.byteLength < F1_HEADER_SIZE + 1) return null;
 	const numActive = view.getUint8(F1_HEADER_SIZE);
 	// Stride beyond name varies by format — derive it from the datagram size
 	const stride = Math.floor((view.byteLength - F1_HEADER_SIZE - 1) / maxCars);
@@ -328,14 +329,17 @@ export function parseEventPacket(view: DataView): F1Event | null {
 	const d = o + 4;
 	switch (code) {
 		case "FTLP":
+			if (view.byteLength < d + 5) return null;
 			return {
 				code,
 				vehicleIdx: view.getUint8(d),
 				lapTimeSec: view.getFloat32(d + 1, true),
 			};
 		case "RTMT":
+			if (view.byteLength < d + 1) return null;
 			return { code, vehicleIdx: view.getUint8(d) };
 		case "PENA":
+			if (view.byteLength < d + 5) return null;
 			return {
 				code,
 				penaltyType: view.getUint8(d),
@@ -344,12 +348,14 @@ export function parseEventPacket(view: DataView): F1Event | null {
 				timeSec: view.getUint8(d + 4),
 			};
 		case "SCAR":
+			if (view.byteLength < d + 2) return null;
 			return {
 				code,
 				safetyCarType: view.getUint8(d),
 				eventType: view.getUint8(d + 1),
 			};
 		case "OVTK":
+			if (view.byteLength < d + 2) return null;
 			return {
 				code,
 				overtakingIdx: view.getUint8(d),

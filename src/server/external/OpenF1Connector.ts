@@ -36,6 +36,8 @@ export class OpenF1Connector {
 	private _polling = false;
 	private accessToken: string | null = null;
 	private tokenRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+	private runEpoch = 0;
+	private pollInFlight = false;
 
 	private sessionKey: number | null = null;
 	private sessionInfo: OpenF1Session | null = null;
@@ -124,13 +126,16 @@ export class OpenF1Connector {
 	start(): void {
 		this.stop();
 		this.error = null;
-		this._startPoll().catch((err) => {
+		const epoch = this.runEpoch;
+		this._startPoll(epoch).catch((err) => {
+			if (this.runEpoch !== epoch) return;
 			this.error = String(err);
 			log.warn("OpenF1Connector: start failed", { err: String(err) });
 		});
 	}
 
 	stop(): void {
+		this.runEpoch++;
 		if (this.pollTimer !== null) {
 			clearInterval(this.pollTimer);
 			this.pollTimer = null;
@@ -140,6 +145,7 @@ export class OpenF1Connector {
 			this.tokenRefreshTimer = null;
 		}
 		this._polling = false;
+		this.pollInFlight = false;
 		log.info("OpenF1Connector: stopped");
 	}
 
@@ -147,15 +153,17 @@ export class OpenF1Connector {
 		this.stop();
 	}
 
-	private async _startPoll(): Promise<void> {
+	private async _startPoll(epoch: number): Promise<void> {
 		if (this.config.email && this.config.password) {
 			log.info("OpenF1Connector: fetching token for REST polling");
 			const data = await this.fetchToken();
+			if (this.runEpoch !== epoch) return;
 			if (!data) return;
 			this.accessToken = data.access_token;
-			this._scheduleTokenRefresh(data.expires_in);
+			this._scheduleTokenRefresh(data.expires_in, epoch);
 		}
 
+		if (this.runEpoch !== epoch) return;
 		this._polling = true;
 		this.sessionKey = null;
 		this.sessionInfo = null;
@@ -168,18 +176,24 @@ export class OpenF1Connector {
 			sessionKey: this.config.sessionKey,
 		});
 
-		this._poll().catch((err) => {
-			this.error = String(err);
-			log.warn("OpenF1Connector: initial poll failed", {
-				err: String(err),
-			});
-		});
-		this.pollTimer = setInterval(() => {
-			this._poll().catch((err) => {
-				this.error = String(err);
-				log.warn("OpenF1Connector: poll failed", { err: String(err) });
-			});
-		}, this.config.pollIntervalMs);
+		const runPoll = () => {
+			if (this.pollInFlight || this.runEpoch !== epoch) return;
+			this.pollInFlight = true;
+			this._poll(epoch)
+				.catch((err) => {
+					if (this.runEpoch !== epoch) return;
+					this.error = String(err);
+					log.warn("OpenF1Connector: poll failed", {
+						err: String(err),
+					});
+				})
+				.finally(() => {
+					if (this.runEpoch === epoch) this.pollInFlight = false;
+				});
+		};
+
+		runPoll();
+		this.pollTimer = setInterval(runPoll, this.config.pollIntervalMs);
 	}
 
 	private async _get<T>(path: string): Promise<T> {
@@ -192,7 +206,7 @@ export class OpenF1Connector {
 		return res.json() as Promise<T>;
 	}
 
-	private async _poll(): Promise<void> {
+	private async _poll(epoch: number): Promise<void> {
 		const skParam =
 			this.config.sessionKey === "latest"
 				? "latest"
@@ -201,6 +215,7 @@ export class OpenF1Connector {
 		const sessions = await this._get<OpenF1Session[]>(
 			`/sessions?session_key=${skParam}`,
 		);
+		if (this.runEpoch !== epoch) return;
 		const session = sessions[sessions.length - 1] ?? null;
 		if (!session) {
 			this.error = "No session data returned";
@@ -245,6 +260,7 @@ export class OpenF1Connector {
 			this._get<OpenF1Interval[]>(`/intervals?session_key=${sKey}`),
 			this._get<OpenF1RaceControl[]>(`/race_control?session_key=${sKey}`),
 		]);
+		if (this.runEpoch !== epoch) return;
 
 		this.lastPollAt = Date.now();
 
@@ -272,13 +288,15 @@ export class OpenF1Connector {
 		if (latestFlag) trackStatus = flagToTrackStatus(latestFlag.flag);
 
 		const scMsgs = rcMsgs.filter((m) => m.category === "SafetyCar");
-		if (scMsgs.length > 0) {
-			const latestSc = scMsgs[scMsgs.length - 1];
-			const scMsg = latestSc?.message?.toUpperCase() ?? "";
-			if (scMsg.includes("DEPLOYED")) trackStatus = "safety_car";
+		const latestSc = scMsgs[scMsgs.length - 1];
+		if (latestSc && (!latestFlag || latestSc.date >= latestFlag.date)) {
+			const scMsg = latestSc.message?.toUpperCase() ?? "";
+			if (scMsg.includes("VIRTUAL SAFETY CAR ENDING"))
+				trackStatus = "vsc_ending";
+			else if (scMsg.includes("VIRTUAL SAFETY CAR")) trackStatus = "vsc";
 			else if (scMsg.includes("IN THIS LAP"))
 				trackStatus = "safety_car_ending";
-			else if (scMsg.includes("VIRTUAL SAFETY CAR")) trackStatus = "vsc";
+			else if (scMsg.includes("DEPLOYED")) trackStatus = "safety_car";
 		}
 
 		const newRc = rcMsgs
@@ -310,14 +328,19 @@ export class OpenF1Connector {
 		});
 	}
 
-	private _scheduleTokenRefresh(expiresIn: number): void {
+	private _scheduleTokenRefresh(expiresIn: number, epoch: number): void {
 		if (this.tokenRefreshTimer !== null)
 			clearTimeout(this.tokenRefreshTimer);
 		const refreshInMs = Math.max(60_000, (expiresIn - 120) * 1000);
 		this.tokenRefreshTimer = setTimeout(async () => {
+			if (this.runEpoch !== epoch) return;
 			log.info("OpenF1Connector: refreshing token");
 			const data = await this.fetchToken();
-			if (data) this.accessToken = data.access_token;
+			if (this.runEpoch !== epoch) return;
+			if (data) {
+				this.accessToken = data.access_token;
+				this._scheduleTokenRefresh(data.expires_in, epoch);
+			}
 		}, refreshInMs);
 	}
 }

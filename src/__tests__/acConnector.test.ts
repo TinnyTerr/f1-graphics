@@ -171,8 +171,8 @@ describe("AcConnector", () => {
 			sessionName: string;
 			cars: Array<{
 				code: string;
-				team: string;
-				teamColor: string;
+				teamName: string;
+				teamColour: string;
 				checkpoints: string[];
 			}>;
 		} | null;
@@ -183,8 +183,8 @@ describe("AcConnector", () => {
 		expect(leader?.checkpoints.length).toBeGreaterThanOrEqual(2);
 		// Checkpoint format MM:SS.cs
 		expect(leader?.checkpoints[0]).toMatch(/^\d{2}:\d{2}\.\d{2}$/);
-		expect(leader?.team).toBeTruthy();
-		expect(leader?.teamColor).toBeTruthy();
+		expect(leader?.teamName).toBeTruthy();
+		expect(leader?.teamColour).toBeTruthy();
 	});
 
 	test("recording captures pit, retired, flag, and lap state changes", () => {

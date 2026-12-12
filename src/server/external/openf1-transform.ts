@@ -157,9 +157,15 @@ export function buildDrivers(
 		}
 	}
 
-	const formatGap = (secs: number | null | undefined): string => {
-		if (secs === null || secs === undefined || secs === 0) return "LEADER";
-		return `+${secs.toFixed(3)}`;
+	const formatGap = (
+		val: number | string | null | undefined,
+		isLeader: boolean,
+	): string => {
+		if (isLeader) return "LEADER";
+		if (typeof val === "string") return val;
+		if (typeof val !== "number" || !Number.isFinite(val)) return "---";
+		if (val === 0) return "LEADER";
+		return `+${val.toFixed(3)}`;
 	};
 
 	const drivers: Driver[] = of1Drivers.map((d) => {
@@ -181,8 +187,11 @@ export function buildDrivers(
 				)
 			: [];
 
+		const position = pos?.position ?? 99;
+		const isLeader = position === 1;
+
 		return {
-			position: pos?.position ?? 99,
+			position,
 			code: d.name_acronym,
 			number: d.driver_number,
 			firstName: d.first_name,
@@ -196,8 +205,8 @@ export function buildDrivers(
 					stint.lap_start
 				: 0,
 			tyreIsNew: false,
-			gap: formatGap(intv?.gap_to_leader),
-			interval: formatGap(intv?.interval),
+			gap: formatGap(intv?.gap_to_leader, isLeader),
+			interval: isLeader ? "---" : formatGap(intv?.interval, false),
 			lastLap: formatLapTime(lastLap?.lap_duration ?? null),
 			fastestLap: formatLapTime(bestLap?.lap_duration ?? null),
 			isFastestLap: overallFastestDriver === d.driver_number,
