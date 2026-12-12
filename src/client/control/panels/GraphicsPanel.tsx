@@ -4,11 +4,13 @@ import type {
 	DeepPartial,
 	Driver,
 	DriverIdent,
+	GraphicsTheme,
 	LowerThirdConfig,
 	Series,
 	TowerLayout,
 	TowerMode,
 } from "../../shared/types";
+import { GRAPHICS_THEMES } from "../../shared/types";
 import {
 	inp as _inp,
 	btn,
@@ -177,6 +179,73 @@ export function GraphicsPanel({
 			style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
 		>
 			<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+				{/* Graphics Era / Theme */}
+				<Panel title="Graphics Style / Era">
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							gap: 5,
+						}}
+					>
+						{GRAPHICS_THEMES.map((t) => {
+							const active =
+								(graphics.theme ?? "f1-2021") === t.id;
+							return (
+								<button
+									type="button"
+									key={t.id}
+									style={
+										{
+											display: "flex",
+											flexDirection: "column",
+											gap: 2,
+											padding: "8px 12px",
+											background: active
+												? "rgba(232,0,45,0.16)"
+												: "#1a1a1a",
+											border: `1px solid ${active ? "#E8002D" : "#2a2a2a"}`,
+											borderRadius: 5,
+											cursor: "pointer",
+											textAlign: "left",
+										} as React.CSSProperties
+									}
+									onClick={() =>
+										send({
+											graphics: {
+												theme: t.id as GraphicsTheme,
+											},
+										})
+									}
+								>
+									<span
+										style={{
+											fontFamily:
+												"Titillium Web, Arial, sans-serif",
+											fontSize: 11,
+											fontWeight: 800,
+											letterSpacing: "0.1em",
+											color: active ? "#fff" : "#aaa",
+										}}
+									>
+										{t.label}
+									</span>
+									<span
+										style={{
+											fontFamily:
+												"Titillium Web, Arial, sans-serif",
+											fontSize: 10,
+											color: active ? "#ccc" : "#555",
+										}}
+									>
+										{t.desc}
+									</span>
+								</button>
+							);
+						})}
+					</div>
+				</Panel>
+
 				{/* Tower mode */}
 				<Panel title="Timing Tower Mode">
 					<div

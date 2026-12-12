@@ -11,7 +11,7 @@ import type { UdpStatus } from "../../server/external/udp-types";
  * and recorded replay files both carry it, and are migrated forward on load —
  * see src/server/state/migrate.ts.
  */
-export const APP_STATE_VERSION = 5;
+export const APP_STATE_VERSION = 6;
 
 export interface AppState {
 	schemaVersion: number;
@@ -189,7 +189,27 @@ export interface ChampionshipEntry {
  * than a prefixed slice of one flat bag, so a control-panel tab and the overlay
  * component it drives read the same subtree.
  */
+export type GraphicsTheme = "f1-2021" | "apex";
+
+export const GRAPHICS_THEMES: {
+	id: GraphicsTheme;
+	label: string;
+	desc: string;
+}[] = [
+	{
+		id: "f1-2021",
+		label: "2021 F1 ERA",
+		desc: "Classic 2018–2021 F1 World Feed broadcast tower (white rank chips, curved top-right corner, F1 red accents)",
+	},
+	{
+		id: "apex",
+		label: "APEX MODERN",
+		desc: "High-contrast carbon-obsidian broadcast graphics with condensed telemetry typography",
+	},
+];
+
 export interface GraphicsFlags {
+	theme: GraphicsTheme;
 	series: Series;
 	// Manual override for the session-type label in the tower header
 	// (e.g. "HYPERPOLE"). null/undefined = auto-derive from the session name.

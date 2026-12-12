@@ -6,21 +6,53 @@
     <title>F1 Graphics Overlay</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700;900&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;0,900;1,800;1,900&family=Barlow:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700;800&family=Titillium+Web:ital,wght@0,400;0,600;0,700;0,900;1,700;1,900&display=swap" rel="stylesheet" />
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
-      html, body {
+      html, body, #root {
         background: transparent;
-        width: 1920px;
-        height: 1080px;
+        width: 100vw;
+        height: 100vh;
         overflow: hidden;
-        font-family: 'Titillium Web', Arial, sans-serif;
+        font-family: 'Titillium Web', 'Barlow', Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: geometricPrecision;
       }
-      #root {
-        width: 1920px;
-        height: 1080px;
-        position: relative;
-        overflow: hidden;
+      /* GPU-composited broadcast utility animations (zero JS overhead) */
+      @keyframes apex-pulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.35; transform: scale(0.88); }
+      }
+      @keyframes apex-eq {
+        0%, 100% { transform: scaleY(0.35); }
+        50% { transform: scaleY(1); }
+      }
+      .apex-pulse {
+        animation: apex-pulse 1.4s ease-in-out infinite;
+      }
+      .apex-eq-bar {
+        transform-origin: center bottom;
+        animation: apex-eq 0.65s ease-in-out infinite;
+      }
+      .apex-row-slot {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        will-change: transform, opacity;
+        contain: layout style;
+        transition:
+          transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 180ms ease-out;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .apex-pulse,
+        .apex-eq-bar {
+          animation: none;
+        }
+        .apex-row-slot {
+          transition-duration: 80ms;
+        }
       }
     </style>
   </head>

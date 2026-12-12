@@ -313,7 +313,12 @@ export const LowerThirdConfigSchema = z.object({
 	drivers: z.array(z.string()),
 });
 
+export const GraphicsThemeSchema = z.enum(["f1-2021", "apex"]);
+
 export const GraphicsFlagsSchema = z.object({
+	theme: GraphicsThemeSchema.meta({
+		description: "Broadcast graphics era / visual style",
+	}),
 	series: SeriesSchema,
 	sessionLabel: z.string().nullable().optional().meta({
 		description:

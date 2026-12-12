@@ -33,6 +33,7 @@ export function createDefaultState(): AppState {
 		classes: { list: [], filter: null, levels: [], levelFilter: null },
 		trackMap: { miniSectorFlags: [], driverPositions: {} },
 		graphics: {
+			theme: "f1-2021",
 			series: "F1",
 			sessionLabel: null,
 			lowerThird: null,

@@ -18,8 +18,42 @@ import { TimingTower } from "./components/TimingTower";
 import { TrackMap } from "./components/TrackMap";
 import { useGraphicEvents } from "./hooks/useGraphicEvents";
 import { useWebSocket } from "./hooks/useWebSocket";
+import { LowerThird2021 } from "./themes/f1-2021/LowerThird2021";
+import { NotificationBanner2021 } from "./themes/f1-2021/NotificationBanner2021";
+import { ReplayBug2021 } from "./themes/f1-2021/ReplayBanner2021";
+import { TimingTower2021 } from "./themes/f1-2021/TimingTower2021";
 
-const dbg = (...args: unknown[]) => console.debug("[Overlay]", ...args);
+const DEBUG =
+	typeof location !== "undefined" &&
+	new URLSearchParams(location.search).has("debug");
+const dbg = (...args: unknown[]) => {
+	if (DEBUG) console.debug("[Overlay]", ...args);
+};
+
+/**
+ * Scales the virtual 1920×1080 broadcast canvas to fit any 16:9 viewport
+ * (720p, 1080p, 1440p, 4K, or preview window) with zero layout distortion.
+ * At native 1920×1080, scale === 1 (identity transform).
+ */
+function useCanvasScale(): number {
+	const [scale, setScale] = useState(() =>
+		typeof window === "undefined"
+			? 1
+			: Math.min(window.innerWidth / 1920, window.innerHeight / 1080),
+	);
+
+	useEffect(() => {
+		const update = () => {
+			setScale(
+				Math.min(window.innerWidth / 1920, window.innerHeight / 1080),
+			);
+		};
+		window.addEventListener("resize", update);
+		return () => window.removeEventListener("resize", update);
+	}, []);
+
+	return scale;
+}
 
 function App() {
 	const [state, setState] = useState<AppState>(createDefaultState);
@@ -28,6 +62,7 @@ function App() {
 		`${wsProto}//${location.host}/ws`,
 	);
 	const { queue: eventQueue, push: pushEvent } = useGraphicEvents();
+	const scale = useCanvasScale();
 
 	const pendingPatchRef = useRef<DeepPartial<AppState> | null>(null);
 	const rafRef = useRef<number | null>(null);
@@ -54,8 +89,6 @@ function App() {
 				setState(msg.data);
 			} else if (msg.type === "patch") {
 				dbg("patch received", { keys: Object.keys(msg.data) });
-				// Coalesce bursts of high-frequency telemetry patches (e.g. LMU)
-				// into at most one React state update per animation frame.
 				pendingPatchRef.current = pendingPatchRef.current
 					? (composePatch(
 							pendingPatchRef.current,
@@ -84,154 +117,177 @@ function App() {
 
 	useEffect(() => subscribe(handleMessage), [subscribe, handleMessage]);
 
-	// Suppression follows the on-air REPLAY bug — i.e. "replay footage is on
-	// the programme feed, hide the live graphics" — and NOT the playback engine.
-	// These were one flag until now, which meant playing back a recorded
-	// session blanked the tower, lower third, race control, popouts and track
-	// map for its entire duration.
 	const replayPhase = useReplayPhase(state.graphics.replayBug.visible);
 	const suppress = replayPhase !== "idle";
 
-	useEffect(() => {
-		dbg("connection status changed", { connected });
-	}, [connected]);
-
-	useEffect(() => {
-		dbg("trackStatus changed", { trackStatus: state.trackStatus });
-	}, [state.trackStatus]);
-
-	useEffect(() => {
-		dbg("session changed", {
-			name: state.session.name,
-			type: state.session.type,
-			lap: state.session.lap,
-		});
-	}, [state.session]);
-
 	if (!connected || state.drivers.length === 0) {
-		dbg("render suppressed", { connected, drivers: state.drivers.length });
 		return null;
 	}
+
+	const theme = state.graphics.theme ?? "f1-2021";
+	const is2021 = theme === "f1-2021";
 
 	const towerVisible = !suppress && state.graphics.tower.mode !== "hidden";
 	const showLower = !suppress && !!state.graphics.lowerThird;
 	const showRC = !suppress && state.raceControl.length > 0;
 	const showPiP = replayPhase === "active" && state.graphics.livePiP;
 
-	dbg("render", { towerVisible, showLower, showRC, showPiP, replayPhase });
-
 	return (
 		<div
 			style={{
-				position: "relative",
-				width: 1920,
-				height: 1080,
+				width: "100vw",
+				height: "100vh",
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "center",
 				overflow: "hidden",
+				background: "transparent",
 			}}
 		>
-			{/* ── Replay transition (full-screen entering/exiting) ── */}
-			<AnimatePresence>
-				{(replayPhase === "entering" || replayPhase === "exiting") && (
-					<ReplayTransitionCard key={replayPhase} />
-				)}
-			</AnimatePresence>
-
-			{/* ── REPLAY bug — top-left ── */}
-			<ReplayBug replay={state.graphics.replayBug} phase={replayPhase} />
-
-			{/* ── Live PiP — top-right during replay ── */}
-			<LivePiP visible={showPiP} />
-
-			{/* ── Timing Tower — top-left — always mounted to avoid re-entrance animations ── */}
-			<motion.div
-				animate={{ opacity: towerVisible ? 1 : 0 }}
-				transition={{ duration: 0.3, ease: "easeInOut" }}
-				style={{
-					position: "absolute",
-					top: 80,
-					left: 20,
-					pointerEvents: towerVisible ? "auto" : "none",
-				}}
-			>
-				<TimingTower state={state} />
-			</motion.div>
-
-			{/* ── Race control notification — top-centre ── */}
 			<div
 				style={{
-					position: "absolute",
-					top: 16,
-					left: "50%",
-					transform: "translateX(-50%)",
+					position: "relative",
+					width: 1920,
+					height: 1080,
+					overflow: "hidden",
+					transform: scale === 1 ? undefined : `scale(${scale})`,
+					transformOrigin: "center center",
+					flexShrink: 0,
 				}}
 			>
-				<NotificationBanner
-					messages={showRC ? state.raceControl : []}
-				/>
-			</div>
-
-			{/* ── Lower Third — bottom-centre ── */}
-			<div
-				style={{
-					position: "absolute",
-					bottom: 100,
-					left: "50%",
-					transform: "translateX(-50%)",
-				}}
-			>
+				{/* ── Replay transition (full-screen entering/exiting) ── */}
 				<AnimatePresence>
-					{showLower && (
-						<motion.div
-							key="lower-third"
-							initial={{ opacity: 0 }}
-							animate={{ opacity: 1 }}
-							exit={{ opacity: 0 }}
-							transition={TIMING.fade}
-							style={{ pointerEvents: "none" }}
-							onAnimationStart={(def) =>
-								dbg("LowerThird animationStart", { def })
-							}
-							onAnimationComplete={(def) =>
-								dbg("LowerThird animationComplete", {
-									visible: showLower,
-									def,
-								})
-							}
-						>
-							<LowerThird state={state} />
-						</motion.div>
+					{(replayPhase === "entering" ||
+						replayPhase === "exiting") && (
+						<ReplayTransitionCard key={replayPhase} />
 					)}
 				</AnimatePresence>
-			</div>
 
-			{/* ── Track map — top-right ── */}
-			{state.graphics.trackMap.svg && (
+				{/* ── REPLAY bug — top-left ── */}
+				{is2021 ? (
+					<ReplayBug2021
+						replay={state.graphics.replayBug}
+						phase={replayPhase}
+					/>
+				) : (
+					<ReplayBug
+						replay={state.graphics.replayBug}
+						phase={replayPhase}
+					/>
+				)}
+
+				{/* ── Live PiP — top-right during replay ── */}
+				<LivePiP visible={showPiP} />
+
+				{/* ── Timing Tower — top-left — always mounted to avoid re-entrance churn ── */}
+				<motion.div
+					animate={{ opacity: towerVisible ? 1 : 0 }}
+					transition={{ duration: 0.28, ease: "easeInOut" }}
+					style={{
+						position: "absolute",
+						top: is2021 ? 56 : 80,
+						left: is2021 ? 64 : 20,
+						pointerEvents: towerVisible ? "auto" : "none",
+					}}
+				>
+					{is2021 ? (
+						<TimingTower2021 state={state} />
+					) : (
+						<TimingTower state={state} />
+					)}
+				</motion.div>
+
+				{/* ── Race control notification — top-centre ── */}
 				<div
 					style={{
 						position: "absolute",
-						top: 80,
-						right: 20,
-						zIndex: 100,
+						top: is2021 ? 52 : 16,
+						left: "50%",
+						transform: "translateX(-50%)",
 					}}
 				>
-					<TrackMap
-						svgContent={state.graphics.trackMap.svg}
-						miniSectorFlags={state.trackMap.miniSectorFlags ?? []}
-						sectorOffset={state.graphics.trackMap.sectorOffset ?? 0}
-						driverPositions={state.trackMap.driverPositions ?? {}}
-						drivers={state.drivers}
-						showDots={state.graphics.trackMap.driverDots ?? true}
-						showCodes={state.graphics.trackMap.showCodes ?? true}
-						displaySize={state.graphics.trackMap.size ?? 220}
-						visible={!suppress && state.graphics.trackMap.visible}
-					/>
+					{is2021 ? (
+						<NotificationBanner2021
+							messages={showRC ? state.raceControl : []}
+						/>
+					) : (
+						<NotificationBanner
+							messages={showRC ? state.raceControl : []}
+						/>
+					)}
 				</div>
-			)}
 
-			{/* ── Popout stack — bottom-right ── */}
-			{!suppress && state.graphics.popoutsEnabled && (
-				<PopoutStack queue={eventQueue} drivers={state.drivers} />
-			)}
+				{/* ── Lower Third — bottom-centre ── */}
+				<div
+					style={{
+						position: "absolute",
+						bottom: is2021 ? 68 : 100,
+						left: "50%",
+						transform: "translateX(-50%)",
+					}}
+				>
+					<AnimatePresence>
+						{showLower && (
+							<motion.div
+								key="lower-third"
+								initial={{ opacity: 0 }}
+								animate={{ opacity: 1 }}
+								exit={{ opacity: 0 }}
+								transition={TIMING.fade}
+								style={{ pointerEvents: "none" }}
+							>
+								{is2021 ? (
+									<LowerThird2021 state={state} />
+								) : (
+									<LowerThird state={state} />
+								)}
+							</motion.div>
+						)}
+					</AnimatePresence>
+				</div>
+
+				{/* ── Track map — bottom-right in 2021, top-right in apex ── */}
+				{state.graphics.trackMap.svg && (
+					<div
+						style={{
+							position: "absolute",
+							...(is2021
+								? { bottom: 64, right: 64 }
+								: { top: 80, right: 20 }),
+							zIndex: 100,
+						}}
+					>
+						<TrackMap
+							svgContent={state.graphics.trackMap.svg}
+							miniSectorFlags={
+								state.trackMap.miniSectorFlags ?? []
+							}
+							sectorOffset={
+								state.graphics.trackMap.sectorOffset ?? 0
+							}
+							driverPositions={
+								state.trackMap.driverPositions ?? {}
+							}
+							drivers={state.drivers}
+							showDots={
+								state.graphics.trackMap.driverDots ?? true
+							}
+							showCodes={
+								state.graphics.trackMap.showCodes ?? true
+							}
+							displaySize={state.graphics.trackMap.size ?? 220}
+							visible={
+								!suppress && state.graphics.trackMap.visible
+							}
+						/>
+					</div>
+				)}
+
+				{/* ── Popout stack — bottom-right ── */}
+				{!suppress && state.graphics.popoutsEnabled && (
+					<PopoutStack queue={eventQueue} drivers={state.drivers} />
+				)}
+			</div>
 		</div>
 	);
 }

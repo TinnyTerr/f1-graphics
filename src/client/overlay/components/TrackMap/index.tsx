@@ -199,6 +199,12 @@ export function TrackMap({
 		[parsed, miniSectorFlags, sectorOffset],
 	);
 
+	const driverByCode = useMemo(() => {
+		const map = new Map<string, Driver>();
+		for (const d of drivers) map.set(d.code, d);
+		return map;
+	}, [drivers]);
+
 	// Path ref for getPointAtLength calls
 	const pathRef = useRef<SVGPathElement>(null);
 	const [dots, setDots] = useState<DotInfo[]>([]);
@@ -212,7 +218,7 @@ export function TrackMap({
 		const next: DotInfo[] = [];
 		for (const [code, frac] of Object.entries(driverPositions)) {
 			if (!Number.isFinite(frac)) continue;
-			const driver = drivers.find((d) => d.code === code);
+			const driver = driverByCode.get(code);
 			if (!driver) continue;
 			const pt = el.getPointAtLength(
 				Math.min(Math.max(frac, 0), 1) * parsed.totalLength,
@@ -220,7 +226,7 @@ export function TrackMap({
 			next.push({ code, color: driver.teamColour, x: pt.x, y: pt.y });
 		}
 		setDots(next);
-	}, [parsed, driverPositions, drivers, showDots]);
+	}, [parsed, driverPositions, driverByCode, showDots]);
 
 	if (!parsed) return null;
 
