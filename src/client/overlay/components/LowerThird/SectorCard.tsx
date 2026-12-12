@@ -97,10 +97,12 @@ function SectorCol({
 	label,
 	left,
 	right,
+	single,
 }: {
 	label: string;
 	left: SectorTime | undefined;
 	right: SectorTime | undefined;
+	single: boolean;
 }) {
 	const leftCol = left ? SECTOR_COLOUR[left.status] : "#3C3C3F";
 	const rightCol = right ? SECTOR_COLOUR[right.status] : "#3C3C3F";
@@ -112,6 +114,7 @@ function SectorCol({
 				display: "flex",
 				flexDirection: "column",
 				alignItems: "center",
+				justifyContent: "center",
 				gap: 6,
 			}}
 		>
@@ -138,34 +141,39 @@ function SectorCol({
 			>
 				{left?.time ?? "—"}
 			</span>
-			<div
-				style={{
-					width: "60%",
-					height: 1,
-					background: BORDER_DIM,
-				}}
-			/>
-			<span
-				style={{
-					fontSize: 18,
-					fontWeight: 800,
-					color: rightCol,
-					fontVariantNumeric: "tabular-nums",
-					letterSpacing: "0.02em",
-					lineHeight: 1,
-				}}
-			>
-				{right?.time ?? "—"}
-			</span>
+			{!single && (
+				<>
+					<div
+						style={{
+							width: "60%",
+							height: 1,
+							background: BORDER_DIM,
+						}}
+					/>
+					<span
+						style={{
+							fontSize: 18,
+							fontWeight: 800,
+							color: rightCol,
+							fontVariantNumeric: "tabular-nums",
+							letterSpacing: "0.02em",
+							lineHeight: 1,
+						}}
+					>
+						{right?.time ?? "—"}
+					</span>
+				</>
+			)}
 		</div>
 	);
 }
 
-export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
+export function SectorCard({ left, right }: { left: Driver; right?: Driver }) {
+	const single = !right;
 	return (
 		<Panel
 			style={{
-				width: CARD_WIDTH,
+				width: single ? DRIVER_WIDTH + SECTOR_PANEL_WIDTH : CARD_WIDTH,
 				display: "flex",
 				alignItems: "stretch",
 			}}
@@ -181,7 +189,7 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 					alignItems: "stretch",
 					justifyContent: "center",
 					borderLeft: `1px solid ${BORDER_DIM}`,
-					borderRight: `1px solid ${BORDER_DIM}`,
+					borderRight: single ? undefined : `1px solid ${BORDER_DIM}`,
 					padding: "12px 8px",
 				}}
 			>
@@ -189,7 +197,8 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 					<SectorCol
 						label="S1"
 						left={left.sectors[0]}
-						right={right.sectors[0]}
+						right={right?.sectors[0]}
+						single={single}
 					/>
 					<div
 						style={{
@@ -201,7 +210,8 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 					<SectorCol
 						label="S2"
 						left={left.sectors[1]}
-						right={right.sectors[1]}
+						right={right?.sectors[1]}
+						single={single}
 					/>
 					<div
 						style={{
@@ -213,12 +223,13 @@ export function SectorCard({ left, right }: { left: Driver; right: Driver }) {
 					<SectorCol
 						label="S3"
 						left={left.sectors[2]}
-						right={right.sectors[2]}
+						right={right?.sectors[2]}
+						single={single}
 					/>
 				</div>
 			</div>
 
-			<DriverBlock driver={right} mirrored={true} />
+			{right && <DriverBlock driver={right} mirrored={true} />}
 		</Panel>
 	);
 }

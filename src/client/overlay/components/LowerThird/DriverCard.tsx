@@ -14,7 +14,7 @@ export function DriverCard({ driver }: { driver: Driver }) {
 				display: "flex",
 				alignItems: "stretch",
 				gap: 12,
-				background: showFastest ? FASTEST_GRAD : undefined,
+				...(showFastest ? { background: FASTEST_GRAD } : {}),
 			}}
 		>
 			<ColourPill

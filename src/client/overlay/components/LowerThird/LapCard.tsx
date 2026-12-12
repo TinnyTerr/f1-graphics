@@ -32,7 +32,7 @@ function DriverBlock({
 	driver: Driver;
 	mirrored: boolean;
 }) {
-	const lapTime = driver.lastLap;
+	const lapTime = driver.lastLap ?? driver.fastestLap;
 	return (
 		<div
 			style={{
@@ -114,9 +114,10 @@ function DriverBlock({
 	);
 }
 
-export function LapCard({ left, right }: { left: Driver; right: Driver }) {
-	const leftMs = parseLap(left.lastLap);
-	const rightMs = parseLap(right.lastLap);
+export function LapCard({ left, right }: { left: Driver; right?: Driver }) {
+	const single = !right;
+	const leftMs = parseLap(left.lastLap ?? left.fastestLap);
+	const rightMs = right ? parseLap(right.lastLap ?? right.fastestLap) : null;
 	const delta =
 		leftMs !== null && rightMs !== null
 			? Math.abs(leftMs - rightMs).toFixed(3)
@@ -126,7 +127,7 @@ export function LapCard({ left, right }: { left: Driver; right: Driver }) {
 	return (
 		<Panel
 			style={{
-				width: CARD_WIDTH,
+				width: single ? DRIVER_WIDTH + CENTRE_WIDTH : CARD_WIDTH,
 				height: 96,
 				display: "flex",
 				alignItems: "stretch",
@@ -145,7 +146,7 @@ export function LapCard({ left, right }: { left: Driver; right: Driver }) {
 					flexShrink: 0,
 					gap: 6,
 					borderLeft: `1px solid ${BORDER_DIM}`,
-					borderRight: `1px solid ${BORDER_DIM}`,
+					borderRight: single ? undefined : `1px solid ${BORDER_DIM}`,
 				}}
 			>
 				<span
@@ -157,9 +158,26 @@ export function LapCard({ left, right }: { left: Driver; right: Driver }) {
 						textTransform: "uppercase",
 					}}
 				>
-					LAST LAP
+					{single
+						? left.lastLap
+							? "LAST LAP"
+							: "BEST LAP"
+						: "LAST LAP"}
 				</span>
-				{delta && (
+				{single ? (
+					<span
+						style={{
+							fontSize: 26,
+							fontWeight: 800,
+							color: left.isFastestLap ? PURPLE : "#fff",
+							fontVariantNumeric: "tabular-nums",
+							letterSpacing: "0.02em",
+							lineHeight: 1,
+						}}
+					>
+						{left.lastLap ?? left.fastestLap ?? "—"}
+					</span>
+				) : delta ? (
 					<motion.div
 						initial={{ opacity: 0 }}
 						animate={{ opacity: 1 }}
@@ -191,10 +209,21 @@ export function LapCard({ left, right }: { left: Driver; right: Driver }) {
 							+{delta}
 						</span>
 					</motion.div>
+				) : (
+					<span
+						style={{
+							fontSize: 22,
+							fontWeight: 800,
+							color: TEXT_DIM,
+							lineHeight: 1,
+						}}
+					>
+						—
+					</span>
 				)}
 			</div>
 
-			<DriverBlock driver={right} mirrored={true} />
+			{right && <DriverBlock driver={right} mirrored={true} />}
 		</Panel>
 	);
 }

@@ -106,7 +106,7 @@ export function GraphicsPanel({
 	const [stagedDrivers, setStagedDrivers] = useState<string[]>([]);
 
 	function applyLowerThird() {
-		if (ltDrivers.value.length === 0) return;
+		if (ltType.value !== "podium" && ltDrivers.value.length === 0) return;
 		send({
 			graphics: {
 				lowerThird: {

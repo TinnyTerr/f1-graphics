@@ -58,10 +58,16 @@ export function LowerThird({ state }: { state: AppState }) {
 				const right = dA.position <= dB.position ? dB : dA;
 				content = (
 					<motion.div
-						key={`sector-${codeA}-${codeB}`}
+						key={`sector-${left.code}-${right.code}`}
 						{...CARD_ENTER}
 					>
 						<SectorCard left={left} right={right} />
+					</motion.div>
+				);
+			} else if (dA) {
+				content = (
+					<motion.div key={`sector-${dA.code}`} {...CARD_ENTER}>
+						<SectorCard left={dA} />
 					</motion.div>
 				);
 			}
@@ -73,8 +79,17 @@ export function LowerThird({ state }: { state: AppState }) {
 				const left = dA.position <= dB.position ? dA : dB;
 				const right = dA.position <= dB.position ? dB : dA;
 				content = (
-					<motion.div key={`lap-${codeA}-${codeB}`} {...CARD_ENTER}>
+					<motion.div
+						key={`lap-${left.code}-${right.code}`}
+						{...CARD_ENTER}
+					>
 						<LapCard left={left} right={right} />
+					</motion.div>
+				);
+			} else if (dA) {
+				content = (
+					<motion.div key={`lap-${dA.code}`} {...CARD_ENTER}>
+						<LapCard left={dA} />
 					</motion.div>
 				);
 			}
