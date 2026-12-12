@@ -144,4 +144,19 @@ describe("composePatch", () => {
 			pos: { VER: 0.9, HAM: 0.2 },
 		});
 	});
+
+	test("a top-level replace() followed by a partial folds the partial into the replacement", () => {
+		const composed = composePatch(replace({ a: 1, b: 2 }), { b: 99 });
+		expect(merge({ a: 0, b: 0, c: 3 }, composed)).toEqual({ a: 1, b: 99 });
+	});
+
+	test("nested DELETE markers inside a patch after a DELETE do not leak raw sentinels", () => {
+		const composed = composePatch(
+			{ pit: DELETE as unknown as Record<string, number> },
+			{ pit: { VER: 1, HAM: DELETE as unknown as number } },
+		);
+		const result = merge({ pit: { NOR: 5 } }, composed);
+		expect(result).toEqual({ pit: { VER: 1 } });
+		expect("HAM" in (result.pit as Record<string, unknown>)).toBe(false);
+	});
 });

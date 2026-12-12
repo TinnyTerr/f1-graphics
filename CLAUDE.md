@@ -19,7 +19,7 @@ bunx biome check src/
 bunx biome lint src/
 bunx biome format --write src/
 
-# Run all tests (161 tests across 13 files)
+# Run all tests (167 tests across 13 files)
 bun test
 
 # Run a single test file
@@ -30,9 +30,9 @@ bunx playwright install chromium      # once
 bun scripts/render-video.ts --replay foo.replay.json --format prores
 ```
 
-`bun run build` is dead — the script points at a `build.ts` that does not exist. There is no build step; Bun serves and bundles the HTML entry points directly.
+`bun run typecheck` and `bun run lint` wrap `tsc --noEmit` and `biome check src/ scripts/`. There is no build step; Bun serves and bundles the HTML entry points directly.
 
-Environment variables: `PORT` (default 3000), `LOG_LEVEL` (tslog numeric level; defaults 0 in dev, 3 in production), `LOG_FORMAT` (`json` for structured logs, otherwise pretty), `LMU_WS_URL`, `LMU_ORIGIN`, `LMU_BASE`.
+Environment variables: `PORT` (default 3000), `LOG_LEVEL` (tslog numeric level or name like `warn`/`info`; defaults 0 in dev, 3 in production), `LOG_FORMAT` (`json` for structured logs, otherwise pretty), `LMU_WS_URL`, `LMU_ORIGIN`, `LMU_BASE`.
 
 State persists across restarts in `.cache/state.json`. Replay files (`*.replay.json`) are gitignored.
 

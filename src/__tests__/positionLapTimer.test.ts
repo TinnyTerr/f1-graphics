@@ -79,4 +79,18 @@ describe("PositionLapTimer", () => {
 		expect(timer.isOverallFastestAt("A", 9500)).toBe(true);
 		expect(timer.isOverallFastestAt("B", 9500)).toBe(false);
 	});
+
+	test("ignores small backward telemetry jitter instead of fabricating a full lap", () => {
+		const schema: ReplaySchema = {
+			initialState: { trackMap: { driverPositions: { VER: 0.5 } } },
+			events: [
+				stateEvent(1000, { VER: 0.495 }), // slight jitter backward
+				stateEvent(2000, { VER: 0.49 }), // more backward motion
+				stateEvent(3000, { VER: 0.51 }),
+			],
+		};
+		const timer = new PositionLapTimer(schema, 0);
+		expect(timer.hasData).toBe(false);
+		expect(timer.lastLapAt("VER", 5000)).toBeNull();
+	});
 });

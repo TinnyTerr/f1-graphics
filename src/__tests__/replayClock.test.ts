@@ -202,4 +202,36 @@ describe("replay playback no longer hides the live graphics", () => {
 
 		manager.stop();
 	});
+
+	test("backward seek restores initialState instead of leaving stale flags", () => {
+		const target = new StateManager(freshState());
+		const manager = new ReplayManager();
+		manager.store({
+			schemaVersion: 2,
+			initialState: { trackStatus: "green" },
+			events: [
+				{ time: "00:05.00", state: { trackStatus: "yellow" } },
+				{ time: "00:10.00", state: { trackStatus: "red" } },
+			],
+		});
+		manager.startStepped(target);
+		manager.seek(10_000);
+		expect(target.state.trackStatus).toBe("red");
+
+		manager.seek(2_000);
+		expect(target.state.trackStatus).toBe("green");
+		manager.stop();
+	});
+
+	test("duplicate event IDs at the same timestamp do not leak timers on stop", async () => {
+		const timeline = new ReplayTimeline();
+		let fired = 0;
+		timeline.play([
+			{ id: "dup", timeMs: 30, fire: () => fired++ },
+			{ id: "dup", timeMs: 30, fire: () => fired++ },
+		]);
+		timeline.stop();
+		await new Promise((r) => setTimeout(r, 60));
+		expect(fired).toBe(0);
+	});
 });

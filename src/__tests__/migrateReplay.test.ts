@@ -156,4 +156,35 @@ describe("legacy replay playback", () => {
 		expect(sm.state.graphics.replayBug.label).toBe("SLOW MO");
 		manager.stop();
 	});
+
+	test("migrates embedded AppState v2/v3 fragments inside a v2 replay file", () => {
+		const v2ReplayWithV3State: ReplaySchema = {
+			schemaVersion: 2,
+			sessionName: "V3 EMBEDDED",
+			initialState: {
+				schemaVersion: 3,
+				graphics: {
+					tower: { mode: "gap", timedSortMode: "gap" },
+				},
+			} as unknown as ReplaySchema["initialState"],
+			events: [
+				{
+					time: "00:01.00",
+					state: {
+						graphics: { tower: { timedSortMode: "laptime" } },
+					} as unknown as Record<string, unknown>,
+				},
+			],
+		};
+		const migrated = migrateReplaySchema(v2ReplayWithV3State);
+		expect(migrated.initialState?.graphics?.tower?.timedRanking).toBe(
+			"distance",
+		);
+		const ev0 = migrated.events?.[0];
+		expect(
+			ev0 && "state" in ev0
+				? ev0.state.graphics?.tower?.timedRanking
+				: undefined,
+		).toBe("laptime");
+	});
 });
