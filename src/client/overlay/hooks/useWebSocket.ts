@@ -34,13 +34,17 @@ export function useWebSocket(url: string) {
 
 	useEffect(() => {
 		let retryCount = 0;
+		let disposed = false;
+		let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 		function connect() {
+			if (disposed) return;
 			dbg("connecting…", { url, attempt: retryCount + 1 });
 			const socket = new WebSocket(url);
 			ws.current = socket;
 
 			socket.onopen = () => {
+				if (disposed || ws.current !== socket) return;
 				retryCount = 0;
 				setConnected(true);
 				dbg("connected — flushing queue", {
@@ -51,6 +55,7 @@ export function useWebSocket(url: string) {
 			};
 
 			socket.onmessage = (e) => {
+				if (disposed || ws.current !== socket) return;
 				try {
 					const msg = JSON.parse(e.data as string) as ServerMessage;
 					dbg("message received", {
@@ -77,6 +82,7 @@ export function useWebSocket(url: string) {
 			};
 
 			socket.onclose = (ev) => {
+				if (disposed || ws.current !== socket) return;
 				setConnected(false);
 				retryCount++;
 				const delay = Math.min(2000 * retryCount, 10_000);
@@ -85,18 +91,32 @@ export function useWebSocket(url: string) {
 					attempt: retryCount,
 					delayMs: delay,
 				});
-				setTimeout(connect, delay);
+				retryTimer = setTimeout(connect, delay);
 			};
 
 			socket.onerror = (ev) => {
+				if (disposed || ws.current !== socket) return;
 				warn("socket error", ev);
 			};
 		}
 
 		connect();
 		return () => {
+			disposed = true;
+			if (retryTimer !== null) {
+				clearTimeout(retryTimer);
+				retryTimer = null;
+			}
 			dbg("cleanup — closing socket");
-			ws.current?.close();
+			const socket = ws.current;
+			ws.current = null;
+			if (socket) {
+				socket.onopen = null;
+				socket.onmessage = null;
+				socket.onclose = null;
+				socket.onerror = null;
+				socket.close();
+			}
 		};
 	}, [url]);
 

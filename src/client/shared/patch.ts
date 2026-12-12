@@ -134,6 +134,13 @@ export function composePatch<T>(
 	// A replace() or non-object on the later side supersedes everything before.
 	if (unwrapReplace(later) || !isPlainObject(later))
 		return later as DeepPartialPatch<T>;
+	if (earlier === DELETE_TOKEN)
+		return replace(deepMerge({}, later)) as DeepPartialPatch<T>;
+	const earlierReplaced = unwrapReplace(earlier);
+	if (earlierReplaced)
+		return replace(
+			deepMerge(earlierReplaced.value, later),
+		) as DeepPartialPatch<T>;
 	if (!isPlainObject(earlier)) return later as DeepPartialPatch<T>;
 
 	const out: Record<string, unknown> = { ...earlier };
@@ -151,9 +158,10 @@ export function composePatch<T>(
 
 		// Earlier side removed the key, so the later partial builds a fresh
 		// value from nothing — it must not merge into whatever the target
-		// happens to hold. replace() pins that down.
+		// happens to hold. replace() pins that down, and deepMerge resolves
+		// any nested DELETE/replace() markers inside lv so they never leak.
 		if (ev === DELETE_TOKEN) {
-			out[key] = replace(lv);
+			out[key] = replace(deepMerge({}, lv));
 			continue;
 		}
 

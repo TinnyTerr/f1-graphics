@@ -31,7 +31,12 @@ export function clockRemainingMs(
 	now: number = Date.now(),
 ): number | null {
 	const { clockStartedAt, clockTotalMs } = session;
-	if (typeof clockStartedAt !== "number" || typeof clockTotalMs !== "number")
+	if (
+		typeof clockStartedAt !== "number" ||
+		typeof clockTotalMs !== "number" ||
+		!Number.isFinite(clockStartedAt) ||
+		!Number.isFinite(clockTotalMs)
+	)
 		return null;
 	const startedAt = normaliseClockEpoch(clockStartedAt);
 	return Math.max(0, clockTotalMs - (now - startedAt));
