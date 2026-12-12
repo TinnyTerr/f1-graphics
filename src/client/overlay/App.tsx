@@ -22,6 +22,7 @@ import { LowerThird2021 } from "./themes/f1-2021/LowerThird2021";
 import { NotificationBanner2021 } from "./themes/f1-2021/NotificationBanner2021";
 import { ReplayBug2021 } from "./themes/f1-2021/ReplayBanner2021";
 import { TimingTower2021 } from "./themes/f1-2021/TimingTower2021";
+import { TopFastestLapBanner2021 } from "./themes/f1-2021/TopFastestLapBanner2021";
 
 const DEBUG =
 	typeof location !== "undefined" &&
@@ -197,19 +198,33 @@ function App() {
 					)}
 				</motion.div>
 
-				{/* ── Race control notification — top-centre ── */}
+				{/* ── Race control / Fastest lap top-centre stack ── */}
 				<div
 					style={{
 						position: "absolute",
 						top: is2021 ? 52 : 16,
 						left: "50%",
 						transform: "translateX(-50%)",
+						display: "flex",
+						flexDirection: "column",
+						alignItems: "center",
+						gap: 8,
 					}}
 				>
 					{is2021 ? (
-						<NotificationBanner2021
-							messages={showRC ? state.raceControl : []}
-						/>
+						<>
+							<TopFastestLapBanner2021
+								queue={
+									!suppress && state.graphics.popoutsEnabled
+										? eventQueue
+										: []
+								}
+								drivers={state.drivers}
+							/>
+							<NotificationBanner2021
+								messages={showRC ? state.raceControl : []}
+							/>
+						</>
 					) : (
 						<NotificationBanner
 							messages={showRC ? state.raceControl : []}
@@ -285,7 +300,11 @@ function App() {
 
 				{/* ── Popout stack — bottom-right ── */}
 				{!suppress && state.graphics.popoutsEnabled && (
-					<PopoutStack queue={eventQueue} drivers={state.drivers} />
+					<PopoutStack
+						queue={eventQueue}
+						drivers={state.drivers}
+						excludeKinds={is2021 ? ["fastest_lap"] : undefined}
+					/>
 				)}
 			</div>
 		</div>

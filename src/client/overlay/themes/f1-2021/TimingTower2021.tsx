@@ -30,6 +30,7 @@ import {
 	PosChevron,
 	SafetyCarIcon,
 	StopwatchIcon,
+	VerticalGapArrowIcon,
 } from "./icons";
 
 // ── 2021 F1 World Feed Exact Palette & Dimensions ─────────────────────────────
@@ -41,6 +42,7 @@ const FULL_W = 248;
 const ROW_H = 30;
 const GROUP_HDR_H = 24;
 const FIGHT_HDR_H = 26;
+const BATTLE_GAP_H = 44;
 const MAX_VISIBLE_ROWS = 20;
 
 const C_BLACK = "#050507";
@@ -838,6 +840,8 @@ const Row2021 = memo(
 	}: Row2021Props) {
 		const prevPosRef = useRef(driver.position);
 		const [flashDir, setFlashDir] = useState<"up" | "down" | null>(null);
+		const prevFastestRef = useRef(driver.isFastestLap);
+		const [flIntro, setFlIntro] = useState(false);
 
 		useEffect(() => {
 			if (prevPosRef.current !== driver.position) {
@@ -849,6 +853,16 @@ const Row2021 = memo(
 				return () => clearTimeout(t);
 			}
 		}, [driver.position]);
+
+		useEffect(() => {
+			if (!prevFastestRef.current && driver.isFastestLap) {
+				setFlIntro(true);
+				const t = setTimeout(() => setFlIntro(false), 3500);
+				prevFastestRef.current = driver.isFastestLap;
+				return () => clearTimeout(t);
+			}
+			prevFastestRef.current = driver.isFastestLap;
+		}, [driver.isFastestLap]);
 
 		const isRetired =
 			driver.status === "dnf" ||
@@ -866,7 +880,13 @@ const Row2021 = memo(
 				? C_GREEN
 				: flashDir === "down"
 					? C_LOSS_RED
-					: "#FFFFFF";
+					: flIntro && driver.isFastestLap
+						? C_FASTEST_PURPLE
+						: "#FFFFFF";
+		const posBoxColor =
+			flashDir === null && flIntro && driver.isFastestLap
+				? "#FFFFFF"
+				: C_BLACK;
 
 		const identText = isFullName
 			? driver.lastName.toUpperCase()
@@ -886,7 +906,10 @@ const Row2021 = memo(
 			>
 				{/* Iconic purple fastest-lap stopwatch badge protruding outside the left edge */}
 				{driver.isFastestLap && !isRetired && visible && (
-					<div
+					<motion.div
+						initial={{ opacity: 0, x: 24 }}
+						animate={{ opacity: 1, x: 0 }}
+						transition={{ duration: 0.28, ease: EASE_2021 }}
 						style={{
 							position: "absolute",
 							left: -30,
@@ -902,7 +925,7 @@ const Row2021 = memo(
 						}}
 					>
 						<StopwatchIcon size={17} />
-					</div>
+					</motion.div>
 				)}
 
 				<div
@@ -921,7 +944,7 @@ const Row2021 = memo(
 						fontFamily: FONT_2021,
 					}}
 				>
-					{/* Position box — solid white (flashes bright green on gain, red on loss), omitted for OUT/DNF */}
+					{/* Position box — solid white (flashes bright green on gain, red on loss, purple on FL intro), omitted for OUT/DNF */}
 					{!isRetired ? (
 						<div
 							style={{
@@ -929,7 +952,7 @@ const Row2021 = memo(
 								height: 22,
 								borderRadius: 2,
 								background: posBoxBg,
-								color: C_BLACK,
+								color: posBoxColor,
 								display: "flex",
 								alignItems: "center",
 								justifyContent: "center",
@@ -939,7 +962,8 @@ const Row2021 = memo(
 								letterSpacing: "-0.02em",
 								fontVariantNumeric: "tabular-nums",
 								flexShrink: 0,
-								transition: "background-color 180ms ease",
+								transition:
+									"background-color 220ms ease, color 220ms ease",
 							}}
 						>
 							{driver.position}
@@ -1232,7 +1256,7 @@ export function TimingTower2021({ state }: { state: AppState }) {
 	}, [inScope, isGrouped, isMini]);
 
 	// Compute exact Y coordinates for every row & header (zero layout thrash!)
-	const { rowPlacements, headers, totalHeight } = useMemo(() => {
+	const { rowPlacements, headers, gapSpacers, totalHeight } = useMemo(() => {
 		const placements: {
 			key: string;
 			driver: Driver;
@@ -1247,6 +1271,11 @@ export function TimingTower2021({ state }: { state: AppState }) {
 			label: string;
 			colour: string;
 			isFight?: boolean;
+		}[] = [];
+		const gaps: {
+			key: string;
+			y: number;
+			interval: string;
 		}[] = [];
 		const placed = new Set<Driver>();
 		const usedKeys = new Set<string>();
@@ -1365,13 +1394,15 @@ export function TimingTower2021({ state }: { state: AppState }) {
 				...windowedRest,
 			]);
 			const emittedFightHdrs = new Set<string>();
+			const fightRenderedCount = new Map<string, number>();
 
 			for (let idx = 0; idx < inScope.length; idx++) {
 				const d = inScope[idx];
 				if (!d) continue;
 				const vis = visibleSet.has(d);
 				const fightId = d.inFight;
-				const inFight = Boolean(fightId && fightGroups.has(fightId));
+				const grp = fightId ? fightGroups.get(fightId) : undefined;
+				const inFight = Boolean(fightId && grp);
 
 				if (
 					vis &&
@@ -1380,8 +1411,7 @@ export function TimingTower2021({ state }: { state: AppState }) {
 					!emittedFightHdrs.has(fightId)
 				) {
 					emittedFightHdrs.add(fightId);
-					const grp = fightGroups.get(fightId) ?? [];
-					const leadPos = grp[0]?.position ?? d.position;
+					const leadPos = grp?.[0]?.position ?? d.position;
 					hdrs.push({
 						key: `fight-${fightId}`,
 						y,
@@ -1391,6 +1421,19 @@ export function TimingTower2021({ state }: { state: AppState }) {
 						isFight: true,
 					});
 					y += FIGHT_HDR_H;
+				}
+
+				if (vis && inFight && fightId && grp && grp.length <= 3) {
+					const rendered = fightRenderedCount.get(fightId) ?? 0;
+					if (rendered > 0) {
+						gaps.push({
+							key: `gap-${fightId}-${d.code}`,
+							y,
+							interval: d.interval,
+						});
+						y += BATTLE_GAP_H;
+					}
+					fightRenderedCount.set(fightId, rendered + 1);
 				}
 
 				placed.add(d);
@@ -1417,7 +1460,12 @@ export function TimingTower2021({ state }: { state: AppState }) {
 			}
 		}
 
-		return { rowPlacements: placements, headers: hdrs, totalHeight: y };
+		return {
+			rowPlacements: placements,
+			headers: hdrs,
+			gapSpacers: gaps,
+			totalHeight: y,
+		};
 	}, [
 		isPerClass,
 		isPerLevel,
@@ -1474,7 +1522,7 @@ export function TimingTower2021({ state }: { state: AppState }) {
 						transition:
 							"width 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease",
 						opacity: rowsVisible ? 1 : 0,
-						maxHeight: rowsVisible ? 860 : 0,
+						maxHeight: rowsVisible ? 900 : 0,
 						overflow: "visible",
 						position: "relative",
 						borderRadius: flagVisible
@@ -1513,11 +1561,50 @@ export function TimingTower2021({ state }: { state: AppState }) {
 						<div
 							style={{
 								position: "relative",
-								height: Math.min(totalHeight, 760),
+								height: Math.min(totalHeight, 850),
 								background: C_BODY,
 								borderRadius: "0 0 6px 6px",
 							}}
 						>
+							{gapSpacers.map((g) => (
+								<div
+									key={g.key}
+									style={{
+										position: "absolute",
+										left: 0,
+										right: 0,
+										top: 0,
+										height: BATTLE_GAP_H,
+										transform: `translate3d(0, ${g.y}px, 0)`,
+										transition:
+											"transform 280ms cubic-bezier(0.22, 1, 0.36, 1)",
+										background: "rgba(34, 36, 42, 0.82)",
+										borderBottom:
+											"1px solid rgba(255,255,255,0.06)",
+										display: "flex",
+										alignItems: "center",
+										padding: "0 14px 0 12px",
+										gap: 12,
+										zIndex: 1,
+									}}
+								>
+									<VerticalGapArrowIcon />
+									<span
+										style={{
+											flex: 1,
+											textAlign: "center",
+											color: "#FFFFFF",
+											fontSize: 26,
+											fontWeight: 700,
+											fontVariantNumeric: "tabular-nums",
+											letterSpacing: "0.02em",
+											lineHeight: 1,
+										}}
+									>
+										{g.interval}
+									</span>
+								</div>
+							))}
 							{headers.map((h) => (
 								<div
 									key={h.key}

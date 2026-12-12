@@ -130,8 +130,14 @@ export function GoverningBadge({
 	);
 }
 
-/** Iconic purple-box white stopwatch icon protruding left of the fastest-lap row. */
-export function StopwatchIcon({ size = 16 }: { size?: number }) {
+/** Iconic stopwatch icon (purple on black in initial top-bar state, white on purple in final/tower state). */
+export function StopwatchIcon({
+	size = 16,
+	color = "#fff",
+}: {
+	size?: number;
+	color?: string;
+}) {
 	return (
 		<svg
 			width={size}
@@ -148,14 +154,14 @@ export function StopwatchIcon({ size = 16 }: { size?: number }) {
 				width="3.6"
 				height="1.8"
 				rx="0.6"
-				fill="#fff"
+				fill={color}
 			/>
 			<line
 				x1="10"
 				y1="3.2"
 				x2="10"
 				y2="4.8"
-				stroke="#fff"
+				stroke={color}
 				strokeWidth="1.6"
 			/>
 			{/* Side pusher */}
@@ -164,23 +170,72 @@ export function StopwatchIcon({ size = 16 }: { size?: number }) {
 				y1="5.2"
 				x2="16.6"
 				y2="3.8"
-				stroke="#fff"
+				stroke={color}
 				strokeWidth="1.6"
 				strokeLinecap="round"
 			/>
 			{/* Dial ring */}
-			<circle cx="10" cy="11.5" r="6.2" stroke="#fff" strokeWidth="1.8" />
+			<circle
+				cx="10"
+				cy="11.5"
+				r="6.2"
+				stroke={color}
+				strokeWidth="1.8"
+			/>
 			{/* Hand */}
 			<line
 				x1="10"
 				y1="11.5"
 				x2="13.2"
 				y2="8.6"
-				stroke="#fff"
+				stroke={color}
 				strokeWidth="1.8"
 				strokeLinecap="round"
 			/>
-			<circle cx="10" cy="11.5" r="1.1" fill="#fff" />
+			<circle cx="10" cy="11.5" r="1.1" fill={color} />
+		</svg>
+	);
+}
+
+/** Vertical double-headed arrow used in 2021 2-car / 3-car battle gap panels. */
+export function VerticalGapArrowIcon({
+	color = "rgba(255,255,255,0.75)",
+	height = 30,
+}: {
+	color?: string;
+	height?: number;
+}) {
+	return (
+		<svg
+			width="12"
+			height={height}
+			viewBox="0 0 12 32"
+			fill="none"
+			aria-hidden="true"
+			style={{ display: "block", flexShrink: 0 }}
+		>
+			<line
+				x1="6"
+				y1="3"
+				x2="6"
+				y2="29"
+				stroke={color}
+				strokeWidth="1.5"
+			/>
+			<path
+				d="M2.2 6.8 L6 2.5 L9.8 6.8"
+				stroke={color}
+				strokeWidth="1.5"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M2.2 25.2 L6 29.5 L9.8 25.2"
+				stroke={color}
+				strokeWidth="1.5"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
 		</svg>
 	);
 }

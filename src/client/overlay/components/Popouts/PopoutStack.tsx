@@ -47,12 +47,17 @@ const RENDERABLE_KINDS = new Set([
 export function PopoutStack({
 	queue,
 	drivers,
+	excludeKinds,
 }: {
 	queue: QueuedEvent[];
 	drivers: Driver[];
+	excludeKinds?: string[];
 }) {
-	const visibleQueue = queue.filter((item) =>
-		RENDERABLE_KINDS.has(item.event.kind),
+	const excluded = excludeKinds ? new Set(excludeKinds) : null;
+	const visibleQueue = queue.filter(
+		(item) =>
+			RENDERABLE_KINDS.has(item.event.kind) &&
+			!excluded?.has(item.event.kind),
 	);
 
 	return (
