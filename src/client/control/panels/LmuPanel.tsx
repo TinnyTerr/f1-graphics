@@ -159,7 +159,7 @@ export function LmuPanel({
 		a.download =
 			res.headers
 				.get("Content-Disposition")
-				?.match(/filename="(.+)"/)?.[1] ?? "lmu-replay.json";
+				?.match(/filename="(.+)"/)?.[1] ?? "lmu-replay.f1r";
 		a.click();
 		URL.revokeObjectURL(url);
 	}

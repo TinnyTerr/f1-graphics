@@ -92,24 +92,30 @@ export function ReplayPanel({
 
 	async function uploadFile(file: File) {
 		try {
-			const text = await file.text();
-			const schema = JSON.parse(text);
-			const res = await apiCall("/replay", "POST", schema);
+			const buf = await file.arrayBuffer();
+			const res = await fetch("/api/replay", {
+				method: "POST",
+				headers: { "Content-Type": "application/octet-stream" },
+				body: buf,
+			});
 			const body = (await res.json().catch(() => null)) as {
 				warnings?: string[];
 				issues?: string[];
 				error?: string;
+				format?: string;
+				byteSize?: number;
+				eventCount?: number;
 			} | null;
 			if (res.ok) {
-				// The file loads either way; schema issues are worth showing
-				// because they usually explain a graphic that looks wrong.
 				const warnings = body?.warnings ?? [];
+				const kb = ((body?.byteSize ?? buf.byteLength) / 1024).toFixed(
+					1,
+				);
+				const fmt = (body?.format ?? "f1r").toUpperCase();
 				setStatus(
 					warnings.length > 0
-						? `Uploaded with ${warnings.length} schema issue${
-								warnings.length > 1 ? "s" : ""
-							}: ${warnings[0]}`
-						: "Schema uploaded",
+						? `Loaded ${fmt} (${kb} KB) with ${warnings.length} warning(s): ${warnings[0]}`
+						: `Loaded ${fmt} (${kb} KB, ${body?.eventCount ?? 0} events)`,
 				);
 			} else {
 				setStatus(
@@ -121,7 +127,7 @@ export function ReplayPanel({
 				);
 			}
 		} catch (e) {
-			setStatus(`Parse error: ${String(e)}`);
+			setStatus(`Upload error: ${String(e)}`);
 		}
 	}
 
@@ -143,10 +149,15 @@ export function ReplayPanel({
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement("a");
 		a.href = url;
-		a.download = `replay-${Date.now()}.json`;
+		a.download =
+			res.headers
+				.get("Content-Disposition")
+				?.match(/filename="(.+)"/)?.[1] ?? `replay-${Date.now()}.f1r`;
 		a.click();
 		URL.revokeObjectURL(url);
-		setStatus("Replay exported");
+		setStatus(
+			`Replay exported (.f1r, ${(blob.size / 1024).toFixed(1)} KB)`,
+		);
 	}
 
 	async function applySpeed(multiplier: number) {
@@ -238,12 +249,12 @@ export function ReplayPanel({
 							style={btn(false, "#1e2a4a", "#4477ff")}
 							onClick={() => fileRef.current?.click()}
 						>
-							UPLOAD SCHEMA
+							UPLOAD REPLAY (.F1R / .JSON)
 						</button>
 						<input
 							ref={fileRef}
 							type="file"
-							accept=".json"
+							accept=".f1r,.f1replay,.bin,.json"
 							style={{ display: "none" }}
 							onChange={(e) => {
 								if (e.target.files?.[0])

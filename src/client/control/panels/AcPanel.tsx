@@ -126,7 +126,7 @@ export function AcPanel({ status }: { status: AcStatus | null }) {
 		a.download =
 			res.headers
 				.get("Content-Disposition")
-				?.match(/filename="(.+)"/)?.[1] ?? "ac-replay.json";
+				?.match(/filename="(.+)"/)?.[1] ?? "ac-replay.f1r";
 		a.click();
 		URL.revokeObjectURL(url);
 	}

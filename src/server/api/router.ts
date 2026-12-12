@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+	decodeReplayAuto,
+	encodeReplayBinary,
+} from "../../client/shared/replayCodec";
 import type { Driver, GraphicEvent } from "../../client/shared/types";
 import { formatIssues } from "../../schemas/issues";
 import { ReplayFileSchema, ReplayUploadSchema } from "../../schemas/replay";
@@ -274,16 +278,31 @@ export class ApiRouter {
 			return jsonRes(z.toJSONSchema(ReplayFileSchema));
 		}
 
-		// POST /api/replay
+		// POST /api/replay — accepts binary .f1r or legacy JSON
 		if (path === "/replay" && method === "POST") {
-			const body = await parseBody(
-				req,
-				ReplayUploadSchema,
-				"API POST /replay",
-			);
-			if ("res" in body) return body.res;
-			const schema = body.data as ReplaySchema;
+			const buf = new Uint8Array(await req.arrayBuffer());
+			let decoded: Awaited<ReturnType<typeof decodeReplayAuto>>;
+			try {
+				decoded = await decodeReplayAuto(buf);
+			} catch (err) {
+				log.warn("API POST /replay — decode failed", {
+					err: String(err),
+				});
+				return jsonRes(
+					{ error: `Invalid replay payload: ${String(err)}` },
+					400,
+				);
+			}
+			const parsed = ReplayUploadSchema.safeParse(decoded.schema);
+			if (!parsed.success) {
+				const issues = formatIssues(parsed.error);
+				log.warn("API POST /replay — rejected by schema", { issues });
+				return jsonRes({ error: "Validation failed", issues }, 400);
+			}
+			const schema = parsed.data as ReplaySchema;
 			log.info("API POST /replay — storing schema", {
+				format: decoded.format,
+				byteSize: decoded.byteSize,
 				session: schema.sessionName,
 				cars: schema.cars?.length ?? 0,
 				hasInitialState: schema.initialState !== undefined,
@@ -297,7 +316,37 @@ export class ApiRouter {
 					currentTimeMs: 0,
 				},
 			});
-			return jsonRes({ ok: true, warnings });
+			this.sm.flush();
+			return jsonRes({
+				ok: true,
+				warnings,
+				format: decoded.format,
+				byteSize: decoded.byteSize,
+				eventCount: this.replay.schema?.events?.length ?? 0,
+				durationMs: this.replay.durationMs,
+			});
+		}
+
+		// GET /api/replay/export — download the currently loaded replay (.f1r by default)
+		if (path === "/replay/export" && method === "GET") {
+			const schema = this.replay.schema;
+			if (!schema) return jsonRes({ error: "No replay stored" }, 404);
+			const format = new URL(req.url).searchParams.get("format");
+			if (format === "json") {
+				return new Response(JSON.stringify(schema, null, 2), {
+					headers: {
+						"Content-Type": "application/json",
+						"Content-Disposition": `attachment; filename="replay-${Date.now()}.json"`,
+					},
+				});
+			}
+			const bytes = await encodeReplayBinary(schema);
+			return new Response(new Uint8Array(bytes), {
+				headers: {
+					"Content-Type": "application/octet-stream",
+					"Content-Disposition": `attachment; filename="replay-${Date.now()}.f1r"`,
+				},
+			});
 		}
 
 		// ── Global replay recording — records every state change ────────────
@@ -325,14 +374,25 @@ export class ApiRouter {
 			return jsonRes({ ok: true });
 		}
 
-		// GET /api/replay/recording/export — download a replay file
+		// GET /api/replay/recording/export — download a binary .f1r replay file (?format=json for legacy)
 		if (path === "/replay/recording/export" && method === "GET") {
 			const data = this.recorder.export();
 			if (!data) return jsonRes({ error: "Nothing recorded" }, 404);
-			const filename = `replay-${Date.now()}.json`;
-			return new Response(JSON.stringify(data, null, 2), {
+			const format = new URL(req.url).searchParams.get("format");
+			if (format === "json") {
+				const filename = `replay-${Date.now()}.json`;
+				return new Response(JSON.stringify(data, null, 2), {
+					headers: {
+						"Content-Type": "application/json",
+						"Content-Disposition": `attachment; filename="${filename}"`,
+					},
+				});
+			}
+			const bytes = await encodeReplayBinary(data);
+			const filename = `replay-${Date.now()}.f1r`;
+			return new Response(new Uint8Array(bytes), {
 				headers: {
-					"Content-Type": "application/json",
+					"Content-Type": "application/octet-stream",
 					"Content-Disposition": `attachment; filename="${filename}"`,
 				},
 			});
@@ -511,14 +571,25 @@ export class ApiRouter {
 			return jsonRes({ ok: true });
 		}
 
-		// GET /api/external/ac/recording/export — download a replay file
+		// GET /api/external/ac/recording/export — download a binary .f1r replay file
 		if (path === "/external/ac/recording/export" && method === "GET") {
 			const data = this.ac.exportRecording();
 			if (!data) return jsonRes({ error: "Nothing recorded" }, 404);
-			const filename = `ac-replay-${Date.now()}.json`;
-			return new Response(JSON.stringify(data, null, 2), {
+			const format = new URL(req.url).searchParams.get("format");
+			if (format === "json") {
+				const filename = `ac-replay-${Date.now()}.json`;
+				return new Response(JSON.stringify(data, null, 2), {
+					headers: {
+						"Content-Type": "application/json",
+						"Content-Disposition": `attachment; filename="${filename}"`,
+					},
+				});
+			}
+			const bytes = await encodeReplayBinary(data);
+			const filename = `ac-replay-${Date.now()}.f1r`;
+			return new Response(new Uint8Array(bytes), {
 				headers: {
-					"Content-Type": "application/json",
+					"Content-Type": "application/octet-stream",
 					"Content-Disposition": `attachment; filename="${filename}"`,
 				},
 			});
@@ -577,10 +648,21 @@ export class ApiRouter {
 		if (path === "/external/lmu/recording/export" && method === "GET") {
 			const data = this.recorder.export();
 			if (!data) return jsonRes({ error: "Nothing recorded" }, 404);
-			const filename = `lmu-replay-${Date.now()}.json`;
-			return new Response(JSON.stringify(data, null, 2), {
+			const format = new URL(req.url).searchParams.get("format");
+			if (format === "json") {
+				const filename = `lmu-replay-${Date.now()}.json`;
+				return new Response(JSON.stringify(data, null, 2), {
+					headers: {
+						"Content-Type": "application/json",
+						"Content-Disposition": `attachment; filename="${filename}"`,
+					},
+				});
+			}
+			const bytes = await encodeReplayBinary(data);
+			const filename = `lmu-replay-${Date.now()}.f1r`;
+			return new Response(new Uint8Array(bytes), {
 				headers: {
-					"Content-Type": "application/json",
+					"Content-Type": "application/octet-stream",
 					"Content-Disposition": `attachment; filename="${filename}"`,
 				},
 			});

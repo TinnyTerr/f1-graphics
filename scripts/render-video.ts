@@ -7,10 +7,10 @@
  * both with a real alpha channel, ready to overlay on footage in an editor.
  *
  * Usage:
- *   bun scripts/render-video.ts --replay replay.json [options]
+ *   bun scripts/render-video.ts --replay replay.f1r [options]
  *
  * Options:
- *   --replay <file>     Replay JSON (required; see /api/replay/schema)
+ *   --replay <file>     Replay .f1r binary (or legacy .json)
  *   --fps <n>           Frames per second (default 50)
  *   --duration <s>      Seconds to render (default: full replay length)
  *   --out <path>        Output basename (default out/overlay; extension per format)
@@ -191,7 +191,7 @@ async function main() {
 	const args = parseArgs(process.argv.slice(2));
 	await ensureFfmpeg();
 
-	const replaySchema = JSON.parse(await readFile(args.replay, "utf8"));
+	const replayBytes = await readFile(args.replay);
 
 	// ── Server ────────────────────────────────────────────────────────────────
 	let serverProc: ReturnType<typeof Bun.spawn> | null = null;
@@ -226,7 +226,16 @@ async function main() {
 	try {
 		await waitForServer(baseUrl);
 
-		await api("/replay", replaySchema);
+		const uploadRes = await fetch(`${baseUrl}/api/replay`, {
+			method: "POST",
+			headers: { "Content-Type": "application/octet-stream" },
+			body: replayBytes,
+		});
+		if (!uploadRes.ok) {
+			throw new Error(
+				`POST /api/replay → ${uploadRes.status}: ${await uploadRes.text()}`,
+			);
+		}
 		const started = await api("/replay/start-stepped");
 		if (args.patch) {
 			const res = await fetch(`${baseUrl}/api/state`, {
