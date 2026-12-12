@@ -466,8 +466,6 @@ export function TimingTower({ state }: { state: AppState }) {
 	const [localPage, setLocalPage] = useState(0);
 	const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-	const activePage = scrollEnabled ? localPage : forcePage;
-
 	const totalDriversForScroll = isGrouped ? 0 : inScope.length;
 	useEffect(() => {
 		if (!scrollEnabled || isGrouped) {
@@ -477,11 +475,16 @@ export function TimingTower({ state }: { state: AppState }) {
 		const rest = Math.max(0, totalDriversForScroll - pinnedRows);
 		const ws = windowSize > 0 ? windowSize : 10;
 		const maxPage = Math.max(0, Math.ceil(rest / ws) - 1);
-		if (maxPage === 0) return;
+		setLocalPage((p) => (p > maxPage ? 0 : p));
+		if (maxPage === 0) {
+			if (timerRef.current) clearInterval(timerRef.current);
+			return;
+		}
 
+		const intervalMs = Math.max(1000, scrollInterval || 8000);
 		timerRef.current = setInterval(() => {
 			setLocalPage((p) => (p >= maxPage ? 0 : p + 1));
-		}, scrollInterval);
+		}, intervalMs);
 		return () => {
 			if (timerRef.current) clearInterval(timerRef.current);
 		};
@@ -606,6 +609,11 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	const ws = windowSize > 0 ? windowSize : 10;
 	const restDrivers = inScope.slice(pinnedRows);
+	const totalPages = Math.max(1, Math.ceil(restDrivers.length / ws));
+	const activePage = Math.min(
+		Math.max(0, scrollEnabled ? localPage : forcePage),
+		totalPages - 1,
+	);
 	const windowStart = activePage * ws;
 	const windowedRest =
 		mode === "mini_tower"
@@ -613,7 +621,6 @@ export function TimingTower({ state }: { state: AppState }) {
 			: scrollEnabled || forcePage > 0
 				? restDrivers.slice(windowStart, windowStart + ws)
 				: restDrivers;
-	const totalPages = Math.max(1, Math.ceil(restDrivers.length / ws));
 
 	const rowsVisible = mode !== "header" && mode !== "mini_header";
 	const pipDriver =
@@ -698,8 +705,7 @@ export function TimingTower({ state }: { state: AppState }) {
 				const grp = fightGroups.get(fightId) ?? [];
 				if (grp.some((m) => visibleCodes.has(m.code))) {
 					renderedFights.add(fightId);
-					const label =
-						grp[grp.length - 1]?.position?.toString() ?? "?";
+					const label = `P${grp[0]?.position ?? "?"}`;
 					entries.push({
 						kind: "furniture",
 						key: `fight-${fightId}`,
@@ -756,7 +762,10 @@ export function TimingTower({ state }: { state: AppState }) {
 
 	// The mini tower is sized to "chip + code" and nothing else, so anything
 	// extra on the row has to buy its own width rather than squeeze the code.
-	const miniExtra = (driverIdent === "both" ? 26 : 0) + (showLevels ? 34 : 0);
+	// Note MiniTowerRow omits LevelChip when driverIdent === "both".
+	const miniExtra =
+		(driverIdent === "both" ? 26 : 0) +
+		(showLevels && driverIdent !== "both" ? 34 : 0);
 	const towerWidth = isMini ? MINI_TOWER_WIDTH + miniExtra : TOWER_WIDTH;
 
 	// ── Render ────────────────────────────────────────────────────────────────

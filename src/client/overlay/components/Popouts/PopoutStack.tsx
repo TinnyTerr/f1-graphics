@@ -36,6 +36,14 @@ function PopoutCard({
 	}
 }
 
+const RENDERABLE_KINDS = new Set([
+	"overtake",
+	"pit_in",
+	"pit_out",
+	"fastest_lap",
+	"radio",
+]);
+
 export function PopoutStack({
 	queue,
 	drivers,
@@ -43,7 +51,9 @@ export function PopoutStack({
 	queue: QueuedEvent[];
 	drivers: Driver[];
 }) {
-	if (queue.length === 0) return null;
+	const visibleQueue = queue.filter((item) =>
+		RENDERABLE_KINDS.has(item.event.kind),
+	);
 
 	return (
 		<div
@@ -59,7 +69,7 @@ export function PopoutStack({
 			}}
 		>
 			<AnimatePresence initial={false}>
-				{queue.map((item) => (
+				{visibleQueue.map((item) => (
 					<motion.div
 						key={item.id}
 						initial={{ x: 400, opacity: 0 }}

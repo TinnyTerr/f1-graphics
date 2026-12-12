@@ -23,7 +23,10 @@ const dbg = (...args: unknown[]) => console.debug("[Overlay]", ...args);
 
 function App() {
 	const [state, setState] = useState<AppState>(createDefaultState);
-	const { connected, subscribe } = useWebSocket(`ws://${location.host}/ws`);
+	const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
+	const { connected, subscribe } = useWebSocket(
+		`${wsProto}//${location.host}/ws`,
+	);
 	const { queue: eventQueue, push: pushEvent } = useGraphicEvents();
 
 	const handleMessage = useCallback(
@@ -41,6 +44,8 @@ function App() {
 			} else if (msg.type === "event") {
 				dbg("graphic event received", { kind: msg.data.kind });
 				pushEvent(msg.data);
+			} else if (msg.type === "external") {
+				// Connector status updates are only consumed by the control panel.
 			} else {
 				console.warn("[Overlay] unknown message type", msg);
 			}
@@ -131,11 +136,9 @@ function App() {
 					transform: "translateX(-50%)",
 				}}
 			>
-				<AnimatePresence>
-					{showRC && (
-						<NotificationBanner messages={state.raceControl} />
-					)}
-				</AnimatePresence>
+				<NotificationBanner
+					messages={showRC ? state.raceControl : []}
+				/>
 			</div>
 
 			{/* ── Lower Third — bottom-centre ── */}
@@ -147,22 +150,29 @@ function App() {
 					transform: "translateX(-50%)",
 				}}
 			>
-				<motion.div
-					animate={{ opacity: showLower ? 1 : 0 }}
-					transition={TIMING.fade}
-					style={{ pointerEvents: "none" }}
-					onAnimationStart={(def) =>
-						dbg("LowerThird animationStart", { def })
-					}
-					onAnimationComplete={(def) =>
-						dbg("LowerThird animationComplete", {
-							visible: showLower,
-							def,
-						})
-					}
-				>
-					{showLower && <LowerThird state={state} />}
-				</motion.div>
+				<AnimatePresence>
+					{showLower && (
+						<motion.div
+							key="lower-third"
+							initial={{ opacity: 0 }}
+							animate={{ opacity: 1 }}
+							exit={{ opacity: 0 }}
+							transition={TIMING.fade}
+							style={{ pointerEvents: "none" }}
+							onAnimationStart={(def) =>
+								dbg("LowerThird animationStart", { def })
+							}
+							onAnimationComplete={(def) =>
+								dbg("LowerThird animationComplete", {
+									visible: showLower,
+									def,
+								})
+							}
+						>
+							<LowerThird state={state} />
+						</motion.div>
+					)}
+				</AnimatePresence>
 			</div>
 
 			{/* ── Track map — top-right ── */}

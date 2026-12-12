@@ -16,9 +16,13 @@ const CENTRE_WIDTH = CARD_WIDTH - DRIVER_WIDTH * 2;
 
 function parseLap(s: string | null): number | null {
 	if (!s || s === "---" || s === "NO TIME") return null;
-	const parts = s.split(":");
-	if (parts.length === 2) return Number(parts[0]) * 60 + Number(parts[1]);
-	return Number(s) || null;
+	const parts = s.split(":").map(Number);
+	if (parts.some((p) => !Number.isFinite(p))) return null;
+	if (parts.length === 2) return (parts[0] ?? 0) * 60 + (parts[1] ?? 0);
+	if (parts.length === 3)
+		return (parts[0] ?? 0) * 3600 + (parts[1] ?? 0) * 60 + (parts[2] ?? 0);
+	const n = Number(s);
+	return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 function DriverBlock({
@@ -86,6 +90,7 @@ function DriverBlock({
 						whiteSpace: "nowrap",
 						overflow: "hidden",
 						textOverflow: "ellipsis",
+						maxWidth: "100%",
 					}}
 				>
 					{driver.lastName.toUpperCase()}

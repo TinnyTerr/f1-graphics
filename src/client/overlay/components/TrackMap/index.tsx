@@ -48,15 +48,42 @@ function parseTrackSvg(svgContent: string): ParsedTrack | null {
 		const d = path.getAttribute("d") ?? "";
 		if (!d) return null;
 
-		const nw = Number(svgEl.getAttribute("width") ?? 500);
-		const nh = Number(svgEl.getAttribute("height") ?? 500);
-		const viewBox = svgEl.getAttribute("viewBox") ?? `0 0 ${nw} ${nh}`;
+		const rawViewBox = svgEl.getAttribute("viewBox");
+		const vbParts = rawViewBox
+			?.trim()
+			.split(/[\s,]+/)
+			.map(Number);
+		const vbW =
+			vbParts &&
+			vbParts.length === 4 &&
+			Number.isFinite(vbParts[2]) &&
+			(vbParts[2] ?? 0) > 0
+				? (vbParts[2] ?? 500)
+				: 500;
+		const vbH =
+			vbParts &&
+			vbParts.length === 4 &&
+			Number.isFinite(vbParts[3]) &&
+			(vbParts[3] ?? 0) > 0
+				? (vbParts[3] ?? 500)
+				: 500;
+
+		const parseDim = (attr: string | null, fallback: number): number => {
+			if (!attr || attr.trim().endsWith("%")) return fallback;
+			const n = Number.parseFloat(attr);
+			return Number.isFinite(n) && n > 0 ? n : fallback;
+		};
+		const nw = parseDim(svgEl.getAttribute("width"), vbW);
+		const nh = parseDim(svgEl.getAttribute("height"), vbH);
+		const viewBox = rawViewBox ?? `0 0 ${nw} ${nh}`;
 
 		const styleStr = path.getAttribute("style") ?? "";
 		const swMatch = styleStr.match(/stroke-width:\s*([\d.]+)/);
-		const strokeWidth = Number(
-			swMatch?.[1] ?? path.getAttribute("stroke-width") ?? 20,
+		const parsedSw = Number.parseFloat(
+			swMatch?.[1] ?? path.getAttribute("stroke-width") ?? "20",
 		);
+		const strokeWidth =
+			Number.isFinite(parsedSw) && parsedSw > 0 ? parsedSw : 20;
 
 		// Measure length via a temporary hidden DOM insertion
 		const tmpSvg = document.createElementNS(
@@ -72,9 +99,13 @@ function parseTrackSvg(svgContent: string): ParsedTrack | null {
 			"position:absolute;visibility:hidden;pointer-events:none;width:0;height:0";
 		tmpSvg.appendChild(tmpPath);
 		document.body.appendChild(tmpSvg);
-		const totalLength = tmpPath.getTotalLength();
-		document.body.removeChild(tmpSvg);
-		if (!totalLength) return null;
+		let totalLength: number;
+		try {
+			totalLength = tmpPath.getTotalLength();
+		} finally {
+			tmpSvg.remove();
+		}
+		if (!Number.isFinite(totalLength) || totalLength <= 0) return null;
 
 		return {
 			pathD: d,
@@ -180,6 +211,7 @@ export function TrackMap({
 		const el = pathRef.current;
 		const next: DotInfo[] = [];
 		for (const [code, frac] of Object.entries(driverPositions)) {
+			if (!Number.isFinite(frac)) continue;
 			const driver = drivers.find((d) => d.code === code);
 			if (!driver) continue;
 			const pt = el.getPointAtLength(
@@ -215,11 +247,14 @@ export function TrackMap({
 			transition={SPRING.snappy}
 		>
 			<svg
+				role="img"
+				aria-label="Track map"
 				viewBox={parsed.viewBox}
 				width={dispW}
 				height={dispH}
 				style={{ display: "block", overflow: "visible" }}
 			>
+				<title>Track map</title>
 				{/* ── Base track (dark) ── */}
 				<path
 					ref={pathRef}
@@ -253,27 +288,22 @@ export function TrackMap({
 
 				{/* ── Driver dots ── */}
 				{dots.map((dot) => (
-					<g key={dot.code}>
+					<g
+						key={dot.code}
+						style={{
+							transform: `translate(${dot.x}px, ${dot.y}px)`,
+							transition: "transform 0.4s ease",
+						}}
+					>
 						{/* Drop shadow */}
-						<circle
-							cx={dot.x}
-							cy={dot.y}
-							r={dotR + 1.5}
-							fill="#050507"
-						/>
+						<circle cx={0} cy={0} r={dotR + 1.5} fill="#050507" />
 						{/* Team colour dot */}
-						<circle
-							cx={dot.x}
-							cy={dot.y}
-							r={dotR}
-							fill={dot.color}
-							style={{ transition: "cx 0.4s ease, cy 0.4s ease" }}
-						/>
+						<circle cx={0} cy={0} r={dotR} fill={dot.color} />
 						{/* Three-letter code */}
 						{showCodes && (
 							<text
-								x={dot.x}
-								y={dot.y - labelOffset}
+								x={0}
+								y={-labelOffset}
 								textAnchor="middle"
 								style={{
 									fill: "#fff",

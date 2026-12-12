@@ -9,9 +9,20 @@ const DRIVER_WIDTH = 380;
 const GAP_WIDTH = CARD_WIDTH - DRIVER_WIDTH * 2;
 
 function parseGap(s: string): number | null {
-	if (!s || s === "---" || s === "LEADER") return null;
-	const n = parseFloat(s.replace("+", ""));
-	return Number.isNaN(n) ? null : n;
+	if (!s || s === "---" || s === "LEADER" || /lap/i.test(s)) return null;
+	const clean = s.replace(/^\+/, "").trim();
+	if (clean.includes(":")) {
+		const parts = clean.split(":").map(Number);
+		if (parts.some((p) => !Number.isFinite(p))) return null;
+		if (parts.length === 2) return (parts[0] ?? 0) * 60 + (parts[1] ?? 0);
+		if (parts.length === 3)
+			return (
+				(parts[0] ?? 0) * 3600 + (parts[1] ?? 0) * 60 + (parts[2] ?? 0)
+			);
+		return null;
+	}
+	const n = Number(clean);
+	return Number.isFinite(n) ? n : null;
 }
 
 function DriverBlock({
@@ -79,6 +90,7 @@ function DriverBlock({
 						whiteSpace: "nowrap",
 						overflow: "hidden",
 						textOverflow: "ellipsis",
+						maxWidth: "100%",
 					}}
 				>
 					{driver.lastName.toUpperCase()}
@@ -109,11 +121,17 @@ export function BattleCard({
 	behind: Driver;
 }) {
 	const prevGapRef = useRef<number | null>(null);
+	const prevBehindRef = useRef<string>(behind.code);
 	const [trend, setTrend] = useState<"gaining" | "losing" | "steady" | null>(
 		null,
 	);
 
 	useEffect(() => {
+		if (prevBehindRef.current !== behind.code) {
+			prevBehindRef.current = behind.code;
+			prevGapRef.current = null;
+			setTrend(null);
+		}
 		const curr = parseGap(behind.interval);
 		if (prevGapRef.current !== null && curr !== null) {
 			if (curr < prevGapRef.current - 0.001) setTrend("gaining");
@@ -121,7 +139,7 @@ export function BattleCard({
 			else setTrend("steady");
 		}
 		if (curr !== null) prevGapRef.current = curr;
-	}, [behind.interval]);
+	}, [behind.code, behind.interval]);
 
 	const trendColor =
 		trend === "gaining" ? GREEN : trend === "losing" ? RED : "#DADADB";

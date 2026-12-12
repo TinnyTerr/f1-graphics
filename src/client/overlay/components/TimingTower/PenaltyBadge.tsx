@@ -53,9 +53,10 @@ export function PenaltyBadge({ penalties }: { penalties: Penalty[] }) {
 				marginLeft: 4,
 			}}
 		>
-			{shown.map((p) => (
+			{shown.map((p, idx) => (
 				<span
-					key={p.type}
+					// biome-ignore lint/suspicious/noArrayIndexKey: identical penalties can stack
+					key={`${p.type}-${idx}`}
 					title={p.type}
 					style={{
 						display: "flex",

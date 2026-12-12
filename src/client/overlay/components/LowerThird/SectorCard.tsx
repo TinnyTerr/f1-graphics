@@ -1,18 +1,10 @@
-import { BORDER_DIM, GREEN, PURPLE, TEXT_DIM } from "../../../shared/colours";
+import { BORDER_DIM, SECTOR_COLOUR, TEXT_DIM } from "../../../shared/colours";
 import type { Driver, SectorTime } from "../../../shared/types";
 import { ColourPill, Panel, PositionChip } from "../primitives";
 
 const CARD_WIDTH = 960;
 const DRIVER_WIDTH = 320;
 const SECTOR_PANEL_WIDTH = CARD_WIDTH - DRIVER_WIDTH * 2;
-
-const STATUS_COLOUR: Record<SectorTime["status"], string> = {
-	purple: PURPLE,
-	green: GREEN,
-	yellow: "#FFD700",
-	white: "#fff",
-	grey: "#545457",
-};
 
 function DriverBlock({
 	driver,
@@ -78,6 +70,7 @@ function DriverBlock({
 						whiteSpace: "nowrap",
 						overflow: "hidden",
 						textOverflow: "ellipsis",
+						maxWidth: "100%",
 					}}
 				>
 					{driver.lastName.toUpperCase()}
@@ -109,8 +102,8 @@ function SectorCol({
 	left: SectorTime | undefined;
 	right: SectorTime | undefined;
 }) {
-	const leftCol = left ? STATUS_COLOUR[left.status] : "#3C3C3F";
-	const rightCol = right ? STATUS_COLOUR[right.status] : "#3C3C3F";
+	const leftCol = left ? SECTOR_COLOUR[left.status] : "#3C3C3F";
+	const rightCol = right ? SECTOR_COLOUR[right.status] : "#3C3C3F";
 
 	return (
 		<div

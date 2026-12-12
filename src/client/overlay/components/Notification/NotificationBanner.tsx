@@ -38,7 +38,8 @@ export function NotificationBanner({
 }
 
 function RCBanner({ message }: { message: RaceControlMessage }) {
-	const style = RC_SOURCE_STYLES[message.source];
+	const style =
+		RC_SOURCE_STYLES[message.source] ?? RC_SOURCE_STYLES.race_control;
 	return (
 		<div
 			style={{
@@ -50,6 +51,7 @@ function RCBanner({ message }: { message: RaceControlMessage }) {
 				alignItems: "stretch",
 				gap: 20,
 				fontFamily: FONT_BROADCAST,
+				maxWidth: 1200,
 				whiteSpace: "nowrap",
 				overflow: "hidden",
 				position: "relative",

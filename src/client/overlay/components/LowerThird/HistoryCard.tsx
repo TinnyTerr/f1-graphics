@@ -4,7 +4,7 @@ import { ColourPill, Panel } from "../primitives";
 
 function HistoryDriverCard({ driver }: { driver: Driver }) {
 	const change = driver.positionChange ?? 0;
-	const startPos = driver.position + change;
+	const startPos = Math.max(1, driver.position + change);
 	const gained = change > 0;
 	const lost = change < 0;
 	const changeColor = gained ? GREEN : lost ? RED : TEXT_DIM;
