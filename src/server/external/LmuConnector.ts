@@ -11,6 +11,7 @@ import {
 	classColor,
 	driverCode,
 	gpStringToTrackStatus,
+	isLmuRaceSession,
 	mostSevereTrackStatus,
 	overlayStateToTrackStatus,
 	sessionInfoToTrackStatus,
@@ -86,8 +87,8 @@ export class LmuConnector {
 			connected: this._connected,
 			config: { ...this.config },
 			sessionName: this.sessionInfo?.session ?? null,
-			sessionType: this.sessionInfo?.session
-				? sessionTypeFromLmu(this.sessionInfo.session)
+			sessionType: this.sessionInfo
+				? sessionTypeFromLmu(this.sessionInfo)
 				: null,
 			trackName: this.sessionInfo?.trackName ?? null,
 			driverCount: this.driverCount,
@@ -297,7 +298,8 @@ export class LmuConnector {
 				const info = packet.body as LmuSessionInfo;
 				this.sessionInfo = info;
 				const idKey = `${info.trackName ?? ""}|${info.session ?? ""}`;
-				if (idKey !== this.sessionIdentityKey) {
+				const sessionChanged = idKey !== this.sessionIdentityKey;
+				if (sessionChanged) {
 					this.sessionIdentityKey = idKey;
 					this.resetIdentities();
 				}
@@ -309,7 +311,14 @@ export class LmuConnector {
 					) as TrackStatus[]),
 				);
 				const clock = this.clockPatch(info);
-				const sessionType = sessionTypeFromLmu(info.session ?? "");
+				const sessionType = sessionTypeFromLmu(info);
+				const totalLaps =
+					sessionType === "laps" &&
+					typeof info.maximumLaps === "number" &&
+					info.maximumLaps > 0 &&
+					info.maximumLaps < 100_000
+						? info.maximumLaps
+						: null;
 				const sig = `${idKey}|${sessionType}|${trackStatus}`;
 				// Skip redundant sessionInfo packets when nothing changed and
 				// the clock hasn't drifted past tolerance.
@@ -325,13 +334,28 @@ export class LmuConnector {
 						type: sessionType,
 						...(sessionType === "timed"
 							? { lap: null, totalLaps: null }
-							: {}),
+							: totalLaps !== null
+								? { totalLaps }
+								: {}),
 						// Drive the shared countdown clock instead of pushing a
 						// timeRemaining string on every packet — the overlay
 						// (and any recording) ticks the clock itself.
 						...clock,
 					},
 					trackStatus,
+					...(sessionChanged
+						? {
+								graphics: {
+									tower: {
+										ranking: isLmuRaceSession(
+											info.session ?? "",
+										)
+											? "distance"
+											: "laptime",
+									},
+								},
+							}
+						: {}),
 				};
 				this.applyPatch(patch);
 				break;
@@ -416,7 +440,7 @@ export class LmuConnector {
 		// current lap instead of an empty placeholder.
 		if (
 			this.sessionInfo &&
-			sessionTypeFromLmu(this.sessionInfo.session ?? "") === "laps"
+			sessionTypeFromLmu(this.sessionInfo) === "laps"
 		) {
 			let maxCompleted = -1;
 			for (const b of bodies) {

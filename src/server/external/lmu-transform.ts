@@ -52,10 +52,30 @@ export function formatTimeRemaining(
 	return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-export function sessionTypeFromLmu(lmuSession: string): "laps" | "timed" {
-	const s = lmuSession.toLowerCase();
-	if (s.includes("race") && !s.includes("timed")) return "laps";
-	return "timed";
+export function isLmuRaceSession(lmuSession: string): boolean {
+	return lmuSession.toLowerCase().includes("race");
+}
+
+export function sessionTypeFromLmu(
+	input: string | LmuSessionInfo,
+): "laps" | "timed" {
+	if (typeof input === "string") {
+		const s = input.toLowerCase();
+		if (s.includes("race") && !s.includes("timed")) return "laps";
+		return "timed";
+	}
+	if (!isLmuRaceSession(input.session ?? "")) return "timed";
+	const hasLapLimit =
+		typeof input.maximumLaps === "number" &&
+		input.maximumLaps > 0 &&
+		input.maximumLaps < 100_000;
+	const hasTimeLimit =
+		Number.isFinite(input.endEventTime) &&
+		input.endEventTime > 0 &&
+		input.endEventTime < 10_000_000;
+	if (hasLapLimit && !hasTimeLimit) return "laps";
+	if (hasTimeLimit) return "timed";
+	return hasLapLimit ? "laps" : "timed";
 }
 
 export function classColor(carClass: string, teamName: string): string {
@@ -80,6 +100,8 @@ export function overlayStateToTrackStatus(
 }
 
 export function sessionInfoToTrackStatus(info: LmuSessionInfo): TrackStatus {
+	const sectors = Array.isArray(info.sectorFlag) ? info.sectorFlag : [];
+	if (sectors.some((f) => f === "RED")) return "red";
 	const yf = info.yellowFlagState;
 	if (yf === "DOUBLE_YELLOW") return "fcy";
 	if (
@@ -92,6 +114,8 @@ export function sessionInfoToTrackStatus(info: LmuSessionInfo): TrackStatus {
 	)
 		return "yellow";
 	if (info.gamePhase === 6) return "yellow";
+	if (sectors.some((f) => f === "YELLOW" || f === "DOUBLE_YELLOW"))
+		return "yellow";
 	return "green";
 }
 
@@ -156,11 +180,14 @@ export function standingsToDrivers(
 		return true;
 	});
 	valid.sort((a, b) => {
+		const pa = a.position > 0 ? a.position : Number.POSITIVE_INFINITY;
+		const pb = b.position > 0 ? b.position : Number.POSITIVE_INFINITY;
+		if (pa !== pb) return pa - pb;
 		if (b.lapsCompleted !== a.lapsCompleted)
 			return b.lapsCompleted - a.lapsCompleted;
 		if (a.timeBehindLeader !== b.timeBehindLeader)
 			return a.timeBehindLeader - b.timeBehindLeader;
-		return a.position - b.position;
+		return a.slotID - b.slotID;
 	});
 
 	const classNames: string[] = [];
@@ -170,6 +197,7 @@ export function standingsToDrivers(
 	}
 
 	const classLeaderTime: Record<string, number> = {};
+	const classLeaderLaps: Record<string, number> = {};
 	const classPrevTime: Record<string, number> = {};
 	const classPos: Record<string, number> = {};
 	const usedCodes = new Set<string>();
@@ -199,17 +227,28 @@ export function standingsToDrivers(
 		let cInterval: string;
 		if (isClassLeader) {
 			classLeaderTime[cls] = b.timeBehindLeader;
+			classLeaderLaps[cls] = b.lapsCompleted;
 			classPrevTime[cls] = b.timeBehindLeader;
 			cGap = "LEADER";
 			cInterval = "---";
 		} else {
+			const classLapsDown =
+				(classLeaderLaps[cls] ?? b.lapsCompleted) - b.lapsCompleted;
 			const gapToClassLeader =
 				b.timeBehindLeader - (classLeaderTime[cls] ?? 0);
 			const gapToPrev = b.timeBehindLeader - (classPrevTime[cls] ?? 0);
 			classPrevTime[cls] = b.timeBehindLeader;
-			cGap = formatGap(Math.max(0, gapToClassLeader), false);
+			cGap =
+				classLapsDown > 0
+					? `+${classLapsDown} LAP${classLapsDown > 1 ? "S" : ""}`
+					: formatGap(Math.max(0, gapToClassLeader), false);
 			cInterval = formatGap(Math.max(0, gapToPrev), false);
 		}
+
+		const overallGap =
+			!isLeader && b.lapsBehindLeader > 0
+				? `+${b.lapsBehindLeader} LAP${b.lapsBehindLeader > 1 ? "S" : ""}`
+				: formatGap(b.timeBehindLeader, isLeader);
 
 		let status: DriverStatus = "racing";
 		if (b.pitting || b.inGarageStall) status = "pit_in";
@@ -227,7 +266,7 @@ export function standingsToDrivers(
 			tyre: "medium" as const,
 			tyreAge: 0,
 			tyreIsNew: true,
-			gap: formatGap(b.timeBehindLeader, isLeader),
+			gap: overallGap,
 			interval: isLeader ? "---" : formatGap(b.timeBehindNext, false),
 			lastLap: formatLapTime(b.lastLapTime),
 			fastestLap: formatLapTime(b.bestLapTime),

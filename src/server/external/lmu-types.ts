@@ -31,9 +31,10 @@ export interface LmuSessionInfo {
 	gamePhase: number;
 	inRealtime: boolean;
 	lapDistance: number;
+	maximumLaps?: number;
 	numberOfVehicles: number;
 	playerName: string;
-	raceCompletion: { timeCompletion: number };
+	raceCompletion: { timeCompletion?: number; lapsCompletion?: number };
 	raining: number;
 	sectorFlag: string[];
 	session: string;

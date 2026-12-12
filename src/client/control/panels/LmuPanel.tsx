@@ -399,8 +399,15 @@ export function LmuPanel({
 								</span>
 							</div>
 							{(status?.sectorFlags?.length ?? 0) > 0 && (
-								<div>
-									Sectors:{" "}
+								<div
+									style={{
+										display: "flex",
+										flexWrap: "wrap",
+										gap: 6,
+										alignItems: "center",
+									}}
+								>
+									<span>Sectors:</span>
 									{(status?.sectorFlags ?? []).map((f, i) => (
 										<span
 											// biome-ignore lint/suspicious/noArrayIndexKey: fixed sector positions
@@ -411,12 +418,18 @@ export function LmuPanel({
 														? "#FFD700"
 														: f === "DOUBLE_YELLOW"
 															? "#FF8800"
-															: "#444",
-												marginRight: 4,
+															: f === "RED"
+																? "#FF4444"
+																: "#444",
 												fontSize: 10,
 											}}
 										>
 											S{i + 1}:{f}
+											{i <
+											(status?.sectorFlags?.length ?? 0) -
+												1
+												? " "
+												: ""}
 										</span>
 									))}
 								</div>
