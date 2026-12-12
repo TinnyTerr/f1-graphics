@@ -257,7 +257,7 @@ async function main() {
 				viewport: { width: 1920, height: 1080 },
 				deviceScaleFactor: 1,
 			});
-			await page.goto(baseUrl, { waitUntil: "networkidle" });
+			await page.goto(`${baseUrl}/?hz=0`, { waitUntil: "networkidle" });
 			// Wait for the WS connection to deliver the initial state and fonts.
 			await page.waitForFunction(
 				() =>

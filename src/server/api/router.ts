@@ -115,7 +115,48 @@ export class ApiRouter {
 				sessionType: this.sm.state.session.type,
 				lap: this.sm.state.session.lap,
 				trackStatus: this.sm.state.trackStatus,
+				tickHz: this.sm.clock?.hz ?? 0,
 			});
+		}
+
+		// GET /api/clock — StateClock statistics & tick rate
+		if (path === "/clock" && method === "GET") {
+			return jsonRes(
+				this.sm.clock?.stats ?? {
+					hz: 0,
+					intervalMs: 0,
+					running: false,
+					ticks: 0,
+					ingestedPatches: 0,
+					flushedPatches: 0,
+					coalescedPatches: 0,
+					pending: false,
+					lastTickMs: 0,
+				},
+			);
+		}
+
+		// PATCH /api/clock — update StateClock tick rate (0 = immediate, 1..120 Hz)
+		if (path === "/clock" && method === "PATCH") {
+			const body = await parseJsonBody<{ hz: number }>(
+				req,
+				"API PATCH /clock",
+			);
+			if ("res" in body) return body.res;
+			const { hz } = body.data;
+			if (
+				typeof hz !== "number" ||
+				!Number.isFinite(hz) ||
+				hz < 0 ||
+				hz > 120
+			) {
+				return jsonRes(
+					{ error: "hz must be a finite number between 0 and 120" },
+					400,
+				);
+			}
+			this.sm.clock?.setHz(hz);
+			return jsonRes({ ok: true, stats: this.sm.clock?.stats ?? null });
 		}
 
 		// GET /api/state
@@ -144,6 +185,7 @@ export class ApiRouter {
 			if ("res" in body) return body.res;
 			log.debug("API PATCH /state", { keys: Object.keys(body.data) });
 			this.sm.patch(body.data);
+			this.sm.flush();
 			return jsonRes({ ok: true });
 		}
 
@@ -153,6 +195,7 @@ export class ApiRouter {
 			this.replay.stop();
 			if (this.recorder.isRecording) this.recorder.stop();
 			this.sm.replace(INITIAL_STATE);
+			this.sm.flush();
 			return jsonRes({ ok: true });
 		}
 
@@ -189,6 +232,7 @@ export class ApiRouter {
 				d.code === code ? { ...d, ...patch } : d,
 			);
 			this.sm.patch({ drivers });
+			this.sm.flush();
 			return jsonRes({ ok: true });
 		}
 
@@ -207,6 +251,7 @@ export class ApiRouter {
 				return d;
 			});
 			this.sm.patch({ drivers });
+			this.sm.flush();
 			return jsonRes({ ok: true });
 		}
 
@@ -312,6 +357,7 @@ export class ApiRouter {
 			}
 			log.info("API POST /replay/start-stepped");
 			this.replay.startStepped(this.sm);
+			this.sm.flush();
 			return jsonRes({ ok: true, durationMs: this.replay.durationMs });
 		}
 
@@ -335,6 +381,7 @@ export class ApiRouter {
 			}
 			log.silly("API POST /replay/advance", { timeMs });
 			const fired = this.replay.advanceTo(timeMs);
+			this.sm.flush();
 			return jsonRes({ ok: true, fired });
 		}
 
@@ -343,6 +390,7 @@ export class ApiRouter {
 			log.info("API POST /replay/stop");
 			this.replay.stop();
 			this.sm.patch({ replay: { playing: false } });
+			this.sm.flush();
 			return jsonRes({ ok: true });
 		}
 
@@ -391,6 +439,7 @@ export class ApiRouter {
 			log.debug("API POST /replay/seek", { timeMs });
 			this.replay.seek(timeMs);
 			this.sm.patch({ replay: { currentTimeMs: timeMs } });
+			this.sm.flush();
 			return jsonRes({ ok: true });
 		}
 

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useWebSocket } from "../overlay/hooks/useWebSocket";
 import { createDefaultState } from "../shared/defaultState";
-import { deepMerge } from "../shared/patch";
 import type {
 	AppState,
 	DeepPartial,
@@ -11,6 +10,7 @@ import type {
 	TowerMode,
 	TrackStatus,
 } from "../shared/types";
+import { parseClientHz, useClockedState } from "../shared/useClockedState";
 import { ClassesPanel } from "./panels/ClassesPanel";
 import { DriversPanel } from "./panels/DriversPanel";
 import { ExternalPanel } from "./panels/ExternalPanel";
@@ -236,20 +236,44 @@ const quickBtn: React.CSSProperties = {
 // ── App shell ─────────────────────────────────────────────────────────────────
 
 function App() {
-	const [state, setState] = useState<AppState>(createDefaultState);
+	const { state, ingestState, ingestPatch } = useClockedState(
+		createDefaultState,
+		parseClientHz(15),
+	);
 	const [external, setExternal] = useState<ExternalStatusData | null>(null);
 	const [tab, setTab] = useState<Tab>("SESSION");
+	const [tickHz, setTickHz] = useState<number | null>(null);
 	const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
 	const { connected, send, subscribe } = useWebSocket(
 		`${wsProto}//${location.host}/ws`,
 	);
 
-	const handleMessage = useCallback((msg: ServerMessage) => {
-		if (msg.type === "state") setState(msg.data);
-		else if (msg.type === "patch")
-			setState((prev) => deepMerge(prev, msg.data));
-		else if (msg.type === "external") setExternal(msg.data);
+	useEffect(() => {
+		fetch("/api/clock")
+			.then((r) => (r.ok ? r.json() : null))
+			.then((d: { hz?: number } | null) => {
+				if (d && typeof d.hz === "number") setTickHz(d.hz);
+			})
+			.catch(() => {});
 	}, []);
+
+	const updateTickHz = useCallback((hz: number) => {
+		setTickHz(hz);
+		fetch("/api/clock", {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ hz }),
+		}).catch(() => {});
+	}, []);
+
+	const handleMessage = useCallback(
+		(msg: ServerMessage) => {
+			if (msg.type === "state") ingestState(msg.data);
+			else if (msg.type === "patch") ingestPatch(msg.data);
+			else if (msg.type === "external") setExternal(msg.data);
+		},
+		[ingestPatch, ingestState],
+	);
 
 	useEffect(() => subscribe(handleMessage), [subscribe, handleMessage]);
 
@@ -316,6 +340,58 @@ function App() {
 						gap: 8,
 					}}
 				>
+					{tickHz !== null && (
+						<div
+							style={{
+								display: "flex",
+								alignItems: "center",
+								gap: 3,
+								marginRight: 8,
+								background: "#16161b",
+								border: "1px solid #26262e",
+								borderRadius: 4,
+								padding: "2px 4px",
+							}}
+							title="Server state clock-cycle processing rate"
+						>
+							<span
+								style={{
+									fontSize: 9,
+									color: "#666",
+									fontWeight: 700,
+									letterSpacing: "0.08em",
+									padding: "0 4px",
+								}}
+							>
+								TICK
+							</span>
+							{[10, 20, 30, 60].map((hz) => {
+								const active = tickHz === hz;
+								return (
+									<button
+										type="button"
+										key={hz}
+										onClick={() => updateTickHz(hz)}
+										style={{
+											border: "none",
+											borderRadius: 3,
+											padding: "2px 6px",
+											fontSize: 10,
+											fontWeight: 700,
+											fontFamily: "inherit",
+											cursor: "pointer",
+											background: active
+												? "#E8002D"
+												: "transparent",
+											color: active ? "#fff" : "#777",
+										}}
+									>
+										{hz}Hz
+									</button>
+								);
+							})}
+						</div>
+					)}
 					<div
 						style={{
 							width: 7,

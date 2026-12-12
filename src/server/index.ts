@@ -12,6 +12,7 @@ import { ReplayManager } from "./replay/ReplayManager";
 import { ReplayRecorder } from "./replay/ReplayRecorder";
 import { INITIAL_STATE } from "./state/initialState";
 import { PersistenceManager } from "./state/PersistenceManager";
+import { StateClock } from "./state/StateClock";
 import { StateManager } from "./state/StateManager";
 import { ClientManager } from "./ws/ClientManager";
 
@@ -50,6 +51,9 @@ export async function createServer(
 	if (saved) log.info("State restored from disk");
 
 	const sm = new StateManager(saved ?? INITIAL_STATE);
+	const clock = new StateClock(sm);
+	sm.attachClock(clock);
+	clock.start();
 	const cm = new ClientManager();
 	const replay = new ReplayManager();
 	// Global recorder — captures every state patch regardless of which
@@ -307,6 +311,7 @@ export async function createServer(
 		control: `${server.url}control`,
 		api: `${server.url}api/state`,
 		lmuProxy: `${server.url}lmu-ws → ${LMU_WS_URL}`,
+		tickHz: clock.hz,
 		logLevel:
 			process.env.LOG_LEVEL ??
 			(process.env.NODE_ENV === "production" ? "info(3)" : "silly(0)"),

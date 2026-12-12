@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { TIMING } from "../shared/animations";
 import { createDefaultState } from "../shared/defaultState";
-import { composePatch, deepMerge } from "../shared/patch";
-import type { AppState, DeepPartial, ServerMessage } from "../shared/types";
+import type { ServerMessage } from "../shared/types";
+import { parseClientHz, useClockedState } from "../shared/useClockedState";
 import { LowerThird } from "./components/LowerThird";
 import { NotificationBanner } from "./components/Notification/NotificationBanner";
 import { PopoutStack } from "./components/Popouts/PopoutStack";
@@ -57,22 +57,16 @@ function useCanvasScale(): number {
 }
 
 function App() {
-	const [state, setState] = useState<AppState>(createDefaultState);
+	const { state, ingestState, ingestPatch } = useClockedState(
+		createDefaultState,
+		parseClientHz(20),
+	);
 	const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
 	const { connected, subscribe } = useWebSocket(
 		`${wsProto}//${location.host}/ws`,
 	);
 	const { queue: eventQueue, push: pushEvent } = useGraphicEvents();
 	const scale = useCanvasScale();
-
-	const pendingPatchRef = useRef<DeepPartial<AppState> | null>(null);
-	const rafRef = useRef<number | null>(null);
-
-	useEffect(() => {
-		return () => {
-			if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-		};
-	}, []);
 
 	const handleMessage = useCallback(
 		(msg: ServerMessage) => {
@@ -82,28 +76,10 @@ function App() {
 					drivers: msg.data.drivers.length,
 					trackStatus: msg.data.trackStatus,
 				});
-				pendingPatchRef.current = null;
-				if (rafRef.current !== null) {
-					cancelAnimationFrame(rafRef.current);
-					rafRef.current = null;
-				}
-				setState(msg.data);
+				ingestState(msg.data);
 			} else if (msg.type === "patch") {
 				dbg("patch received", { keys: Object.keys(msg.data) });
-				pendingPatchRef.current = pendingPatchRef.current
-					? (composePatch(
-							pendingPatchRef.current,
-							msg.data,
-						) as DeepPartial<AppState>)
-					: msg.data;
-				if (rafRef.current === null) {
-					rafRef.current = requestAnimationFrame(() => {
-						rafRef.current = null;
-						const batch = pendingPatchRef.current;
-						pendingPatchRef.current = null;
-						if (batch) setState((prev) => deepMerge(prev, batch));
-					});
-				}
+				ingestPatch(msg.data);
 			} else if (msg.type === "event") {
 				dbg("graphic event received", { kind: msg.data.kind });
 				pushEvent(msg.data);
@@ -113,7 +89,7 @@ function App() {
 				console.warn("[Overlay] unknown message type", msg);
 			}
 		},
-		[pushEvent],
+		[ingestPatch, ingestState, pushEvent],
 	);
 
 	useEffect(() => subscribe(handleMessage), [subscribe, handleMessage]);

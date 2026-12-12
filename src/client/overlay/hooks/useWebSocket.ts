@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ClientMessage, ServerMessage } from "../../shared/types";
 
-const dbg = (...args: unknown[]) => console.debug("[WS]", ...args);
+const WS_DEBUG =
+	typeof location !== "undefined" &&
+	new URLSearchParams(location.search).has("debug");
+const dbg = (...args: unknown[]) => {
+	if (WS_DEBUG) console.debug("[WS]", ...args);
+};
 const warn = (...args: unknown[]) => console.warn("[WS]", ...args);
 
 export function useWebSocket(url: string) {

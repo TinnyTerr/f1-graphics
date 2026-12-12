@@ -1,6 +1,7 @@
 import { deepMerge } from "../../client/shared/patch";
 import type { AppState, DeepPartial } from "../../client/shared/types";
 import { log } from "../logger";
+import type { StateClock } from "./StateClock";
 
 /**
  * How a state change reached the listeners: an incremental `patch`, or a
@@ -15,6 +16,7 @@ export type StateChange =
 export class StateManager {
 	private _state: AppState;
 	private _listeners = new Set<(change: StateChange) => void>();
+	private _clock: StateClock | null = null;
 
 	constructor(initial: AppState) {
 		this._state = structuredClone(initial);
@@ -28,7 +30,27 @@ export class StateManager {
 		return this._state;
 	}
 
+	get clock(): StateClock | null {
+		return this._clock;
+	}
+
+	attachClock(clock: StateClock | null): void {
+		this._clock = clock;
+	}
+
+	flush(): void {
+		this._clock?.flush();
+	}
+
 	patch(update: DeepPartial<AppState>): void {
+		if (this._clock?.running) {
+			this._clock.consumePatch(update);
+			return;
+		}
+		this.commitPatch(update);
+	}
+
+	commitPatch(update: DeepPartial<AppState>): void {
 		const keys = Object.keys(update);
 		log.debug("StateManager.patch", {
 			keys,
@@ -40,6 +62,14 @@ export class StateManager {
 	}
 
 	replace(next: AppState): void {
+		if (this._clock?.running) {
+			this._clock.consumeReplace(next);
+			return;
+		}
+		this.commitReplace(next);
+	}
+
+	commitReplace(next: AppState): void {
 		log.debug("StateManager.replace — full state replacement", {
 			session: next.session.name,
 			drivers: next.drivers.length,
