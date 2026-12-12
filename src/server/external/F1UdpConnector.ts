@@ -111,6 +111,23 @@ export class F1UdpConnector extends UdpConnector {
 
 	private lastFlushAt = 0;
 	private badFormatLogged = false;
+	private codeByIdx = new Map<number, string>();
+	private usedCodes = new Set<string>();
+
+	private codeFor(idx: number, p: F1Participant): string {
+		const existing = this.codeByIdx.get(idx);
+		if (existing) return existing;
+		const base = driverCode(p.name || `#${p.raceNumber}`);
+		let code = base;
+		let n = 2;
+		while (this.usedCodes.has(code)) {
+			code = `${base.slice(0, 2)}${n}`;
+			n++;
+		}
+		this.codeByIdx.set(idx, code);
+		this.usedCodes.add(code);
+		return code;
+	}
 
 	protected override handlePacket(
 		msg: Buffer,
@@ -198,6 +215,8 @@ export class F1UdpConnector extends UdpConnector {
 		this.redFlag = false;
 		this.chequered = false;
 		this.safetyCarEnding = false;
+		this.codeByIdx.clear();
+		this.usedCodes.clear();
 	}
 
 	private handleEvent(view: DataView): void {
@@ -456,7 +475,7 @@ export class F1UdpConnector extends UdpConnector {
 
 			return {
 				position: lap.carPosition,
-				code: driverCode(p.name || `#${p.raceNumber}`),
+				code: this.codeFor(idx, p),
 				number: p.raceNumber,
 				firstName,
 				lastName,
@@ -521,8 +540,7 @@ export class F1UdpConnector extends UdpConnector {
 			const p = this.participants[idx];
 			if (!p || !VISIBLE_RESULT_STATUSES.has(lap.resultStatus)) return;
 			const frac = lap.lapDistance / s.trackLength;
-			positions[driverCode(p.name || `#${p.raceNumber}`)] =
-				((frac % 1) + 1) % 1;
+			positions[this.codeFor(idx, p)] = ((frac % 1) + 1) % 1;
 		});
 		return positions;
 	}

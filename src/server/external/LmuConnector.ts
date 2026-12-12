@@ -9,6 +9,7 @@ import { log } from "../logger";
 import type { StateManager } from "../state/StateManager";
 import {
 	classColor,
+	driverCode,
 	gpStringToTrackStatus,
 	mostSevereTrackStatus,
 	overlayStateToTrackStatus,
@@ -55,12 +56,20 @@ export class LmuConnector {
 	private lastDriverApply = new Map<number, number>();
 	private cachedBodiesBySlot = new Map<number, LmuStandingsBody>();
 	private lastRcMessage: string | null = null;
+	private lastSessionSig = "";
+	private lastClassesSig = "";
+	private sessionIdentityKey = "";
+	// Stable unique driver codes per LMU slotID so colliding surnames
+	// (e.g. multiple "HAR" or "AND" drivers in a 43-car grid) never produce
+	// duplicate keys in the overlay TimingTower.
+	private codeBySlot = new Map<number, string>();
+	private usedCodes = new Set<string>();
 
 	config: LmuConfig = {
 		wsUrl: DEFAULT_WS_URL,
 		httpBase: DEFAULT_HTTP_BASE,
 		pollIntervalMs: 3000,
-		standingsMinIntervalMs: 0,
+		standingsMinIntervalMs: 250,
 		perDriverMinIntervalMs: 0,
 		autoApply: true,
 	};
@@ -92,6 +101,28 @@ export class LmuConnector {
 		};
 	}
 
+	private codeFor(slotID: number, driverName: string): string {
+		const existing = this.codeBySlot.get(slotID);
+		if (existing) return existing;
+		const base = driverCode(driverName);
+		let code = base;
+		let n = 2;
+		while (this.usedCodes.has(code)) {
+			code = `${base.slice(0, 2)}${n}`;
+			n++;
+		}
+		this.codeBySlot.set(slotID, code);
+		this.usedCodes.add(code);
+		return code;
+	}
+
+	private resetIdentities(): void {
+		this.codeBySlot.clear();
+		this.usedCodes.clear();
+		this.lastSessionSig = "";
+		this.lastClassesSig = "";
+	}
+
 	connect(): void {
 		if (this.ws) {
 			const prev = this.ws;
@@ -100,6 +131,7 @@ export class LmuConnector {
 		}
 		this.cachedBodiesBySlot.clear();
 		this.lastRcMessage = null;
+		this.resetIdentities();
 		log.info("LmuConnector: connecting", { url: this.config.wsUrl });
 
 		let ws: WebSocket;
@@ -264,6 +296,11 @@ export class LmuConnector {
 			case "sessionInfo": {
 				const info = packet.body as LmuSessionInfo;
 				this.sessionInfo = info;
+				const idKey = `${info.trackName ?? ""}|${info.session ?? ""}`;
+				if (idKey !== this.sessionIdentityKey) {
+					this.sessionIdentityKey = idKey;
+					this.resetIdentities();
+				}
 				this.trackStatusSources.sessionInfo =
 					sessionInfoToTrackStatus(info);
 				const trackStatus = mostSevereTrackStatus(
@@ -271,16 +308,28 @@ export class LmuConnector {
 						this.trackStatusSources,
 					) as TrackStatus[]),
 				);
+				const clock = this.clockPatch(info);
+				const sessionType = sessionTypeFromLmu(info.session ?? "");
+				const sig = `${idKey}|${sessionType}|${trackStatus}`;
+				// Skip redundant sessionInfo packets when nothing changed and
+				// the clock hasn't drifted past tolerance.
+				if (
+					sig === this.lastSessionSig &&
+					Object.keys(clock).length === 0
+				)
+					break;
+				this.lastSessionSig = sig;
 				const patch: DeepPartial<AppState> = {
 					session: {
 						name: info.trackName ?? "",
-						type: sessionTypeFromLmu(info.session ?? ""),
-						lap: null,
-						totalLaps: null,
+						type: sessionType,
+						...(sessionType === "timed"
+							? { lap: null, totalLaps: null }
+							: {}),
 						// Drive the shared countdown clock instead of pushing a
 						// timeRemaining string on every packet — the overlay
 						// (and any recording) ticks the clock itself.
-						...this.clockPatch(info),
+						...clock,
 					},
 					trackStatus,
 				};
@@ -331,6 +380,7 @@ export class LmuConnector {
 		const { drivers, classNames } = standingsToDrivers(
 			applyBodies,
 			this.vehicleMap,
+			(b) => this.codeFor(b.slotID, b.driverName),
 		);
 
 		const gp = bodies[0]?.gamePhase ?? "";
@@ -339,21 +389,46 @@ export class LmuConnector {
 			...(Object.values(this.trackStatusSources) as TrackStatus[]),
 		);
 
-		const existingClasses = this.sm.state.classes.list;
-		const updatedClasses = classNames.map((name) => {
-			const existing = existingClasses.find((c) => c.name === name);
-			return {
-				name,
-				color: existing?.color ?? classColor(name, name),
-				driverLimit: existing?.driverLimit ?? 0,
-			};
-		});
-
-		this.applyPatch({
+		const patch: DeepPartial<AppState> = {
 			drivers,
 			trackStatus,
-			classes: { list: updatedClasses },
-		});
+		};
+
+		const classesSig = classNames.join("|");
+		if (classesSig !== this.lastClassesSig) {
+			this.lastClassesSig = classesSig;
+			const existingClasses = this.sm.state.classes.list;
+			patch.classes = {
+				list: classNames.map((name) => {
+					const existing = existingClasses.find(
+						(c) => c.name === name,
+					);
+					return {
+						name,
+						color: existing?.color ?? classColor(name, name),
+						driverLimit: existing?.driverLimit ?? 0,
+					};
+				}),
+			};
+		}
+
+		// Populate leader lap in lap-based races so the tower header shows the
+		// current lap instead of an empty placeholder.
+		if (
+			this.sessionInfo &&
+			sessionTypeFromLmu(this.sessionInfo.session ?? "") === "laps"
+		) {
+			let maxCompleted = -1;
+			for (const b of bodies) {
+				if (b.lapsCompleted > maxCompleted)
+					maxCompleted = b.lapsCompleted;
+			}
+			if (maxCompleted >= 0) {
+				patch.session = { lap: maxCompleted + 1 };
+			}
+		}
+
+		this.applyPatch(patch);
 	}
 
 	/**

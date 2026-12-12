@@ -146,6 +146,7 @@ export function mostSevereTrackStatus(...statuses: TrackStatus[]): TrackStatus {
 export function standingsToDrivers(
 	bodies: LmuStandingsBody[],
 	vehicleMap: Map<string, LmuVehicle>,
+	codeFor?: (body: LmuStandingsBody) => string,
 ): { drivers: Driver[]; classNames: string[] } {
 	const seenSlots = new Set<number>();
 	const valid = bodies.filter((b) => {
@@ -171,13 +172,21 @@ export function standingsToDrivers(
 	const classLeaderTime: Record<string, number> = {};
 	const classPrevTime: Record<string, number> = {};
 	const classPos: Record<string, number> = {};
+	const usedCodes = new Set<string>();
 
 	const drivers: Driver[] = valid.map((b, overallIdx) => {
 		const vehicle = vehicleMap.get(b.vehicleFilename);
 		const parts = b.driverName.trim().split(/\s+/);
 		const firstName = parts.slice(0, -1).join(" ") || "";
 		const lastName = parts[parts.length - 1] || b.driverName;
-		const code = driverCode(b.driverName);
+		let code = codeFor ? codeFor(b) : driverCode(b.driverName);
+		if (usedCodes.has(code)) {
+			const base = code.slice(0, 2);
+			let n = 2;
+			while (usedCodes.has(`${base}${n}`)) n++;
+			code = `${base}${n}`;
+		}
+		usedCodes.add(code);
 		const colour = classColor(b.carClass, b.fullTeamName);
 		const isLeader = overallIdx === 0;
 		const cls = b.carClass || "";
