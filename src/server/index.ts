@@ -1,5 +1,7 @@
 import type { ServerWebSocket } from "bun";
 import type { ClientMessage, ExternalStatusData } from "../client/shared/types";
+import { formatIssues } from "../schemas/issues";
+import { AppStatePatchSchema } from "../schemas/state";
 import { ApiRouter } from "./api/router";
 import { AcConnector } from "./external/AcConnector";
 import { LmuConnector } from "./external/LmuConnector";
@@ -27,6 +29,15 @@ const lmuBridges = new Map<ServerWebSocket<WsTag>, WebSocket>();
 const LMU_WS_URL =
 	process.env.LMU_WS_URL ?? "ws://localhost:6398/websocket/controlpanel";
 const LMU_ORIGIN = process.env.LMU_ORIGIN ?? "http://localhost:6397";
+
+function isValidWsUrl(raw: string): boolean {
+	try {
+		const u = new URL(raw);
+		return u.protocol === "ws:" || u.protocol === "wss:";
+	} catch {
+		return false;
+	}
+}
 
 export async function createServer(
 	overlayHtml: Response,
@@ -131,6 +142,11 @@ export async function createServer(
 				const sp = new URL(req.url).searchParams;
 				const lmuUrl = sp.get("url") ?? LMU_WS_URL;
 				const lmuOrigin = sp.get("origin") ?? LMU_ORIGIN;
+				if (!isValidWsUrl(lmuUrl)) {
+					return new Response("Invalid LMU WebSocket URL", {
+						status: 400,
+					});
+				}
 				if (
 					srv.upgrade(req, {
 						data: { mode: "lmu", lmuUrl, lmuOrigin } as WsTag,
@@ -179,9 +195,19 @@ export async function createServer(
 
 				// Bun extension: second argument to WebSocket can be an options
 				// object with a `headers` field (not in the WHATWG typedefs).
-				const lmuWs = new WebSocket(lmuUrl, {
-					headers: { Origin: lmuOrigin },
-				} as unknown as string[]);
+				let lmuWs: WebSocket;
+				try {
+					lmuWs = new WebSocket(lmuUrl, {
+						headers: { Origin: lmuOrigin },
+					} as unknown as string[]);
+				} catch (err) {
+					log.warn("LMU bridge: failed to open WebSocket", {
+						url: lmuUrl,
+						err: String(err),
+					});
+					ws.close(1011, "Failed to connect to LMU");
+					return;
+				}
 				lmuBridges.set(ws, lmuWs);
 
 				lmuWs.onopen = () => {
@@ -235,7 +261,16 @@ export async function createServer(
 								? Object.keys(msg.data)
 								: undefined,
 					});
-					if (msg.type === "update") sm.patch(msg.data);
+					if (msg.type === "update") {
+						const parsed = AppStatePatchSchema.safeParse(msg.data);
+						if (!parsed.success) {
+							log.warn("WS update rejected by schema", {
+								issues: formatIssues(parsed.error),
+							});
+							return;
+						}
+						sm.patch(parsed.data);
+					}
 				} catch (err) {
 					log.warn("WS message parse failed", { err: String(err) });
 				}

@@ -61,12 +61,20 @@ function parseArgs(argv: string[]): Args {
 			case "--replay":
 				args.replay = next();
 				break;
-			case "--fps":
-				args.fps = Number(next());
+			case "--fps": {
+				const fps = Number(next());
+				if (!Number.isFinite(fps) || fps <= 0)
+					throw new Error(`Invalid --fps: ${fps}`);
+				args.fps = fps;
 				break;
-			case "--duration":
-				args.duration = Number(next());
+			}
+			case "--duration": {
+				const duration = Number(next());
+				if (!Number.isFinite(duration) || duration <= 0)
+					throw new Error(`Invalid --duration: ${duration}`);
+				args.duration = duration;
 				break;
+			}
 			case "--out":
 				args.out = next();
 				break;
@@ -241,102 +249,117 @@ async function main() {
 		);
 
 		// ── Browser ──────────────────────────────────────────────────────────
-		const browser = await chromium.launch();
-		const page = await browser.newPage({
-			viewport: { width: 1920, height: 1080 },
-			deviceScaleFactor: 1,
-		});
-		await page.goto(baseUrl, { waitUntil: "networkidle" });
-		// Wait for the WS connection to deliver the initial state and fonts.
-		await page.waitForFunction(
-			() =>
-				((window as unknown as { __wsMsgSeq?: number }).__wsMsgSeq ??
-					0) >= 1,
-			undefined,
-			{ timeout: 15_000 },
-		);
-		await page.evaluate(() => document.fonts.ready);
-
-		// Virtualise the page clock so framer-motion (rAF/performance.now) is
-		// deterministic: paused between frames, advanced in exact budgets.
-		const cdp = await page.context().newCDPSession(page);
-		const grantBudget = (budget: number) =>
-			new Promise<void>((resolveBudget) => {
-				cdp.once("Emulation.virtualTimeBudgetExpired", () =>
-					resolveBudget(),
-				);
-				cdp.send("Emulation.setVirtualTimePolicy", {
-					policy: "pauseIfNetworkFetchesPending",
-					budget,
-				});
+		let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+		let framesDir: string | null = null;
+		try {
+			browser = await chromium.launch();
+			const page = await browser.newPage({
+				viewport: { width: 1920, height: 1080 },
+				deviceScaleFactor: 1,
 			});
-		await cdp.send("Emulation.setVirtualTimePolicy", { policy: "pause" });
-
-		const framesDir = resolve(
-			dirname(resolve(args.out)),
-			`.frames-${Date.now()}`,
-		);
-		await mkdir(framesDir, { recursive: true });
-		await mkdir(dirname(resolve(args.out)), { recursive: true });
-
-		const readSeq = () =>
-			page.evaluate(
+			await page.goto(baseUrl, { waitUntil: "networkidle" });
+			// Wait for the WS connection to deliver the initial state and fonts.
+			await page.waitForFunction(
 				() =>
-					(window as unknown as { __wsMsgSeq?: number }).__wsMsgSeq ??
-					0,
+					((window as unknown as { __wsMsgSeq?: number })
+						.__wsMsgSeq ?? 0) >= 1,
+				undefined,
+				{ timeout: 15_000 },
 			);
+			await page.evaluate(() => document.fonts.ready);
 
-		const t0 = Date.now();
-		for (let i = 0; i < totalFrames; i++) {
-			const timeMs = Math.round(i * frameMs);
-			const seqBefore = await readSeq();
-			const { fired } = (await api("/replay/advance", { timeMs })) as {
-				fired: number;
-			};
+			// Virtualise the page clock so framer-motion (rAF/performance.now) is
+			// deterministic: paused between frames, advanced in exact budgets.
+			const cdp = await page.context().newCDPSession(page);
+			const grantBudget = (budget: number) =>
+				new Promise<void>((resolveBudget, rejectBudget) => {
+					cdp.once("Emulation.virtualTimeBudgetExpired", () =>
+						resolveBudget(),
+					);
+					cdp.send("Emulation.setVirtualTimePolicy", {
+						policy: "pauseIfNetworkFetchesPending",
+						budget,
+					}).catch(rejectBudget);
+				});
+			await cdp.send("Emulation.setVirtualTimePolicy", {
+				policy: "pause",
+			});
 
-			// Let the frame's time budget elapse; WS messages are delivered
-			// while the budget runs, so state patches land inside this window.
-			await grantBudget(frameMs);
+			framesDir = resolve(
+				dirname(resolve(args.out)),
+				`.frames-${Date.now()}`,
+			);
+			await mkdir(framesDir, { recursive: true });
+			await mkdir(dirname(resolve(args.out)), { recursive: true });
 
-			// If events fired but the patch hasn't reached the page yet, grant
-			// tiny extra budgets until the message counter moves (bounded).
-			if (fired > 0) {
-				for (
-					let tries = 0;
-					tries < 50 && (await readSeq()) === seqBefore;
-					tries++
-				) {
-					await grantBudget(1);
+			const readSeq = () =>
+				page.evaluate(
+					() =>
+						(window as unknown as { __wsMsgSeq?: number })
+							.__wsMsgSeq ?? 0,
+				);
+
+			const t0 = Date.now();
+			for (let i = 0; i < totalFrames; i++) {
+				const timeMs = Math.round(i * frameMs);
+				const seqBefore = await readSeq();
+				const { fired } = (await api("/replay/advance", {
+					timeMs,
+				})) as {
+					fired: number;
+				};
+
+				// Let the frame's time budget elapse; WS messages are delivered
+				// while the budget runs, so state patches land inside this window.
+				await grantBudget(frameMs);
+
+				// If events fired but the patch hasn't reached the page yet, grant
+				// tiny extra budgets until the message counter moves (bounded).
+				if (fired > 0) {
+					for (
+						let tries = 0;
+						tries < 50 && (await readSeq()) === seqBefore;
+						tries++
+					) {
+						await grantBudget(1);
+					}
+				}
+
+				const frame = String(i).padStart(6, "0");
+				await page.screenshot({
+					path: `${framesDir}/${frame}.png`,
+					omitBackground: true,
+				});
+
+				if (i % args.fps === 0) {
+					const pct = ((i / totalFrames) * 100).toFixed(0);
+					const rate = (i + 1) / ((Date.now() - t0) / 1000);
+					console.log(
+						`  frame ${i}/${totalFrames} (${pct}%) — ${rate.toFixed(1)} fps render speed`,
+					);
 				}
 			}
 
-			const frame = String(i).padStart(6, "0");
-			await page.screenshot({
-				path: `${framesDir}/${frame}.png`,
-				omitBackground: true,
-			});
+			await browser.close();
+			browser = null;
+			await api("/replay/stop");
 
-			if (i % args.fps === 0) {
-				const pct = ((i / totalFrames) * 100).toFixed(0);
-				const rate = (i + 1) / ((Date.now() - t0) / 1000);
-				console.log(
-					`  frame ${i}/${totalFrames} (${pct}%) — ${rate.toFixed(1)} fps render speed`,
+			const outputs = await encode(
+				framesDir,
+				args.fps,
+				resolve(args.out),
+				args.format,
+			);
+			if (args.keepFrames) console.log(`Frames kept in ${framesDir}`);
+			console.log(`Done: ${outputs.join(", ")}`);
+		} finally {
+			if (browser) await browser.close().catch(() => {});
+			if (framesDir && !args.keepFrames) {
+				await rm(framesDir, { recursive: true, force: true }).catch(
+					() => {},
 				);
 			}
 		}
-
-		await browser.close();
-		await api("/replay/stop");
-
-		const outputs = await encode(
-			framesDir,
-			args.fps,
-			resolve(args.out),
-			args.format,
-		);
-		if (!args.keepFrames) await rm(framesDir, { recursive: true });
-		else console.log(`Frames kept in ${framesDir}`);
-		console.log(`Done: ${outputs.join(", ")}`);
 	} finally {
 		serverProc?.kill();
 	}

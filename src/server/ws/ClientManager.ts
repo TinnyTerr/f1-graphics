@@ -10,6 +10,23 @@ import { log } from "../logger";
 export class ClientManager {
 	private _clients = new Set<ServerWebSocket<unknown>>();
 
+	private _safeSend(ws: ServerWebSocket<unknown>, json: string): void {
+		try {
+			ws.send(json);
+		} catch (err) {
+			log.warn("ClientManager: send failed — removing dead socket", {
+				err: String(err),
+			});
+			this._clients.delete(ws);
+		}
+	}
+
+	private _broadcast(json: string): void {
+		for (const client of Array.from(this._clients)) {
+			this._safeSend(client, json);
+		}
+	}
+
 	connect(ws: ServerWebSocket<unknown>, fullState: AppState): void {
 		this._clients.add(ws);
 		log.debug("ClientManager.connect — sending full state", {
@@ -17,7 +34,7 @@ export class ClientManager {
 			session: fullState.session.name,
 			drivers: fullState.drivers.length,
 		});
-		ws.send(JSON.stringify({ type: "state", data: fullState }));
+		this._safeSend(ws, JSON.stringify({ type: "state", data: fullState }));
 	}
 
 	disconnect(ws: ServerWebSocket<unknown>): void {
@@ -35,8 +52,7 @@ export class ClientManager {
 			clients: this._clients.size,
 			drivers: state.drivers.length,
 		});
-		const json = JSON.stringify({ type: "state", data: state });
-		for (const client of this._clients) client.send(json);
+		this._broadcast(JSON.stringify({ type: "state", data: state }));
 	}
 
 	broadcastPatch(patch: DeepPartial<AppState>): void {
@@ -49,8 +65,7 @@ export class ClientManager {
 			keys,
 			clients: this._clients.size,
 		});
-		const json = JSON.stringify({ type: "patch", data: patch });
-		for (const client of this._clients) client.send(json);
+		this._broadcast(JSON.stringify({ type: "patch", data: patch }));
 	}
 
 	broadcastEvent(event: GraphicEvent): void {
@@ -62,12 +77,11 @@ export class ClientManager {
 			kind: event.kind,
 			clients: this._clients.size,
 		});
-		const json = JSON.stringify({ type: "event", data: event });
-		for (const client of this._clients) client.send(json);
+		this._broadcast(JSON.stringify({ type: "event", data: event }));
 	}
 
 	sendExternal(ws: ServerWebSocket<unknown>, data: ExternalStatusData): void {
-		ws.send(JSON.stringify({ type: "external", data }));
+		this._safeSend(ws, JSON.stringify({ type: "external", data }));
 	}
 
 	broadcastExternal(data: ExternalStatusData): void {
@@ -78,8 +92,7 @@ export class ClientManager {
 		log.silly("ClientManager.broadcastExternal", {
 			clients: this._clients.size,
 		});
-		const json = JSON.stringify({ type: "external", data });
-		for (const client of this._clients) client.send(json);
+		this._broadcast(JSON.stringify({ type: "external", data }));
 	}
 
 	get size(): number {

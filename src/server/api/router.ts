@@ -26,6 +26,27 @@ function jsonRes(data: unknown, status = 200): Response {
 	});
 }
 
+function isValidHttpUrl(raw: string): boolean {
+	try {
+		const u = new URL(raw);
+		return u.protocol === "http:" || u.protocol === "https:";
+	} catch {
+		return false;
+	}
+}
+
+async function parseJsonBody<T>(
+	req: Request,
+	label: string,
+): Promise<{ data: T } | { res: Response }> {
+	try {
+		return { data: (await req.json()) as T };
+	} catch (err) {
+		log.warn(`${label} — body is not JSON`, { err: String(err) });
+		return { res: jsonRes({ error: "Body is not valid JSON" }, 400) };
+	}
+}
+
 /**
  * Parse a JSON body against a schema. Returns either the validated value or a
  * 400 listing every issue, so a bad patch is rejected at the edge rather than
@@ -129,6 +150,8 @@ export class ApiRouter {
 		// POST /api/state/reset
 		if (path === "/state/reset" && method === "POST") {
 			log.info("API POST /state/reset — resetting to initial state");
+			this.replay.stop();
+			if (this.recorder.isRecording) this.recorder.stop();
 			this.sm.replace(INITIAL_STATE);
 			return jsonRes({ ok: true });
 		}
@@ -145,7 +168,12 @@ export class ApiRouter {
 		const driverMatch = path.match(/^\/drivers\/([A-Z0-9]{2,4})$/);
 		if (driverMatch && method === "PATCH") {
 			const code = driverMatch[1];
-			const patch = (await req.json()) as Partial<Driver>;
+			const body = await parseJsonBody<Partial<Driver>>(
+				req,
+				"API PATCH /drivers/:code",
+			);
+			if ("res" in body) return body.res;
+			const patch = body.data;
 			const found = this.sm.state.drivers.some((d) => d.code === code);
 			if (!found) {
 				log.warn("API PATCH /drivers/:code — driver not found", {
@@ -166,10 +194,12 @@ export class ApiRouter {
 
 		// POST /api/drivers/swap
 		if (path === "/drivers/swap" && method === "POST") {
-			const { posA, posB } = (await req.json()) as {
-				posA: number;
-				posB: number;
-			};
+			const body = await parseJsonBody<{ posA: number; posB: number }>(
+				req,
+				"API POST /drivers/swap",
+			);
+			if ("res" in body) return body.res;
+			const { posA, posB } = body.data;
 			log.debug("API POST /drivers/swap", { posA, posB });
 			const drivers = this.sm.state.drivers.map((d) => {
 				if (d.position === posA) return { ...d, position: posB };
@@ -182,7 +212,12 @@ export class ApiRouter {
 
 		// POST /api/graphics/event
 		if (path === "/graphics/event" && method === "POST") {
-			const event = (await req.json()) as GraphicEvent;
+			const body = await parseJsonBody<GraphicEvent>(
+				req,
+				"API POST /graphics/event",
+			);
+			if ("res" in body) return body.res;
+			const event = body.data;
 			log.debug("API POST /graphics/event", { kind: event.kind });
 			this.cm.broadcastEvent(event);
 			return jsonRes({ ok: true });
@@ -282,7 +317,22 @@ export class ApiRouter {
 
 		// POST /api/replay/advance — fire events up to timeMs synchronously
 		if (path === "/replay/advance" && method === "POST") {
-			const { timeMs } = (await req.json()) as { timeMs: number };
+			const body = await parseJsonBody<{ timeMs: number }>(
+				req,
+				"API POST /replay/advance",
+			);
+			if ("res" in body) return body.res;
+			const { timeMs } = body.data;
+			if (
+				typeof timeMs !== "number" ||
+				!Number.isFinite(timeMs) ||
+				timeMs < 0
+			) {
+				return jsonRes(
+					{ error: "timeMs must be a non-negative number" },
+					400,
+				);
+			}
 			log.silly("API POST /replay/advance", { timeMs });
 			const fired = this.replay.advanceTo(timeMs);
 			return jsonRes({ ok: true, fired });
@@ -298,7 +348,22 @@ export class ApiRouter {
 
 		// POST /api/replay/speed
 		if (path === "/replay/speed" && method === "POST") {
-			const { multiplier } = (await req.json()) as { multiplier: number };
+			const body = await parseJsonBody<{ multiplier: number }>(
+				req,
+				"API POST /replay/speed",
+			);
+			if ("res" in body) return body.res;
+			const { multiplier } = body.data;
+			if (
+				typeof multiplier !== "number" ||
+				!Number.isFinite(multiplier) ||
+				multiplier <= 0
+			) {
+				return jsonRes(
+					{ error: "multiplier must be a positive number" },
+					400,
+				);
+			}
 			log.info("API POST /replay/speed", { multiplier });
 			this.replay.setSpeed(multiplier);
 			this.sm.patch({ replay: { speedMultiplier: multiplier } });
@@ -307,7 +372,22 @@ export class ApiRouter {
 
 		// POST /api/replay/seek
 		if (path === "/replay/seek" && method === "POST") {
-			const { timeMs } = (await req.json()) as { timeMs: number };
+			const body = await parseJsonBody<{ timeMs: number }>(
+				req,
+				"API POST /replay/seek",
+			);
+			if ("res" in body) return body.res;
+			const { timeMs } = body.data;
+			if (
+				typeof timeMs !== "number" ||
+				!Number.isFinite(timeMs) ||
+				timeMs < 0
+			) {
+				return jsonRes(
+					{ error: "timeMs must be a non-negative number" },
+					400,
+				);
+			}
 			log.debug("API POST /replay/seek", { timeMs });
 			this.replay.seek(timeMs);
 			this.sm.patch({ replay: { currentTimeMs: timeMs } });
@@ -428,12 +508,19 @@ export class ApiRouter {
 		// recorder (kept for backwards compatibility with the LMU panel)
 		if (path === "/external/lmu/recording/start" && method === "POST") {
 			this.recorder.start();
+			this.sm.patch({ replay: { recording: true, recordedEvents: 0 } });
 			return jsonRes({ ok: true });
 		}
 
 		// POST /api/external/lmu/recording/stop
 		if (path === "/external/lmu/recording/stop" && method === "POST") {
 			this.recorder.stop();
+			this.sm.patch({
+				replay: {
+					recording: false,
+					recordedEvents: this.recorder.stats.events,
+				},
+			});
 			return jsonRes({ ok: true });
 		}
 
@@ -451,37 +538,26 @@ export class ApiRouter {
 		}
 
 		// ── Legacy LMU HTTP proxy (kept for backwards compatibility) ─────────
-		const lmuBase = new URL(req.url).searchParams.get("base") ?? LMU_BASE;
-
-		if (path === "/lmu/overlay-state" && method === "GET") {
-			try {
-				const res = await fetch(`${lmuBase}/webdata/overlays/state`);
-				return jsonRes(await res.json());
-			} catch (err) {
-				return jsonRes({ error: `LMU unreachable: ${err}` }, 502);
+		if (
+			method === "GET" &&
+			(path === "/lmu/overlay-state" ||
+				path === "/lmu/vehicles" ||
+				path === "/lmu/standings" ||
+				path === "/lmu/session")
+		) {
+			const lmuBase =
+				new URL(req.url).searchParams.get("base") ?? LMU_BASE;
+			if (!isValidHttpUrl(lmuBase)) {
+				return jsonRes({ error: "Invalid LMU base URL" }, 400);
 			}
-		}
-		if (path === "/lmu/vehicles" && method === "GET") {
+			const endpointMap: Record<string, string> = {
+				"/lmu/overlay-state": "/webdata/overlays/state",
+				"/lmu/vehicles": "/rest/sessions/getAllVehicles",
+				"/lmu/standings": "/rest/watch/standings",
+				"/lmu/session": "/rest/sessions/session",
+			};
 			try {
-				const res = await fetch(
-					`${lmuBase}/rest/sessions/getAllVehicles`,
-				);
-				return jsonRes(await res.json());
-			} catch (err) {
-				return jsonRes({ error: `LMU unreachable: ${err}` }, 502);
-			}
-		}
-		if (path === "/lmu/standings" && method === "GET") {
-			try {
-				const res = await fetch(`${lmuBase}/rest/watch/standings`);
-				return jsonRes(await res.json());
-			} catch (err) {
-				return jsonRes({ error: `LMU unreachable: ${err}` }, 502);
-			}
-		}
-		if (path === "/lmu/session" && method === "GET") {
-			try {
-				const res = await fetch(`${lmuBase}/rest/sessions/session`);
+				const res = await fetch(`${lmuBase}${endpointMap[path]}`);
 				return jsonRes(await res.json());
 			} catch (err) {
 				return jsonRes({ error: `LMU unreachable: ${err}` }, 502);
@@ -539,9 +615,19 @@ export class ApiRouter {
 
 		// PATCH /api/external/openf1/config
 		if (path === "/external/openf1/config" && method === "PATCH") {
-			const body = (await req.json()) as Partial<OpenF1Config>;
-			Object.assign(this.openf1.config, body);
-			return jsonRes({ ok: true, config: this.openf1.config });
+			const body = await parseJsonBody<Partial<OpenF1Config>>(
+				req,
+				"API PATCH /external/openf1/config",
+			);
+			if ("res" in body) return body.res;
+			Object.assign(this.openf1.config, body.data);
+			return jsonRes({
+				ok: true,
+				config: {
+					...this.openf1.config,
+					password: this.openf1.config.password ? "***" : "",
+				},
+			});
 		}
 
 		// ── External connector: UDP (one connector per registered game) ──────────
@@ -557,7 +643,7 @@ export class ApiRouter {
 		);
 		if (udpMatch) {
 			const [, gameId, action] = udpMatch;
-			const conn = this.udp.get(gameId!);
+			const conn = gameId ? this.udp.get(gameId) : undefined;
 			if (!conn) {
 				log.warn("API /external/udp — unknown game", { gameId });
 				return jsonRes({ error: `Unknown UDP game: ${gameId}` }, 404);
