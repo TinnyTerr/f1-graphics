@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import type { RaceControlMessage } from "../../../shared/types";
 import { RC_SOURCE_STYLES } from "../../../shared/types";
 import { CrossedFlagsIcon, GoverningBadge } from "./icons";
@@ -49,6 +49,19 @@ export function NotificationBanner2021({
 
 function RCBanner2021({ message }: { message: RaceControlMessage }) {
 	const [expanded, setExpanded] = useState(false);
+
+	// in your component (import useRef, useState, useLayoutEffect)
+	const contentRef = useRef(null);
+	const [contentWidth, setContentWidth] = useState(0);
+
+	useLayoutEffect(() => {
+		const el = contentRef.current;
+		const update = () => setContentWidth(el.offsetWidth);
+		update();
+		const observer = new ResizeObserver(update);
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, []);
 
 	const isFlagAlert =
 		message.priority === "critical" ||
@@ -165,7 +178,7 @@ function RCBanner2021({ message }: { message: RaceControlMessage }) {
 					flexShrink: 0,
 				}}
 			>
-				<GoverningBadge color="#FFFFFF" label="FIA" width={40} />
+				<GoverningBadge color="white" label="FIA" width={40} />
 			</div>
 
 			{/* RACE CONTROL / STEWARDS label */}
@@ -176,6 +189,7 @@ function RCBanner2021({ message }: { message: RaceControlMessage }) {
 					display: "flex",
 					alignItems: "center",
 					flexShrink: 0,
+
 				}}
 			>
 				<span
@@ -194,28 +208,26 @@ function RCBanner2021({ message }: { message: RaceControlMessage }) {
 			</div>
 
 			{/* Stage 2: Smoothly revealed message text */}
+
 			<motion.div
 				initial={false}
 				animate={{
-					maxWidth: expanded ? 860 : 0,
+					width: expanded ? contentWidth : 0,   // number instead of "auto"
 					opacity: expanded ? 1 : 0,
 				}}
-				transition={{ duration: 0.45, ease: EASE_2021 }}
+				transition={{
+					width: { duration: 0.8, ease: [.3, 0, 0, 1] },
+				}}
 				style={{
 					overflow: "hidden",
 					display: "flex",
 					alignItems: "center",
+					justifyContent: "flex-end", // add this
 					height: "100%",
 				}}
 			>
-				<div
-					style={{
-						width: 1,
-						height: 30,
-						background: "rgba(255,255,255,0.22)",
-						flexShrink: 0,
-					}}
-				/>
+				<div ref={contentRef} style={{ flexShrink: 0, width: "max-content", maxWidth: 840 }}>
+
 				<div
 					style={{
 						padding: "0 24px 0 20px",
@@ -234,6 +246,7 @@ function RCBanner2021({ message }: { message: RaceControlMessage }) {
 					}}
 				>
 					{message.message}
+				</div>
 				</div>
 			</motion.div>
 		</motion.div>

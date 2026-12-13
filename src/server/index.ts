@@ -162,7 +162,13 @@ export async function createServer(
 				});
 			}
 
-			if (pathname.startsWith("/api/")) return router.handle(req);
+			if (pathname.startsWith("/api/") || pathname.startsWith("/asset/")) return router.handle(req);
+
+			log.warn("API route not found", { method: req.method, path: req.url });
+			return new Response(JSON.stringify({ error: "Not found" }), {
+				status: 404,
+				headers: { "Content-Type": "application/json" },
+			});
 		},
 		websocket: {
 			open(ws: ServerWebSocket<WsTag>) {

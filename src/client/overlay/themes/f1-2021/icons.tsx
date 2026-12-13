@@ -4,6 +4,7 @@
  * razor-sharp at 1080p and in transparent offline video renders.
  */
 
+
 /** Crossed racing flags icon used in 2021 flag headers and SC race-control banners. */
 export function CrossedFlagsIcon({
 	color = "#050507",
@@ -89,44 +90,14 @@ export function SafetyCarIcon({
 
 /** Oval governing-body badge (replaces licensed FIA crest cleanly in 2021 style). */
 export function GoverningBadge({
-	color = "#050507",
-	label = "FIA",
-	width = 28,
+	color = "black",
+	width
 }: {
-	color?: string;
-	label?: string;
+	color?: "red" | "black" | "yellow" | "white";
 	width?: number;
 }) {
 	return (
-		<svg
-			width={width}
-			height={Math.round(width * 0.68)}
-			viewBox="0 0 34 23"
-			fill="none"
-			aria-hidden="true"
-			style={{ display: "block", flexShrink: 0 }}
-		>
-			<ellipse
-				cx="17"
-				cy="11.5"
-				rx="15.2"
-				ry="9.8"
-				stroke={color}
-				strokeWidth="1.6"
-			/>
-			<text
-				x="17"
-				y="15"
-				textAnchor="middle"
-				fill={color}
-				fontSize="9.5"
-				fontWeight="900"
-				fontFamily="'Titillium Web', Arial, sans-serif"
-				letterSpacing="0.04em"
-			>
-				{label}
-			</text>
-		</svg>
+		<img style={{ aspectRatio: 1.42857143, display: "inline-block", width: `${width}px`, height: `${width / 1.42857143}px` }} src={`/asset/fia-${color}.webp`} />
 	);
 }
 

@@ -20,6 +20,7 @@ import type { ReplayRecorder } from "../replay/ReplayRecorder";
 import { INITIAL_STATE } from "../state/initialState";
 import type { StateManager } from "../state/StateManager";
 import type { ClientManager } from "../ws/ClientManager";
+import {join} from "node:path";
 
 const LMU_BASE = process.env.LMU_BASE ?? "http://localhost:6397";
 
@@ -93,7 +94,7 @@ export class ApiRouter {
 	// machine/LAN as the operator, and the shared static key it used to check
 	// was hardcoded into every client anyway, so it only ever cost a header.
 	async handle(req: Request): Promise<Response> {
-		const path = new URL(req.url).pathname.slice("/api".length);
+		const path = new URL(req.url).pathname.replace(/^\/api/, "");
 		const method = req.method;
 		log.debug("API request", { method, path });
 		try {
@@ -109,6 +110,18 @@ export class ApiRouter {
 		path: string,
 		method: string,
 	): Promise<Response> {
+		if (path.startsWith("/asset/")) {
+			const parts = path.split("/");
+			if (parts.length !== 3) return jsonRes({ error: "Not found" }, 404);
+
+			log.debug("Accessing asset", {reqPath: `/assets/${parts[2]}`, path: join(Bun.main, `../assets/${parts[2]}`)})
+			const file = Bun.file(join(Bun.main, `../../assets/${parts[2]}`));
+			if (!(await file.exists())) return jsonRes({ error: "Not found" }, 404);
+
+			return new Response(file);
+		}
+
+
 		// GET /api/health
 		if (path === "/health" && method === "GET") {
 			log.silly("API /health");
