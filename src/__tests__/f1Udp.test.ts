@@ -188,9 +188,9 @@ describe("f1-udp-spec parsing", () => {
 		view.setUint8(F1_HEADER_SIZE + 19, 1);
 		const laps = parseLapDataPacket(view)!;
 		expect(laps).toHaveLength(F1_MAX_CARS);
-		expect(laps[0]!.lastLapTimeMs).toBe(92500);
-		expect(laps[0]!.currentLapNum).toBe(12);
-		expect(laps[0]!.deltaToRaceLeaderMs).toBe(62345);
+		expect(laps[0]?.lastLapTimeMs).toBe(92500);
+		expect(laps[0]?.currentLapNum).toBe(12);
+		expect(laps[0]?.deltaToRaceLeaderMs).toBe(62345);
 	});
 
 	test("parses participants names and teams", () => {
@@ -203,9 +203,9 @@ describe("f1-udp-spec parsing", () => {
 			2024,
 		)!;
 		expect(p).toHaveLength(2);
-		expect(p[0]!.name).toBe("VERSTAPPEN");
-		expect(p[0]!.teamId).toBe(2);
-		expect(p[1]!.raceNumber).toBe(4);
+		expect(p[0]?.name).toBe("VERSTAPPEN");
+		expect(p[0]?.teamId).toBe(2);
+		expect(p[1]?.raceNumber).toBe(4);
 	});
 
 	test("parses event packets", () => {
@@ -224,7 +224,7 @@ describe("f1-udp-spec parsing", () => {
 		expect(
 			parseEventPacket(
 				new DataView(rdfl.buffer, rdfl.byteOffset, rdfl.byteLength),
-			)!.code,
+			)?.code,
 		).toBe("RDFL");
 	});
 
@@ -256,10 +256,10 @@ describe("f1-udp-spec 2026 Season Pack format", () => {
 		const laps = parseLapDataPacket(loadFixture("lapdata.bin"), 2026)!;
 		expect(laps).toHaveLength(24);
 		// Ground truth from the capture: car 0 mid-lap 2, well-formed distances.
-		expect(laps[0]!.currentLapNum).toBe(2);
-		expect(laps[0]!.carPosition).toBe(20);
-		expect(laps[0]!.lapDistance).toBeGreaterThan(0);
-		expect(laps[0]!.lapDistance).toBeLessThan(10_000);
+		expect(laps[0]?.currentLapNum).toBe(2);
+		expect(laps[0]?.carPosition).toBe(20);
+		expect(laps[0]?.lapDistance).toBeGreaterThan(0);
+		expect(laps[0]?.lapDistance).toBeLessThan(10_000);
 		for (const lap of laps) {
 			expect(lap.carPosition).toBeGreaterThanOrEqual(0);
 			expect(lap.carPosition).toBeLessThanOrEqual(24);
@@ -272,7 +272,7 @@ describe("f1-udp-spec 2026 Season Pack format", () => {
 			2026,
 		)!;
 		expect(participants.length).toBeGreaterThan(0);
-		expect(participants[0]!.name).toBe("HULKENBERG");
+		expect(participants[0]?.name).toBe("HULKENBERG");
 		expect(participants.map((p) => p.name)).toContain("VERSTAPPEN");
 		expect(participants.map((p) => p.name)).toContain("NORRIS");
 	});
@@ -373,15 +373,15 @@ describe("F1UdpConnector", () => {
 
 		const drivers = patch.drivers as Driver[];
 		expect(drivers).toHaveLength(2);
-		expect(drivers[0]!.code).toBe("VER");
-		expect(drivers[0]!.teamName).toBe("Red Bull Racing");
-		expect(drivers[0]!.tyre).toBe("hard");
-		expect(drivers[0]!.tyreAge).toBe(5);
-		expect(drivers[0]!.gap).toBe("LEADER");
-		expect(drivers[0]!.lastLap).toBe("1:32.500");
-		expect(drivers[1]!.code).toBe("NOR");
-		expect(drivers[1]!.gap).toBe("+2.145");
-		expect(drivers[1]!.pitStops).toBe(1);
+		expect(drivers[0]?.code).toBe("VER");
+		expect(drivers[0]?.teamName).toBe("Red Bull Racing");
+		expect(drivers[0]?.tyre).toBe("hard");
+		expect(drivers[0]?.tyreAge).toBe(5);
+		expect(drivers[0]?.gap).toBe("LEADER");
+		expect(drivers[0]?.lastLap).toBe("1:32.500");
+		expect(drivers[1]?.code).toBe("NOR");
+		expect(drivers[1]?.gap).toBe("+2.145");
+		expect(drivers[1]?.pitStops).toBe(1);
 
 		// Track map positions derived from lapDistance / trackLength. The
 		// connector rebuilds this record each tick and sends it wrapped in
@@ -431,12 +431,12 @@ describe("F1UdpConnector", () => {
 		);
 		feed(makeSessionPacket({ sessionType: 15, safetyCarStatus: 1 }));
 		feed(makeLapDataPacket([{ position: 1 }]));
-		expect(patches.at(-1)!.trackStatus).toBe("safety_car");
-		expect(patches.at(-1)!.safetyCar?.deployed).toBe(true);
-		expect(patches.at(-1)!.safetyCar?.type).toBe("sc");
+		expect(patches.at(-1)?.trackStatus).toBe("safety_car");
+		expect(patches.at(-1)?.safetyCar?.deployed).toBe(true);
+		expect(patches.at(-1)?.safetyCar?.type).toBe("sc");
 
 		feed(makeEventPacket("RDFL"));
-		expect(patches.at(-1)!.trackStatus).toBe("red");
+		expect(patches.at(-1)?.trackStatus).toBe("red");
 	});
 
 	test("marshal zone yellows escalate to double yellow", () => {

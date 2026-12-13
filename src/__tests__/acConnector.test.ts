@@ -192,7 +192,10 @@ describe("AcConnector", () => {
 		const ac = new AcConnector(sm);
 		ac.config.checkpointIntervalSec = 10;
 
-		const t = (ms: number, over: Partial<AcCarSnapshot> = {}): AcSnapshot => {
+		const t = (
+			ms: number,
+			over: Partial<AcCarSnapshot> = {},
+		): AcSnapshot => {
 			const s = makeSnapshot([
 				makeCar({ index: 0, position: 1, gapToLeaderMs: 0, ...over }),
 			]);
@@ -233,7 +236,8 @@ describe("AcConnector", () => {
 		expect(
 			stateEvents.some(
 				(e) =>
-					(e.state as { session?: { lap?: number } }).session?.lap === 6,
+					(e.state as { session?: { lap?: number } }).session?.lap ===
+					6,
 			),
 		).toBe(true);
 	});

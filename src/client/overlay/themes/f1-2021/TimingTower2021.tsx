@@ -399,7 +399,10 @@ function Header2021({
 								<CrossedFlagsIcon color={bottomFg} size={22} />
 								<SafetyCarIcon color={bottomFg} width={44} />
 							</div>
-							<GoverningBadge color={isScEnding ? "black" : "yellow"} width={28} />
+							<GoverningBadge
+								color={isScEnding ? "black" : "yellow"}
+								width={28}
+							/>
 						</div>
 						<div
 							style={{

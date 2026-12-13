@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import {useEffect, useLayoutEffect, useRef, useState} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RaceControlMessage } from "../../../shared/types";
 import { RC_SOURCE_STYLES } from "../../../shared/types";
 import { CrossedFlagsIcon, GoverningBadge } from "./icons";
@@ -189,7 +189,6 @@ function RCBanner2021({ message }: { message: RaceControlMessage }) {
 					display: "flex",
 					alignItems: "center",
 					flexShrink: 0,
-
 				}}
 			>
 				<span
@@ -212,11 +211,11 @@ function RCBanner2021({ message }: { message: RaceControlMessage }) {
 			<motion.div
 				initial={false}
 				animate={{
-					width: expanded ? contentWidth : 0,   // number instead of "auto"
+					width: expanded ? contentWidth : 0, // number instead of "auto"
 					opacity: expanded ? 1 : 0,
 				}}
 				transition={{
-					width: { duration: 0.8, ease: [.3, 0, 0, 1] },
+					width: { duration: 0.8, ease: [0.3, 0, 0, 1] },
 				}}
 				style={{
 					overflow: "hidden",
@@ -226,27 +225,33 @@ function RCBanner2021({ message }: { message: RaceControlMessage }) {
 					height: "100%",
 				}}
 			>
-				<div ref={contentRef} style={{ flexShrink: 0, width: "max-content", maxWidth: 840 }}>
-
 				<div
+					ref={contentRef}
 					style={{
-						padding: "0 24px 0 20px",
-						color: "#FFFFFF",
-						fontSize: 17,
-						fontWeight: 700,
-						letterSpacing: "0.03em",
-						textTransform: "uppercase",
-						lineHeight: 1.15,
-						maxWidth: 820,
-						whiteSpace: "normal",
-						display: "-webkit-box",
-						WebkitLineClamp: 2,
-						WebkitBoxOrient: "vertical",
-						overflow: "hidden",
+						flexShrink: 0,
+						width: "max-content",
+						maxWidth: 840,
 					}}
 				>
-					{message.message}
-				</div>
+					<div
+						style={{
+							padding: "0 24px 0 20px",
+							color: "#FFFFFF",
+							fontSize: 17,
+							fontWeight: 700,
+							letterSpacing: "0.03em",
+							textTransform: "uppercase",
+							lineHeight: 1.15,
+							maxWidth: 820,
+							whiteSpace: "normal",
+							display: "-webkit-box",
+							WebkitLineClamp: 2,
+							WebkitBoxOrient: "vertical",
+							overflow: "hidden",
+						}}
+					>
+						{message.message}
+					</div>
 				</div>
 			</motion.div>
 		</motion.div>

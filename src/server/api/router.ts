@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { z } from "zod";
 import {
 	decodeReplayAuto,
@@ -20,7 +21,6 @@ import type { ReplayRecorder } from "../replay/ReplayRecorder";
 import { INITIAL_STATE } from "../state/initialState";
 import type { StateManager } from "../state/StateManager";
 import type { ClientManager } from "../ws/ClientManager";
-import {join} from "node:path";
 
 const LMU_BASE = process.env.LMU_BASE ?? "http://localhost:6397";
 
@@ -114,13 +114,16 @@ export class ApiRouter {
 			const parts = path.split("/");
 			if (parts.length !== 3) return jsonRes({ error: "Not found" }, 404);
 
-			log.debug("Accessing asset", {reqPath: `/assets/${parts[2]}`, path: join(Bun.main, `../assets/${parts[2]}`)})
+			log.debug("Accessing asset", {
+				reqPath: `/assets/${parts[2]}`,
+				path: join(Bun.main, `../assets/${parts[2]}`),
+			});
 			const file = Bun.file(join(Bun.main, `../../assets/${parts[2]}`));
-			if (!(await file.exists())) return jsonRes({ error: "Not found" }, 404);
+			if (!(await file.exists()))
+				return jsonRes({ error: "Not found" }, 404);
 
 			return new Response(file);
 		}
-
 
 		// GET /api/health
 		if (path === "/health" && method === "GET") {

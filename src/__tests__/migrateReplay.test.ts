@@ -70,8 +70,8 @@ describe("migrateReplaySchema", () => {
 
 		const first = driverEvents[0] as { state: { drivers: Driver[] } };
 		expect(first.state.drivers.map((d) => d.code)).toEqual(["VER", "NOR"]);
-		expect(first.state.drivers[0]!.teamName).toBe("Red Bull Racing");
-		expect(first.state.drivers[0]!.gap).toBe("LEADER");
+		expect(first.state.drivers[0]?.teamName).toBe("Red Bull Racing");
+		expect(first.state.drivers[0]?.gap).toBe("LEADER");
 	});
 
 	test("bakes retired and inPit events into the snapshots", () => {

@@ -73,7 +73,7 @@ describe("clockRemainingMs round trip", () => {
 			(e) => "clockRemainingMs" in e,
 		);
 		expect(clockEvents.length).toBeGreaterThan(0);
-		expect(clockEvents[0]!.time).toBe("00:00.00");
+		expect(clockEvents[0]?.time).toBe("00:00.00");
 
 		// Play it back into a clean state manager.
 		const target = new StateManager(freshState());
