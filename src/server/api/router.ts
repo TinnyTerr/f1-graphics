@@ -118,7 +118,9 @@ export class ApiRouter {
 				reqPath: `/assets/${parts[2]}`,
 				path: join(Bun.main, `../assets/${parts[2]}`),
 			});
-			const file = Bun.file(join(Bun.main, `../../assets/${parts[2]}`));
+			let file = Bun.file(join(Bun.main, `../../assets/${parts[2]}`));
+			if (!(await file.exists()))
+				file = Bun.file(join(Bun.main, `../../assets/error.svg`));
 			if (!(await file.exists()))
 				return jsonRes({ error: "Not found" }, 404);
 

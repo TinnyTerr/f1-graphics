@@ -97,11 +97,12 @@ export function GoverningBadge({
 }) {
 	return (
 		<img
+			alt="FIA Logo"
 			style={{
 				aspectRatio: 1.42857143,
 				display: "inline-block",
 				width: `${width}px`,
-				height: `${width / 1.42857143}px`,
+				height: `${(width ?? 400) / 1.42857143}px`,
 			}}
 			src={`/asset/fia-${color}.webp`}
 		/>
