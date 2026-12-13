@@ -125,7 +125,7 @@ Two completely separate React apps sharing `src/client/shared/`.
 - CLASSES owns the *data* — the class list, the driver rating levels, and the two filters. GRAPHICS owns how the tower *renders* them (layout, scroll, driver ident, level badges). Don't put tower presentation controls back on the CLASSES tab.
 
 Both apps connect via `useWebSocket` and buffer incoming patches in `useClockedState` (`src/client/shared/useClockedState.ts`) so React commits on a fixed clock cycle (`?hz=0` switches to `requestAnimationFrame` for the offline renderer). The overlay additionally uses `useGraphicEvents` to manage a short-lived event queue for popouts (max 4 concurrent; per-kind lifetimes in `LIFETIMES`, 6s default).
-Broadcast visual style is selected via `graphics.theme` (`"f1-2021"` default under `src/client/overlay/themes/f1-2021/`, or `"apex"`).
+Broadcast visual style is selected via `graphics.theme` (`"f1-2021"` default, or `"apex"`). Each theme lives in its own directory under `src/client/overlay/themes/<id>/index.tsx` exporting a full 1920×1080 canvas overlay component (`OverlayProps`), registered in `src/client/overlay/themes/index.ts`.
 
 ### Shared (`src/client/shared/`)
 
