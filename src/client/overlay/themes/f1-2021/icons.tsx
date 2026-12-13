@@ -90,13 +90,14 @@ export function SafetyCarIcon({
 /** Oval governing-body badge (replaces licensed FIA crest cleanly in 2021 style). */
 export function GoverningBadge({
 	color = "black",
-	width,
+	width = 28,
 }: {
 	color?: "red" | "black" | "yellow" | "white";
 	width?: number;
 }) {
 	return (
 		<img
+			alt="FIA"
 			style={{
 				aspectRatio: 1.42857143,
 				display: "inline-block",

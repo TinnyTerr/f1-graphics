@@ -7,6 +7,12 @@ import {
 } from "../../components/Replay/ReplayBanner";
 import { TrackMap } from "../../components/TrackMap";
 import type { OverlayProps } from "../types";
+import {
+	FlagHeader2021,
+	getFlagHeader2021Dimensions,
+	HEADER_2021_POS,
+	useFlagState2021,
+} from "./FlagHeader2021";
 import { LowerThird2021 } from "./LowerThird2021";
 import { NotificationBanner2021 } from "./NotificationBanner2021";
 import { ReplayBug2021 } from "./ReplayBanner2021";
@@ -23,6 +29,15 @@ export function F12021Overlay({
 	const showLower = !suppress && !!state.graphics.lowerThird;
 	const showRC = !suppress && state.raceControl.length > 0;
 	const showPiP = replayPhase === "active" && state.graphics.livePiP;
+
+	const { visible: flagVisible, greenSubLabel } = useFlagState2021(
+		state.trackStatus,
+		state.graphics.tower.showLocalYellow ?? true,
+	);
+	const headerDims = getFlagHeader2021Dimensions(
+		state.trackStatus,
+		flagVisible,
+	);
 
 	return (
 		<>
@@ -42,18 +57,42 @@ export function F12021Overlay({
 			{/* ── Live PiP — top-right during replay ── */}
 			<LivePiP visible={showPiP} />
 
+			{/* ── Lap / Flag Header — separate from timing tower content ── */}
+			<motion.div
+				animate={{ opacity: towerVisible ? 1 : 0 }}
+				transition={{ duration: 0.28, ease: "easeInOut" }}
+				style={{
+					position: "absolute",
+					top: HEADER_2021_POS.y,
+					left: HEADER_2021_POS.x,
+					zIndex: 20,
+					pointerEvents: towerVisible ? "auto" : "none",
+				}}
+			>
+				<FlagHeader2021
+					state={state}
+					flagVisible={flagVisible}
+					greenSubLabel={greenSubLabel}
+				/>
+			</motion.div>
+
 			{/* ── Timing Tower — top-left — always mounted to avoid re-entrance churn ── */}
 			<motion.div
 				animate={{ opacity: towerVisible ? 1 : 0 }}
 				transition={{ duration: 0.28, ease: "easeInOut" }}
 				style={{
 					position: "absolute",
-					top: 56,
-					left: 64,
+					top: HEADER_2021_POS.y,
+					left: HEADER_2021_POS.x,
+					zIndex: 10,
 					pointerEvents: towerVisible ? "auto" : "none",
 				}}
 			>
-				<TimingTower2021 state={state} />
+				<TimingTower2021
+					state={state}
+					headerHeight={headerDims.height}
+					flagVisible={flagVisible}
+				/>
 			</motion.div>
 
 			{/* ── Race control / Fastest lap top-centre stack ── */}
