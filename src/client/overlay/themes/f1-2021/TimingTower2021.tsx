@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
 	memo,
 	type ReactNode,
@@ -7,7 +7,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { clockRemainingMs } from "../../../shared/clock";
 import { PURPLE, TYRE_COLOUR, TYRE_LABEL } from "../../../shared/colours";
 import type {
 	AppState,
@@ -17,18 +16,14 @@ import type {
 	RaceClass,
 	TowerLayout,
 	TowerMode,
-	TrackStatus,
 } from "../../../shared/types";
 import { OnboardPiP } from "../../components/TimingTower/OnboardPiP";
 import { PenaltyBadge } from "../../components/TimingTower/PenaltyBadge";
 import { valueFontSize } from "../../components/TimingTower/Row";
-import { clockFontSize } from "../../components/TimingTower/SessionHeader";
+import { HEADER_2021_DEFAULT } from "./FlagHeader2021";
 import {
-	CrossedFlagsIcon,
-	GoverningBadge,
 	ordinal,
 	PosChevron,
-	SafetyCarIcon,
 	StopwatchIcon,
 	VerticalGapArrowIcon,
 } from "./icons";
@@ -37,8 +32,8 @@ import {
 
 const FONT_2021 = "'Titillium Web', 'Barlow', Arial, sans-serif";
 
-const MINI_W = 148;
-const FULL_W = 248;
+const MINI_W = 145;
+const FULL_W = 250;
 const ROW_H = 30;
 const GROUP_HDR_H = 24;
 const FIGHT_HDR_H = 26;
@@ -58,95 +53,6 @@ const EASE_2021 = [0.22, 1, 0.36, 1] as const;
 
 function isMiniMode(m: TowerMode): boolean {
 	return m === "mini_header" || m === "mini_tower";
-}
-
-function formatMs(ms: number): string {
-	const total = Math.max(0, Math.floor(ms / 1000));
-	const h = Math.floor(total / 3600);
-	const m = Math.floor((total % 3600) / 60);
-	const s = total % 60;
-	if (h > 0)
-		return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-	return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
-function useCountdown(session: AppState["session"]): string | null {
-	const [tick, setTick] = useState(0);
-	useEffect(() => {
-		if (session.clockStartedAt === null) return;
-		const id = setInterval(() => setTick((n) => n + 1), 500);
-		return () => clearInterval(id);
-	}, [session.clockStartedAt]);
-	const remaining = clockRemainingMs(session);
-	if (remaining !== null) {
-		void tick;
-		return formatMs(remaining);
-	}
-	return session.timeRemaining;
-}
-
-/**
- * Tracks whether the 2021 flag header is active and whether a green flag
- * immediately followed a Safety Car (so it reads "SAFETY CAR IN" instead of
- * "TRACK CLEAR", matching the 2021 Imola broadcast).
- */
-function useFlagState2021(
-	trackStatus: TrackStatus,
-	showLocalYellow: boolean,
-): { visible: boolean; greenSubLabel: string } {
-	const [visible, setVisible] = useState(false);
-	const [greenSubLabel, setGreenSubLabel] = useState("TRACK CLEAR");
-	const prevRef = useRef<TrackStatus>(trackStatus);
-
-	useEffect(() => {
-		const prev = prevRef.current;
-		prevRef.current = trackStatus;
-
-		if (trackStatus === "yellow" && !showLocalYellow) {
-			setVisible(false);
-			return;
-		}
-		if (trackStatus === "green") {
-			const fromSc =
-				prev === "safety_car" || prev === "safety_car_ending";
-			setGreenSubLabel(fromSc ? "SAFETY CAR IN" : "TRACK CLEAR");
-			// Show green flag banner briefly on transitions into green
-			if (prev !== "green") {
-				setVisible(true);
-				const t = setTimeout(() => setVisible(false), 4500);
-				return () => clearTimeout(t);
-			}
-			setVisible(false);
-			return;
-		}
-		if (trackStatus === "chequered") {
-			setVisible(false);
-			return;
-		}
-		setVisible(true);
-	}, [trackStatus, showLocalYellow]);
-
-	return { visible, greenSubLabel };
-}
-
-/**
- * Alternates between State 1 ("SAFETY CAR") and State 2 ("LAP | X / Y") every
- * 4.5s during SC / SC ENDING / VSC, matching the real 2021 F1 broadcast cycle.
- */
-function useScHeaderCycle(active: boolean): "title" | "lap" {
-	const [phase, setPhase] = useState<"title" | "lap">("title");
-	useEffect(() => {
-		if (!active) {
-			setPhase("title");
-			return;
-		}
-		setPhase("title");
-		const id = setInterval(() => {
-			setPhase((p) => (p === "title" ? "lap" : "title"));
-		}, 4500);
-		return () => clearInterval(id);
-	}, [active]);
-	return phase;
 }
 
 function parseClock(s: string): number {
@@ -186,388 +92,6 @@ function classDisplayDriver(d: Driver, classPos: number): Driver {
 
 function rankedDriver(d: Driver, pos: number): Driver {
 	return { ...d, position: pos };
-}
-
-// ── 2021 Header Block ─────────────────────────────────────────────────────────
-
-function Header2021({
-	state,
-	flagVisible,
-	greenSubLabel,
-	bodyWidth,
-}: {
-	state: AppState;
-	flagVisible: boolean;
-	greenSubLabel: string;
-	bodyWidth: number;
-}) {
-	const { session, trackStatus } = state;
-	const isTimed = session.type === "timed";
-	const displayTime = useCountdown(session);
-	const showLap =
-		!isTimed && session.lap !== null && session.totalLaps !== null;
-	const showTime = isTimed && displayTime !== null;
-
-	const isSc =
-		trackStatus === "safety_car" ||
-		trackStatus === "safety_car_ending" ||
-		trackStatus === "vsc" ||
-		trackStatus === "vsc_ending";
-	const isScEnding =
-		trackStatus === "safety_car_ending" || trackStatus === "vsc_ending";
-	const scCycle = useScHeaderCycle(flagVisible && isSc);
-
-	// Active yellow sectors from trackMap if available
-	const yellowSectors = useMemo(() => {
-		const flags = state.trackMap.miniSectorFlags;
-		if (!flags || flags.length === 0) return null;
-		const thirds = Math.max(1, Math.floor(flags.length / 3));
-		const active: number[] = [];
-		for (let s = 0; s < 3; s++) {
-			const slice = flags.slice(
-				s * thirds,
-				s === 2 ? flags.length : (s + 1) * thirds,
-			);
-			if (slice.some((f) => f === "yellow" || f === "fcy")) {
-				active.push(s + 1);
-			}
-		}
-		if (active.length === 0) return null;
-		if (active.length === 1) return `SECTOR ${active[0]}`;
-		if (active.length === 2) return `SECTORS ${active[0]} & ${active[1]}`;
-		return "ALL SECTORS";
-	}, [state.trackMap.miniSectorFlags]);
-
-	const lapText = showTime
-		? (displayTime ?? "—")
-		: showLap
-			? `${session.lap} / ${session.totalLaps}`
-			: "—";
-
-	// ── Flag header (always full-width 248px, even over mini tower!) ─────────
-	if (flagVisible) {
-		const extendsRight = FULL_W > bodyWidth;
-
-		// SAFETY CAR / SC ENDING / VSC / VSC ENDING (tall 2-band cycling header)
-		if (isSc) {
-			const titleText =
-				trackStatus === "vsc" || trackStatus === "vsc_ending"
-					? "VIRTUAL SAFETY CAR"
-					: "SAFETY CAR";
-			const bottomBg = isScEnding ? C_BLACK : C_YELLOW;
-			const bottomFg = isScEnding ? C_YELLOW : C_BLACK;
-			const bottomLabel = isScEnding
-				? "ENDING"
-				: trackStatus === "vsc"
-					? "DEPLOYED"
-					: "INCIDENT";
-
-			return (
-				<motion.div
-					key={`flag-sc-${isScEnding ? "end" : "on"}`}
-					initial={{ opacity: 0, y: -8 }}
-					animate={{ opacity: 1, y: 0 }}
-					exit={{ opacity: 0, y: -8 }}
-					transition={{ duration: 0.28, ease: EASE_2021 }}
-					style={{
-						width: FULL_W,
-						fontFamily: FONT_2021,
-						borderRadius: isScEnding
-							? "6px"
-							: extendsRight
-								? "6px 6px 6px 0"
-								: "6px 6px 0 0",
-						overflow: "hidden",
-						marginBottom: isScEnding ? 6 : 0,
-						boxShadow: "0 4px 16px rgba(0,0,0,0.45)",
-					}}
-				>
-					{/* Top black band: cycles between SAFETY CAR and LAP | X / Y */}
-					<div
-						style={{
-							height: 44,
-							background: C_BLACK,
-							display: "flex",
-							alignItems: "center",
-							justifyContent: "center",
-							padding: "0 12px",
-							position: "relative",
-							overflow: "hidden",
-						}}
-					>
-						<AnimatePresence mode="wait" initial={false}>
-							{scCycle === "title" ? (
-								<motion.div
-									key="sc-title"
-									initial={{ opacity: 0, y: 8 }}
-									animate={{ opacity: 1, y: 0 }}
-									exit={{ opacity: 0, y: -8 }}
-									transition={{
-										duration: 0.22,
-										ease: EASE_2021,
-									}}
-									style={{
-										color: C_YELLOW,
-										fontSize:
-											titleText.length > 12 ? 17 : 22,
-										fontWeight: 900,
-										letterSpacing: "0.06em",
-										textTransform: "uppercase",
-										lineHeight: 1,
-									}}
-								>
-									{titleText}
-								</motion.div>
-							) : (
-								<motion.div
-									key="sc-lap"
-									initial={{ opacity: 0, y: 8 }}
-									animate={{ opacity: 1, y: 0 }}
-									exit={{ opacity: 0, y: -8 }}
-									transition={{
-										duration: 0.22,
-										ease: EASE_2021,
-									}}
-									style={{
-										display: "flex",
-										alignItems: "center",
-										justifyContent: "center",
-										gap: 14,
-										width: "100%",
-										color: C_YELLOW,
-									}}
-								>
-									<span
-										style={{
-											fontSize: 16,
-											fontWeight: 900,
-											letterSpacing: "0.14em",
-											textTransform: "uppercase",
-										}}
-									>
-										{isTimed ? "TIME" : "LAP"}
-									</span>
-									<span
-										style={{
-											width: 1,
-											height: 22,
-											background: "rgba(255,214,0,0.35)",
-										}}
-									/>
-									<span
-										style={{
-											fontSize: 19,
-											fontWeight: 700,
-											fontVariantNumeric: "tabular-nums",
-											letterSpacing: "0.02em",
-										}}
-									>
-										{lapText}
-									</span>
-								</motion.div>
-							)}
-						</AnimatePresence>
-					</div>
-
-					{/* Bottom band: icons + INCIDENT (yellow bg) or ENDING (black bg) */}
-					<div
-						style={{
-							background: bottomBg,
-							padding: "7px 14px 8px",
-							display: "flex",
-							flexDirection: "column",
-							gap: 5,
-							borderTop: isScEnding
-								? "1px solid rgba(255,214,0,0.18)"
-								: undefined,
-						}}
-					>
-						<div
-							style={{
-								display: "flex",
-								alignItems: "center",
-								justifyContent: "space-between",
-							}}
-						>
-							<div
-								style={{
-									display: "flex",
-									alignItems: "center",
-									gap: 10,
-								}}
-							>
-								<CrossedFlagsIcon color={bottomFg} size={22} />
-								<SafetyCarIcon color={bottomFg} width={44} />
-							</div>
-							<GoverningBadge
-								color={isScEnding ? "black" : "yellow"}
-								width={28}
-							/>
-						</div>
-						<div
-							style={{
-								color: bottomFg,
-								fontSize: isScEnding ? 27 : 25,
-								fontWeight: isScEnding ? 600 : 900,
-								letterSpacing: isScEnding ? "0.08em" : "0.04em",
-								lineHeight: 0.95,
-								textTransform: "uppercase",
-							}}
-						>
-							{bottomLabel}
-						</div>
-					</div>
-				</motion.div>
-			);
-		}
-
-		// GREEN FLAG / YELLOW FLAG / FCY / RED FLAG (2-band compact banner)
-		const isGreen = trackStatus === "green";
-		const isRed = trackStatus === "red";
-		const flagColour = isGreen ? C_GREEN : isRed ? C_RED : C_YELLOW;
-		const subFg = isRed ? "#FFFFFF" : C_BLACK;
-		const mainLabel = isGreen
-			? "GREEN FLAG"
-			: isRed
-				? "RED FLAG"
-				: trackStatus === "fcy"
-					? "FULL COURSE YELLOW"
-					: "YELLOW FLAG";
-		const subLabel = isGreen
-			? greenSubLabel
-			: isRed
-				? "SESSION STOPPED"
-				: trackStatus === "fcy"
-					? "NO OVERTAKING"
-					: (yellowSectors ?? "CAUTION");
-
-		return (
-			<motion.div
-				key={`flag-${trackStatus}`}
-				initial={{ opacity: 0, y: -8 }}
-				animate={{ opacity: 1, y: 0 }}
-				exit={{ opacity: 0, y: -8 }}
-				transition={{ duration: 0.26, ease: EASE_2021 }}
-				style={{
-					width: FULL_W,
-					fontFamily: FONT_2021,
-					borderRadius: extendsRight
-						? "6px 6px 6px 0"
-						: "6px 6px 0 0",
-					overflow: "hidden",
-					boxShadow: "0 4px 16px rgba(0,0,0,0.45)",
-				}}
-			>
-				{/* Top black band with flag title */}
-				<div
-					style={{
-						height: 44,
-						background: C_BLACK,
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "center",
-						padding: "0 10px",
-					}}
-				>
-					<span
-						style={{
-							color: flagColour,
-							fontSize: mainLabel.length > 13 ? 17 : 22,
-							fontWeight: 900,
-							letterSpacing: "0.06em",
-							textTransform: "uppercase",
-							lineHeight: 1,
-						}}
-					>
-						{mainLabel}
-					</span>
-				</div>
-				{/* Bottom coloured strip with crossed flags + sub-label */}
-				<div
-					style={{
-						height: 28,
-						background: flagColour,
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "center",
-						gap: 10,
-						padding: "0 10px",
-					}}
-				>
-					<CrossedFlagsIcon color={subFg} size={20} />
-					<span
-						style={{
-							color: subFg,
-							fontSize: 15,
-							fontWeight: 900,
-							letterSpacing: "0.05em",
-							textTransform: "uppercase",
-							lineHeight: 1,
-						}}
-					>
-						{subLabel}
-					</span>
-				</div>
-			</motion.div>
-		);
-	}
-
-	// ── Standard Race/Session Header (stays narrow 148px on left, rounded top!) ──
-	const headerTitle =
-		state.graphics.sessionLabel?.trim() ||
-		(session.isFinalLap
-			? "FINAL LAP"
-			: isTimed
-				? (session.sessionSegment ?? "TIME")
-				: "LAP");
-
-	const valueSize = showTime
-		? Math.min(20, clockFontSize(displayTime ?? "", true))
-		: 19;
-
-	return (
-		<div
-			style={{
-				width: MINI_W,
-				background: C_BLACK,
-				borderRadius: "6px 6px 0 0",
-				padding: "7px 10px 6px",
-				display: "flex",
-				flexDirection: "column",
-				alignItems: "center",
-				justifyContent: "center",
-				gap: 1,
-				fontFamily: FONT_2021,
-				boxShadow: "0 -2px 10px rgba(0,0,0,0.35)",
-			}}
-		>
-			<span
-				style={{
-					color: session.isFinalLap ? C_YELLOW : "#FFFFFF",
-					fontSize: headerTitle.length > 6 ? 13 : 17,
-					fontWeight: 900,
-					letterSpacing: "0.14em",
-					textTransform: "uppercase",
-					lineHeight: 1.05,
-					whiteSpace: "nowrap",
-				}}
-			>
-				{headerTitle}
-			</span>
-			<span
-				style={{
-					color: "#FFFFFF",
-					fontSize: valueSize,
-					fontWeight: 700,
-					fontVariantNumeric: "tabular-nums",
-					letterSpacing: "0.03em",
-					lineHeight: 1.15,
-				}}
-			>
-				{lapText}
-			</span>
-		</div>
-	);
 }
 
 // ── 2021 Team Badge ───────────────────────────────────────────────────────────
@@ -1090,7 +614,15 @@ const MODE_SUB_LABEL: Partial<Record<TowerMode, string>> = {
 
 // ── Main 2021 Timing Tower Component ──────────────────────────────────────────
 
-export function TimingTower2021({ state }: { state: AppState }) {
+export function TimingTower2021({
+	state,
+	headerHeight = HEADER_2021_DEFAULT.height,
+	flagVisible = false,
+}: {
+	state: AppState;
+	headerHeight?: number;
+	flagVisible?: boolean;
+}) {
 	const { graphics, drivers, trackStatus } = state;
 	const {
 		list: classes,
@@ -1109,7 +641,6 @@ export function TimingTower2021({ state }: { state: AppState }) {
 		ranking,
 		driverIdent,
 		showLevels,
-		showLocalYellow,
 	} = graphics.tower;
 	const { drivers: escDriversRaw, pipDriver: escPiPDriver } =
 		graphics.onboard;
@@ -1137,11 +668,6 @@ export function TimingTower2021({ state }: { state: AppState }) {
 	const isGrouped = isPerClass || isPerLevel;
 	const isMini = isMiniMode(mode);
 	const rowsVisible = mode !== "header" && mode !== "mini_header";
-
-	const { visible: flagVisible, greenSubLabel } = useFlagState2021(
-		trackStatus,
-		showLocalYellow ?? true,
-	);
 
 	const levelDefs = useMemo(() => {
 		const map = new Map<string, DriverLevel>();
@@ -1495,6 +1021,9 @@ export function TimingTower2021({ state }: { state: AppState }) {
 	const bodyWidth = isMini ? MINI_W : FULL_W;
 	const modeSubLabel =
 		!isGrouped && !isMini ? MODE_SUB_LABEL[mode] : undefined;
+	const isScEnding =
+		trackStatus === "safety_car_ending" || trackStatus === "vsc_ending";
+	const topMargin = headerHeight + (flagVisible && isScEnding ? 6 : 0);
 
 	return (
 		<div
@@ -1502,22 +1031,11 @@ export function TimingTower2021({ state }: { state: AppState }) {
 				display: "flex",
 				alignItems: "flex-start",
 				fontFamily: FONT_2021,
-				// Offset slightly right so the protruding purple fastest-lap badge never clips
-				marginLeft: 32,
+				marginTop: topMargin,
+				transition: "margin-top 280ms cubic-bezier(0.22, 1, 0.36, 1)",
 			}}
 		>
 			<div style={{ display: "flex", flexDirection: "column" }}>
-				{/* ── Header (narrow LAP box, or full-width 2-band Flag/SC header) ── */}
-				<AnimatePresence mode="wait" initial={false}>
-					<Header2021
-						key={flagVisible ? `flag-${trackStatus}` : "std-header"}
-						state={state}
-						flagVisible={flagVisible}
-						greenSubLabel={greenSubLabel}
-						bodyWidth={bodyWidth}
-					/>
-				</AnimatePresence>
-
 				{/* ── Rows body ── */}
 				<div
 					style={{
